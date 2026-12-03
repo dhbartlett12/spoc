@@ -6,6 +6,7 @@ import { SAVE_VERSION } from "./game/types";
 import { companyOf, culturalDistance, TRIBE_BY } from "./game/peoples";
 import { SLOT_COUNT, deleteSlot, importLegacy, listSlots, memoryStore, migrateGame, readSlot, writeSlot } from "./game/saves";
 import { autoplay, newGame } from "./game/turn";
+import { membersOf } from "./game/worldchurch";
 
 const seeds = ["ledger", "river", "ash", "quill"];
 let failed = 0;
@@ -34,6 +35,9 @@ for (const seed of seeds) {
       `  ${p.stateName || CIV_BY[p.civId]?.name} cities ${cities.length} pop ${pop} tech ${p.techs.length} gold ${Math.round(p.gold)} inf ${p.inflation.toFixed(1)} true ${Math.round(p.order.legitimacy)} seen ${Math.round(p.order.consent)} unr ${p.order.unrest} regime ${p.regime?.id ?? "-"} gen ${p.regime?.generation ?? 1} host ${hostOf(g, p).label} ${hostOf(g, p).fielded}/${hostOf(g, p).cap} met ${p.met.length} war ${p.warWith.length} feudal ${p.order.feudal} dead ${p.eliminated}`,
     );
   }
+  const latin = g.churches.find((c) => c.id === "latin");
+  const latinMembers = membersOf(g, "latin").map((p) => p.stateName).join(", ") || "-";
+  console.log(`  latin rot ${Math.round(latin?.rot ?? 0)} wealth ${Math.round(latin?.wealth ?? 0)} members ${latinMembers}`);
   const moved = g.players.filter((p) => !p.stateFaith.startsWith("folk"));
   if (moved.length) {
     faithMoves += moved.length;
@@ -188,19 +192,27 @@ for (const seed of seeds) {
 {
   const g = newGame("reform", "frankish");
   try {
-    autoplay(g, 100);
+    autoplay(g, 25);
+    const early = g.churches.find((c) => c.id === "latin");
+    console.log(`  turn 25 latin rot ${Math.round(early?.rot ?? 0)} members ${membersOf(g, "latin").map((p) => p.stateName).join(", ") || "-"}`);
+    autoplay(g, 25);
+    const mid = g.churches.find((c) => c.id === "latin");
+    console.log(`  turn 50 latin rot ${Math.round(mid?.rot ?? 0)} wave ${mid?.wave ?? false} members ${membersOf(g, "latin").map((p) => p.stateName).join(", ") || "-"}`);
+    autoplay(g, 50);
   } catch (err) {
     failed += 1;
     console.error("CRASH reform run", err);
   }
-  const lines = g.players.map((p) => `${p.stateName} ${p.stateFaith} crisis ${p.faithCrisis || "-"} rot ${Math.round(p.order.institutions.find((i) => i.id === "church")?.corruption ?? 0)}`);
-  console.log(`reform run turn ${g.turn}`);
-  for (const line of lines) console.log(`  ${line}`);
+  const latin = g.churches.find((c) => c.id === "latin");
+  const touched = g.players.filter((p) => p.stateFaith === "protestant" || p.faithCrisis === "settled" || p.communities.some((c) => c.id === "protestant" && c.share > 0));
+  console.log(`reform run turn ${g.turn} latin rot ${Math.round(latin?.rot ?? 0)} wave ${latin?.wave ?? false} members ${membersOf(g, "latin").map((p) => p.stateName).join(", ") || "-"}`);
+  for (const p of g.players) console.log(`  ${p.stateName} ${p.stateFaith} crisis ${p.faithCrisis || "-"}`);
   if (g.players.some((p) => !p.stateFaith.startsWith("folk"))) faithMoves += 1;
-  if (!g.players.some((p) => p.faithCrisis === "settled" || p.stateFaith === "protestant" || p.communities.some((c) => c.id === "protestant" && c.share > 0))) {
-    console.log("  no reformation in the 100-turn Frankish run");
+  if (touched.length < 2) {
+    failed += 1;
+    console.error("expected a multi-realm Reformation", touched.map((p) => p.stateName).join(","));
   } else {
-    console.log("  reformation happened");
+    console.log(`  reformation across ${touched.map((p) => p.stateName).join(", ")}`);
   }
 }
 if (!faithMoves) {

@@ -1,5 +1,6 @@
 import { FAITH_BY, isFolkFaith, shapeChurch } from "./faiths";
 import type { Game, Player } from "./types";
+import { churchIdFor, contributeToChurch, worldChurch } from "./worldchurch";
 
 export type FaithFamily = "europe-west" | "europe-east" | "indic" | "chinese" | "arab" | "iran" | "mission";
 
@@ -266,17 +267,21 @@ export function edgeStatus(g: Game, p: Player, edge: FaithEdge): { open: boolean
   const family = faithFamily(root);
   if (!edge.families.includes(family)) return { open: false, why: "Not on this people's path." };
   if (!edge.from.includes(p.stateFaith)) return { open: false, why: "A later stage. The step before it is still ahead." };
-  if (edge.to === "orthodox" && family !== "europe-east" && !hasContact(g, p, ["orthodox", "christian"])) {
-    return { open: false, why: "Orthodoxy is the eastern road. A western court needs contact with an Orthodox realm." };
+  if (edge.to === "orthodox" && family !== "europe-east" && !hasContact(g, p, ["orthodox"])) {
+    return { open: false, why: "Orthodoxy is the eastern road. A western court needs contact with an Orthodox realm, not with a reformer next door." };
   }
-  if (edge.to === "buddhist" && family === "indic" && (p.order.institutions.find((i) => i.id === "church")?.corruption ?? 0) < 50 && !hasContact(g, p, ["buddhist"])) {
-    return { open: false, why: "Buddhism here is a reform. The Brahmin house has not rotted, and no teacher has arrived." };
+  if (edge.to === "buddhist" && family === "indic" && worldChurch(g, "brahmin").rot < 50) {
+    return { open: false, why: `Buddhism here waits on the shared Brahmin order. Its rot is ${Math.round(worldChurch(g, "brahmin").rot)}. A neighbor's conversion does not open it.` };
+  }
+  if (edge.to === "buddhist" && family === "chinese" && !hasTrade(g, p) && !hasContact(g, p, ["buddhist"]) && g.turn < edge.minTurn + 8) {
+    return { open: false, why: "Buddhism reaches China by trade or a teacher, not by copying a neighbor's reform." };
   }
   if (edge.to === "sunni" && family !== "arab" && !hasContact(g, p, ["sunni", "shia"]) && g.turn < edge.minTurn + 10 && !hasTrade(g, p)) {
     return { open: false, why: "Islam arrives by missionaries or trade, unless this is an Arab formalization." };
   }
-  if (edge.rot && (p.order.institutions.find((i) => i.id === "church")?.corruption ?? 0) < edge.rot) {
-    return { open: false, why: `The institution's rot is ${Math.round(p.order.institutions.find((i) => i.id === "church")?.corruption ?? 0)}. This reform waits until it passes ${edge.rot}.` };
+  if (edge.rot) {
+    const shared = churchIdFor(p.stateFaith) ? worldChurch(g, churchIdFor(p.stateFaith)!).rot : worldChurch(g, "brahmin").rot;
+    if (shared < edge.rot) return { open: false, why: `The shared institution's rot is ${Math.round(shared)}. This reform waits until it passes ${edge.rot}.` };
   }
   if (g.turn < edge.minTurn) return { open: false, why: `Too soon. The teachers need until turn ${edge.minTurn}.` };
   const shrine = hasShrine(g, p);
@@ -336,34 +341,8 @@ export function takeFaithStep(g: Game, p: Player, edgeId: string, force = false)
 }
 
 export function tickFaithPath(g: Game, p: Player): string[] {
-  const notes: string[] = [];
-  const church = p.order.institutions.find((i) => i.id === "church");
-  if (!church) return notes;
   if (!p.faithRoot) p.faithRoot = p.stateFaith;
-  if (p.stateFaith === "catholic") {
-    let rot = 0.15;
-    if (p.gold > 70) rot += 0.45;
-    if (p.order.decadence > 16) rot += 0.35;
-    if (p.order.legitimacy < 56) rot += 0.3;
-    if (p.order.peaceStreak > 5) rot += 0.2;
-    church.corruption = clamp(church.corruption + rot);
-    if (church.corruption >= 58 && p.faithCrisis !== "reformation" && p.faithCrisis !== "settled") {
-      p.faithCrisis = "reformation";
-      notes.push("The Latin church is rotten: wealth, simony, and thin true legitimacy. A reformation is no longer a rumor. Back reform, back Rome, or compromise.");
-    }
-  }
-  if (p.stateFaith === "hindu") {
-    let rot = 0.1;
-    if ((p.nation?.hierarchy ?? 0) > 60) rot += 0.25;
-    if (p.order.decadence > 20) rot += 0.25;
-    if (p.order.legitimacy < 52) rot += 0.2;
-    church.corruption = clamp(church.corruption + rot);
-    if (church.corruption >= 55 && !p.faithCrisis) {
-      p.faithCrisis = "indic-reform";
-      notes.push("The Brahmin order is rotten. Buddhism and Jainism are the reforms on offer, not a new folk costume.");
-    }
-  }
-  return notes;
+  return contributeToChurch(g, p);
 }
 
 export function resolveReformation(g: Game, p: Player, choice: "reform" | "rome" | "compromise"): string {

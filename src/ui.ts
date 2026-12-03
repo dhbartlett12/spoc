@@ -44,6 +44,7 @@ import { folkLabel, SPHERES, TRIBES, tribeOf } from "./game/peoples";
 import { craftOp, defend } from "./game/statecraft";
 import { FAITH_BY, easeHierarchy, nameHeir, patronizeSecondRite, paySteppe, setSerfdom } from "./game/faiths";
 import { edgesFor, pathOutline, resolveIndicReform, resolveReformation, takeFaithStep } from "./game/faithpath";
+import { churchIdFor, membersOf, pushChurch } from "./game/worldchurch";
 import { hexKey } from "./game/hex";
 import { cohortMen, formatMen, hostOf } from "./game/host";
 import {
@@ -367,7 +368,24 @@ function faithSheet(g: Game, p: Player) {
     ${p.faithCrisis === "indic-reform" ? `<h3>A reform of the Brahmin order</h3><div class="row"><button data-act="indic-reform" data-id="buddhist">Buddhism</button><button data-act="indic-reform" data-id="jain">Jainism</button></div>` : ""}
     <h3>The next stage</h3>
     ${edgesFor(g, p).map((row) => `<div class="panel"><h3>${esc(row.edge.title)}</h3><p class="mini">${esc(row.why)}</p><p class="mini">Faith ${row.edge.faithCost} · gold ${row.edge.goldCost} · from turn ${row.edge.minTurn}${row.edge.shrine ? " · shrine, temple, or a missionary" : ""}${row.edge.rot ? ` · rot ${row.edge.rot}` : ""}</p>${row.open ? `<button data-act="faith-step" data-id="${row.edge.id}">Take this stage</button>` : ""}</div>`).join("") || `<p class="mini">No further stage is open from ${esc(faith?.name ?? p.stateFaith)}.</p>`}
-    <p class="mini">You are on <b>${esc(faith?.name ?? p.stateFaith)}</b>. A European folk start cannot become Catholic in one click. An Indic start cannot skip the Brahmin stage into a finished temple religion.</p>`;
+    <p class="mini">You are on <b>${esc(faith?.name ?? p.stateFaith)}</b>. A European folk start cannot become Catholic in one click. An Indic start cannot skip the Brahmin stage into a finished temple religion.</p>
+    ${churchBlock(g, p)}`;
+}
+
+function churchBlock(g: Game, p: Player) {
+  const id = churchIdFor(p.stateFaith);
+  if (!id) return `<p class="mini">No international church holds you yet. Early Christianity and a folk rite are not the papacy.</p>`;
+  const body = (g.churches ?? []).find((c) => c.id === id);
+  if (!body) return "";
+  const members = membersOf(g, id);
+  return `<h3>${esc(body.name)}</h3><p>Shared rot ${Math.round(body.rot)} · wealth ${Math.round(body.wealth)} · legitimacy ${Math.round(body.legitimacy)}. Members: ${members.map((m) => esc(m.stateName)).join(", ") || "you"}.</p><p class="mini">What you donate, lobby, or tax is felt by every member. You influence this body. You do not own it.</p>
+    <p>
+      <button data-act="church-push" data-id="donate">Donate (30g)</button>
+      <button data-act="church-push" data-id="lobby">Lobby (25g)</button>
+      <button data-act="church-push" data-id="council">Back a council (40g)</button>
+      <button data-act="church-push" data-id="bishops">Appoint bishops (20g)</button>
+      <button data-act="church-push" data-id="tax">Tax the clergy</button>
+    </p>`;
 }
 
 function mech(p: Player, id: string) {
@@ -459,7 +477,7 @@ function joinSheet(g: Game, p: Player) {
 function institutionSheet(g: Game, p: Player) {
   const card = (id: "church" | "university") => {
     const body = p.order.institutions.find((i) => i.id === id)!;
-    const title = id === "church" ? "Church or rites" : "Universities";
+    const title = id === "church" ? (churchIdFor(p.stateFaith) ? "Your bishops" : "Local rites") : "Universities";
     return `<div class="panel"><h3>${title}</h3>
       <p class="mini">${body.founded ? `Standing · agenda ${body.agenda}` : "Not yet founded."}</p>
       <p>Power ${Math.round(body.power)} · independence ${Math.round(body.independence)} · health ${Math.round(body.health)} · corruption ${Math.round(body.corruption)} · attitude ${Math.round(body.attitude)}</p>
@@ -477,6 +495,26 @@ function institutionSheet(g: Game, p: Player) {
     <h2>Institutions</h2>
     <p>These are not buildings you own. They have an agenda, a competence, and a view of you. Funding makes them healthier and less obedient. Appointment buys a speech and breeds corruption. Pressure works once and costs the seal. A privilege buys their blessing and their independence.</p>
     <div class="grid3">${card("church")}${card("university")}</div>
+    <h3>International churches</h3>
+    <p class="mini">These are not yours. Every member realm feeds one rot, one treasury, and one legitimacy. Your bishops are only the local branch.</p>
+    ${["latin", "orthodox", "ulama", "sangha", "brahmin"].map((id) => {
+      const body = (g.churches ?? []).find((c) => c.id === id);
+      if (!body) return "";
+      const members = membersOf(g, id as "latin");
+      if (!members.length && churchIdFor(p.stateFaith) !== id) return "";
+      const mine = churchIdFor(p.stateFaith) === id;
+      return `<div class="panel"><h3>${esc(body.name)}</h3>
+        <p>Shared rot ${Math.round(body.rot)} · wealth ${Math.round(body.wealth)} · legitimacy ${Math.round(body.legitimacy)}${body.wave ? " · the break is open" : ""}</p>
+        <p class="mini">Members: ${members.length ? members.map((m) => esc(m.stateName)).join(", ") : "none yet"}</p>
+        ${mine ? `<div class="row">
+          <button data-act="church-push" data-id="donate">Donate (30g)</button>
+          <button data-act="church-push" data-id="lobby">Lobby (25g)</button>
+          <button data-act="church-push" data-id="council">Back a council (40g)</button>
+          <button data-act="church-push" data-id="bishops">Appoint bishops (20g)</button>
+          <button data-act="church-push" data-id="tax">Tax the clergy</button>
+        </div>` : ""}
+      </div>`;
+    }).join("")}
     <h3>Foreign hands</h3>
     <p class="mini">This is state against state. A captured church or university shifts its agenda toward the foreign court. The press is a lever, not yet its own body.</p>
     ${(p.craft?.holds ?? []).length ? (p.craft.holds).map((h) => {
@@ -793,6 +831,7 @@ function act(name: string, t: HTMLElement) {
   else if (name === "proclaim") toast(g, proclaimLaws(p));
   else if (name === "influence") toast(g, influenceInstitution(p, (t.dataset.kind as "church") || "church", id));
   else if (name === "faith-step") toast(g, takeFaithStep(g, p, id));
+  else if (name === "church-push") toast(g, pushChurch(g, p, (id as "donate") || "donate"));
   else if (name === "reform") toast(g, resolveReformation(g, p, (id as "reform") || "compromise"));
   else if (name === "indic-reform") toast(g, resolveIndicReform(g, p, id === "jain" ? "jain" : "buddhist"));
   else if (name === "rite") toast(g, patronizeSecondRite(p));
@@ -986,6 +1025,9 @@ void RESOURCES;
 (window as unknown as { __spoc: unknown }).__spoc = {
   begin(civ: string, seed: string) {
     start(newGame(seed || "shot", civ || "hindustan"));
+  },
+  game() {
+    return ui.g;
   },
   open(screen: Screen) {
     ui.screen = screen;

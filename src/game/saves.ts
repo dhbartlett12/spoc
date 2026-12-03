@@ -1,6 +1,7 @@
 import { CIV_BY, TECH_BY } from "./data";
 import { startingCommunities, freshNation } from "./faiths";
 import { tribeOf } from "./peoples";
+import { freshChurches } from "./worldchurch";
 import { freshOrder } from "./order";
 import { crownRegime } from "./regime";
 import type { Game, Player } from "./types";
@@ -196,6 +197,14 @@ export function migrateGame(raw: unknown): Game | null {
   g.victory = g.victory ?? null;
   g.fx ??= [];
   g.pending ??= [];
+  if (!Array.isArray(g.churches) || g.churches.length === 0) g.churches = freshChurches();
+  for (const church of g.churches) {
+    church.rot ??= 8;
+    church.wealth ??= 8;
+    church.legitimacy ??= 64;
+    church.wave ??= false;
+    church.tick ??= 0;
+  }
   if (!g.humanId) g.humanId = g.players.find((p) => p.isHuman)?.id ?? g.players[0].id;
 
   // Format 1 was one localStorage key and could omit consent, institutions, regime, or nation.

@@ -389,7 +389,20 @@ export interface Game {
   humanId: string;
   fx: Fx[];
   pending: PendingJoin[];
+  /** Shared international religious bodies. Not owned by any one realm. */
+  churches: WorldChurch[];
   index?: Map<number, Tile>;
+}
+
+export interface WorldChurch {
+  id: "latin" | "orthodox" | "ulama" | "sangha" | "brahmin";
+  name: string;
+  rot: number;
+  wealth: number;
+  legitimacy: number;
+  /** The shared rot has already opened a regional break. */
+  wave: boolean;
+  tick: number;
 }
 
 export interface Part {

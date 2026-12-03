@@ -33,6 +33,7 @@ import { settleAi } from "./incorporation";
 import { tribeOf } from "./peoples";
 import { aiCraft } from "./statecraft";
 import { aiFaithStep } from "./faithpath";
+import { aiChurchPush } from "./worldchurch";
 import { hexDist, hexKey } from "./hex";
 import { canExpand, canLegislate } from "./order";
 import {
@@ -148,8 +149,11 @@ function thinkSpend(g: Game, p: Player) {
 }
 
 function thinkFaith(g: Game, p: Player) {
-  const stepped = aiFaithStep(g, p, personality(p) === "pious" || personality(p) === "scholarly");
+  const pious = personality(p) === "pious" || personality(p) === "scholarly";
+  const stepped = aiFaithStep(g, p, pious);
   if (stepped) note(g, `${p.stateName || "A realm"}: ${stepped}`, "info", false);
+  const pushed = aiChurchPush(g, p, pious);
+  if (pushed) note(g, `${p.stateName || "A realm"}: ${pushed}`, "info", false);
   if (p.pantheon || p.faith < RULES.pantheonFaith) return;
   const cap = capitalOf(g, p);
   if (!cap) return;

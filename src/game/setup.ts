@@ -3,6 +3,7 @@ import { hexDist } from "./hex";
 import { generate } from "./mapgen";
 import { companyOf, resolveTribe, TRIBE_BY } from "./peoples";
 import { freshCraft } from "./statecraft";
+import { freshChurches } from "./worldchurch";
 import { boot, neighborsOf, note, recomputeVision, uid, updateContacts } from "./model";
 import { freshNation, shapeChurch } from "./faiths";
 import { freshOrder } from "./order";
@@ -39,6 +40,7 @@ export function newGame(seedText: string, civId: string): Game {
     humanId: players[0].id,
     fx: [],
     pending: [],
+    churches: freshChurches(),
   };
   boot(g);
   players.forEach((p, i) => {
