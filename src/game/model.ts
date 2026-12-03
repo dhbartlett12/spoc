@@ -1,0 +1,1127 @@
+import { DIRS, hexDist, hexKey } from "./hex";
+import {
+  BLDG_BY,
+  BUILDINGS,
+  CIV_BY,
+  FEATURES,
+  IMPROVEMENTS,
+  NATURALS,
+  PANTHEONS,
+  POLICIES,
+  POLICY_BY,
+  RESOURCES,
+  RULES,
+  TECH_BY,
+  TERRAIN,
+  UNITS,
+  WONDERS,
+  policyCost,
+} from "./data";
+import { faithMods, realmAdjust } from "./faiths";
+import { goldCut, growthFactor, milFactor, prodFactor, sciFactor, tradeFactor, viceGold } from "./order";
+import type {
+  City,
+  Focus,
+  Game,
+  Ledger,
+  LogLine,
+  Mod,
+  Part,
+  Player,
+  QueueItem,
+  Stance,
+  Tax,
+  Tile,
+  Unit,
+  Yields,
+} from "./types";
+
+export const BARB = "barb";
+
+export interface Mods {
+  happiness: number;
+  culturePerCity: number;
+  capitalCulture: number;
+  capitalFood: number;
+  capitalFaith: number;
+  growthPct: number;
+  prodPct: number;
+  prodPerCity: number;
+  milProdPct: number;
+  sciencePct: number;
+  sciencePerCity: number;
+  upkeepPct: number;
+  combatFriend: number;
+  combatBarb: number;
+  meleePct: number;
+  tradeGold: number;
+  externalTradeGold: number;
+  garrisonFree: boolean;
+  settlerCostPct: number;
+  borderPct: number;
+  faithPerCity: number;
+  marketHappiness: number;
+  shrineFood: number;
+  shrineFaith: number;
+  libraryMaintFree: boolean;
+  workerSpeedPct: number;
+  scienceIfTrade: number;
+  inflDrift: number;
+  tourismFlat: number;
+  garrisonStr: number;
+  mintMaintFree: boolean;
+  tileFoodRes: { res: string[]; n: number }[];
+  tileProdImp: { imp: string; n: number }[];
+  tileCultureImp: { imp: string; n: number }[];
+  tileFoodImp: { imp: string; n: number }[];
+  tileCultureFeat: { feat: string; n: number }[];
+  tileFaithFeat: { feat: string; n: number }[];
+  tileGoldRiver: number;
+}
+
+export interface CityReport {
+  yields: Yields;
+  eat: number;
+  surplus: number;
+  need: number;
+  growTurns: number | null;
+  prod: number;
+  cost: number;
+  prodTurns: number | null;
+  strength: number;
+  unrest: number;
+}
+
+export function blankMods(): Mods {
+  return {
+    happiness: 0,
+    culturePerCity: 0,
+    capitalCulture: 0,
+    capitalFood: 0,
+    capitalFaith: 0,
+    growthPct: 0,
+    prodPct: 0,
+    prodPerCity: 0,
+    milProdPct: 0,
+    sciencePct: 0,
+    sciencePerCity: 0,
+    upkeepPct: 0,
+    combatFriend: 0,
+    combatBarb: 0,
+    meleePct: 0,
+    tradeGold: 0,
+    externalTradeGold: 0,
+    garrisonFree: false,
+    settlerCostPct: 0,
+    borderPct: 0,
+    faithPerCity: 0,
+    marketHappiness: 0,
+    shrineFood: 0,
+    shrineFaith: 0,
+    libraryMaintFree: false,
+    workerSpeedPct: 0,
+    scienceIfTrade: 0,
+    inflDrift: 0,
+    tourismFlat: 0,
+    garrisonStr: 0,
+    mintMaintFree: false,
+    tileFoodRes: [],
+    tileProdImp: [],
+    tileCultureImp: [],
+    tileFoodImp: [],
+    tileCultureFeat: [],
+    tileFaithFeat: [],
+    tileGoldRiver: 0,
+  };
+}
+
+function addMod(m: Mods, mod: Mod) {
+  switch (mod.k) {
+    case "happiness": m.happiness += mod.n; break;
+    case "culturePerCity": m.culturePerCity += mod.n; break;
+    case "capitalCulture": m.capitalCulture += mod.n; break;
+    case "capitalFood": m.capitalFood += mod.n; break;
+    case "capitalFaith": m.capitalFaith += mod.n; break;
+    case "growthPct": m.growthPct += mod.n; break;
+    case "prodPct": m.prodPct += mod.n; break;
+    case "prodPerCity": m.prodPerCity += mod.n; break;
+    case "milProdPct": m.milProdPct += mod.n; break;
+    case "sciencePct": m.sciencePct += mod.n; break;
+    case "sciencePerCity": m.sciencePerCity += mod.n; break;
+    case "upkeepPct": m.upkeepPct += mod.n; break;
+    case "combatFriend": m.combatFriend += mod.n; break;
+    case "combatBarb": m.combatBarb += mod.n; break;
+    case "meleePct": m.meleePct += mod.n; break;
+    case "tradeGold": m.tradeGold += mod.n; break;
+    case "externalTradeGold": m.externalTradeGold += mod.n; break;
+    case "garrisonFree": m.garrisonFree = true; break;
+    case "settlerCostPct": m.settlerCostPct += mod.n; break;
+    case "borderPct": m.borderPct += mod.n; break;
+    case "faithPerCity": m.faithPerCity += mod.n; break;
+    case "marketHappiness": m.marketHappiness += mod.n; break;
+    case "shrineFood": m.shrineFood += mod.n; break;
+    case "shrineFaith": m.shrineFaith += mod.n; break;
+    case "libraryMaintFree": m.libraryMaintFree = true; break;
+    case "workerSpeedPct": m.workerSpeedPct += mod.n; break;
+    case "scienceIfTrade": m.scienceIfTrade += mod.n; break;
+    case "inflDrift": m.inflDrift += mod.n; break;
+    case "tourismFlat": m.tourismFlat += mod.n; break;
+    case "garrisonStr": m.garrisonStr += mod.n; break;
+    case "mintMaintFree": m.mintMaintFree = true; break;
+    case "tileFoodRes": m.tileFoodRes.push({ res: mod.res, n: mod.n }); break;
+    case "tileProdImp": m.tileProdImp.push({ imp: mod.imp, n: mod.n }); break;
+    case "tileCultureImp": m.tileCultureImp.push({ imp: mod.imp, n: mod.n }); break;
+    case "tileFoodImp": m.tileFoodImp.push({ imp: mod.imp, n: mod.n }); break;
+    case "tileCultureFeat": m.tileCultureFeat.push({ feat: mod.feat, n: mod.n }); break;
+    case "tileFaithFeat": m.tileFaithFeat.push({ feat: mod.feat, n: mod.n }); break;
+    case "tileGoldRiver": m.tileGoldRiver += mod.n; break;
+    default: break;
+  }
+}
+
+export function gatherMods(g: Game, p: Player): Mods {
+  const m = blankMods();
+  const civ = CIV_BY[p.civId];
+  if (civ) for (const mod of civ.mods) addMod(m, mod);
+  for (const id of p.policies) {
+    const pol = POLICY_BY[id];
+    if (pol) for (const mod of pol.mods) addMod(m, mod);
+  }
+  if (p.pantheon) {
+    const pan = PANTHEONS.find((x) => x.id === p.pantheon);
+    if (pan) for (const mod of pan.mods) addMod(m, mod);
+  }
+  for (const c of citiesOf(g, p.id)) {
+    for (const id of c.buildings) {
+      const b = BLDG_BY[id];
+      if (!b) continue;
+      if (b.mods) for (const mod of b.mods) addMod(m, mod);
+      if (b.inflDrift) m.inflDrift += b.inflDrift;
+    }
+  }
+  return m;
+}
+
+export function boot(g: Game) {
+  g.index = new Map();
+  for (const t of g.tiles) g.index.set(hexKey(t.q, t.r), t);
+  if (!g.fx) g.fx = [];
+}
+
+export function at(g: Game, q: number, r: number): Tile | undefined {
+  if (!g.index) boot(g);
+  return g.index!.get(hexKey(q, r));
+}
+
+export function neighborsOf(g: Game, q: number, r: number): Tile[] {
+  const out: Tile[] = [];
+  for (const [dq, dr] of DIRS) {
+    const t = at(g, q + dq, r + dr);
+    if (t) out.push(t);
+  }
+  return out;
+}
+
+export function dist(q1: number, r1: number, q2: number, r2: number): number {
+  return hexDist(q1, r1, q2, r2);
+}
+
+export function note(g: Game, text: string, kind: LogLine["kind"] = "info", toast = false) {
+  g.log.push({ turn: g.turn, text, kind, toast });
+  if (g.log.length > 100) g.log.splice(0, g.log.length - 100);
+}
+
+export function uid(g: Game): string {
+  g.nextId += 1;
+  return "e" + g.nextId;
+}
+
+export function playerBy(g: Game, id: string): Player | undefined {
+  return g.players.find((p) => p.id === id);
+}
+
+export function human(g: Game): Player {
+  return g.players.find((p) => p.id === g.humanId) ?? g.players[0];
+}
+
+export function citiesOf(g: Game, id: string): City[] {
+  return g.cities.filter((c) => c.ownerId === id);
+}
+
+export function unitsOf(g: Game, id: string): Unit[] {
+  return g.units.filter((u) => u.ownerId === id);
+}
+
+export function unitsAt(g: Game, q: number, r: number): Unit[] {
+  return g.units.filter((u) => u.q === q && u.r === r);
+}
+
+export function cityAt(g: Game, q: number, r: number): City | undefined {
+  return g.cities.find((c) => c.q === q && c.r === r);
+}
+
+export function isWater(tile: Tile): boolean {
+  return !!TERRAIN[tile.terrain]?.water;
+}
+
+export function isLand(tile: Tile): boolean {
+  return !!TERRAIN[tile.terrain]?.passLand && tile.elev !== "mountain" && tile.feature !== "ice";
+}
+
+export function isMil(unit: Unit): boolean {
+  const d = UNITS[unit.kind];
+  return !!d && d.cls !== "civilian";
+}
+
+export function isHostile(g: Game, a: string, b: string): boolean {
+  if (a === b) return false;
+  if (a === BARB || b === BARB) return true;
+  const pa = playerBy(g, a);
+  return !!pa && pa.warWith.includes(b);
+}
+
+export function hasTech(p: Player, id: string): boolean {
+  return p.techs.includes(id);
+}
+
+export function revealed(p: Player | null, resId: string): boolean {
+  if (resId === "horses") return !!p && p.techs.includes("animalHusbandry");
+  if (resId === "iron") return !!p && p.techs.includes("bronzeWorking");
+  return true;
+}
+
+export function capitalOf(g: Game, p: Player): City | undefined {
+  return g.cities.find((c) => c.id === p.capitalId) ?? citiesOf(g, p.id).find((c) => c.capital);
+}
+
+export function garrison(g: Game, city: City): Unit | undefined {
+  return g.units.find((u) => u.q === city.q && u.r === city.r && u.ownerId === city.ownerId && isMil(u));
+}
+
+function zy(): Yields {
+  return { food: 0, prod: 0, gold: 0, sci: 0, cul: 0, faith: 0, tour: 0 };
+}
+
+export function tileYield(g: Game, p: Player | null, tile: Tile, mods: Mods, center = false): Yields {
+  const y = zy();
+  if (tile.elev === "mountain" || tile.feature === "ice") return y;
+  const ter = TERRAIN[tile.terrain];
+  if (!ter) return y;
+  y.food += ter.food;
+  y.prod += ter.prod;
+  y.gold += ter.gold;
+  if (tile.elev === "hill" && !ter.water) y.prod += 2;
+  if (tile.feature === "marsh") {
+    y.food = 1;
+    y.prod = 0;
+    y.gold = 0;
+  } else if (tile.feature && tile.feature !== "none" && FEATURES[tile.feature]) {
+    const f = FEATURES[tile.feature];
+    y.food += f.food;
+    y.prod += f.prod;
+    y.gold += f.gold;
+  }
+  if (tile.riverEdges && !ter.water) y.gold += 1;
+  if (tile.resource && revealed(p, tile.resource)) {
+    const res = RESOURCES[tile.resource];
+    if (res) {
+      y.food += res.food;
+      y.prod += res.prod;
+      y.gold += res.gold;
+    }
+  }
+  if (tile.improvement && !tile.pillaged && IMPROVEMENTS[tile.improvement]) {
+    const imp = IMPROVEMENTS[tile.improvement];
+    y.food += imp.food;
+    y.prod += imp.prod;
+    y.gold += imp.gold;
+  }
+  if (tile.natural && NATURALS[tile.natural]) {
+    const n = NATURALS[tile.natural];
+    y.food += n.food;
+    y.prod += n.prod;
+    y.gold += n.gold;
+    y.cul += n.cul;
+    y.faith += n.faith;
+  }
+  if (p) {
+    if (tile.resource) {
+      for (const t of mods.tileFoodRes) if (t.res.includes(tile.resource)) y.food += t.n;
+    }
+    if (tile.improvement && !tile.pillaged) {
+      for (const t of mods.tileProdImp) if (t.imp === tile.improvement) y.prod += t.n;
+      for (const t of mods.tileCultureImp) if (t.imp === tile.improvement) y.cul += t.n;
+      for (const t of mods.tileFoodImp) if (t.imp === tile.improvement) y.food += t.n;
+    }
+    if (tile.feature) {
+      for (const t of mods.tileCultureFeat) if (t.feat === tile.feature) y.cul += t.n;
+      for (const t of mods.tileFaithFeat) if (t.feat === tile.feature) y.faith += t.n;
+    }
+    if (tile.riverEdges && !ter.water) y.gold += mods.tileGoldRiver;
+  }
+  if (center && !ter.water) {
+    y.food = Math.max(2, y.food);
+    y.prod = Math.max(1, y.prod);
+  }
+  return y;
+}
+
+export function addY(a: Yields, b: Yields) {
+  a.food += b.food;
+  a.prod += b.prod;
+  a.gold += b.gold;
+  a.sci += b.sci;
+  a.cul += b.cul;
+  a.faith += b.faith;
+  a.tour += b.tour;
+}
+
+function workable(tile: Tile): boolean {
+  if (tile.elev === "mountain" || tile.feature === "ice") return false;
+  if (tile.terrain === "ocean") return false;
+  return true;
+}
+
+export function assign(g: Game, city: City, mods?: Mods) {
+  const p = playerBy(g, city.ownerId);
+  if (!p) {
+    city.worked = [];
+    return;
+  }
+  const m = mods ?? gatherMods(g, p);
+  const candidates = g.tiles.filter((t) => t.cityId === city.id && !(t.q === city.q && t.r === city.r) && workable(t));
+  const ids = new Set(candidates.map((t) => t.i));
+  city.locks = city.locks.filter((i) => ids.has(i));
+  const chosen: number[] = [];
+  let slots = city.pop;
+  for (const i of city.locks) {
+    if (slots <= 0) break;
+    chosen.push(i);
+    slots -= 1;
+  }
+  const rest = candidates
+    .filter((t) => !chosen.includes(t.i))
+    .map((t) => ({ t, y: tileYield(g, p, t, m), s: 0 }))
+    .map((row) => ({ ...row, s: scoreTile(row.y, city.focus) }))
+    .sort((a, b) => b.s - a.s);
+  for (const row of rest) {
+    if (slots <= 0) break;
+    chosen.push(row.t.i);
+    slots -= 1;
+  }
+  const eat = city.pop * RULES.popEat;
+  const center = at(g, city.q, city.r);
+  const foodNow = () => {
+    let f = center ? tileYield(g, p, center, m, true).food : 0;
+    for (const i of chosen) f += tileYield(g, p, g.tiles[i], m).food;
+    return f;
+  };
+  if (city.focus === "balance" || city.focus === "food") {
+    let guard = 6;
+    while (guard-- > 0 && foodNow() < eat) {
+      const unlocked = chosen.filter((i) => !city.locks.includes(i));
+      if (!unlocked.length) break;
+      let drop = unlocked[0];
+      let dropFood = tileYield(g, p, g.tiles[drop], m).food;
+      for (const i of unlocked) {
+        const f = tileYield(g, p, g.tiles[i], m).food;
+        if (f < dropFood) {
+          drop = i;
+          dropFood = f;
+        }
+      }
+      let best: Tile | null = null;
+      let bestFood = dropFood;
+      for (const t of candidates) {
+        if (chosen.includes(t.i)) continue;
+        const f = tileYield(g, p, t, m).food;
+        if (f > bestFood) {
+          best = t;
+          bestFood = f;
+        }
+      }
+      if (!best) break;
+      const idx = chosen.indexOf(drop);
+      chosen[idx] = best.i;
+    }
+  }
+  city.worked = chosen;
+}
+
+function scoreTile(y: Yields, focus: Focus): number {
+  if (focus === "food") return y.food * 4 + y.prod + y.gold + y.sci + y.cul;
+  if (focus === "prod") return y.food + y.prod * 4 + y.gold + y.sci;
+  if (focus === "gold") return y.food + y.prod + y.gold * 4;
+  return y.food * 1.7 + y.prod * 1.55 + y.gold * 1.25 + y.sci * 1.3 + y.cul + y.faith * 0.5;
+}
+
+function cityHasOwnRoute(g: Game, city: City): boolean {
+  return g.routes.some((r) => r.left > 0 && r.ownerId === city.ownerId && (r.fromId === city.id || r.toId === city.id));
+}
+
+export function cityNumbers(g: Game, p: Player, city: City, mods: Mods): Yields {
+  const y = zy();
+  const center = at(g, city.q, city.r);
+  if (center) addY(y, tileYield(g, p, center, mods, true));
+  for (const i of city.worked) {
+    const t = g.tiles[i];
+    if (t) addY(y, tileYield(g, p, t, mods));
+  }
+  if (city.capital) {
+    y.gold += 3;
+    y.sci += 2;
+    y.cul += 1;
+    y.prod += 1;
+    y.food += mods.capitalFood;
+    y.faith += mods.capitalFaith;
+    y.cul += mods.capitalCulture;
+  }
+  y.prod += mods.prodPerCity;
+  y.cul += mods.culturePerCity;
+  y.faith += mods.faithPerCity;
+  y.sci += mods.sciencePerCity;
+  let prodPct = mods.prodPct;
+  let goldPct = 0;
+  const seenRes = new Set<string>();
+  if (center?.resource) seenRes.add(center.resource);
+  for (const i of city.worked) {
+    const r = g.tiles[i]?.resource;
+    if (r) seenRes.add(r);
+  }
+  for (const id of city.buildings) {
+    const b = BLDG_BY[id];
+    if (!b) continue;
+    if (b.river && !(center && center.riverEdges)) continue;
+    y.food += b.food ?? 0;
+    y.prod += b.prod ?? 0;
+    y.gold += b.gold ?? 0;
+    y.sci += b.sci ?? 0;
+    y.cul += b.cul ?? 0;
+    y.faith += b.faith ?? 0;
+    y.tour += b.tour ?? 0;
+    if (b.sciPer2) y.sci += b.sciPer2 * Math.floor(city.pop / 2);
+    if (b.prodPct) prodPct += b.prodPct;
+    if (b.goldPct) goldPct += b.goldPct;
+    if (b.resFood && b.resFood.some((r) => seenRes.has(r))) y.food += 1;
+    if (b.seaFood) {
+      const waters = [center, ...city.worked.map((i) => g.tiles[i])].filter((t): t is Tile => !!t && isWater(t));
+      y.food += waters.length * b.seaFood;
+    }
+    if (b.wonder) y.tour += 2;
+  }
+  if (city.buildings.includes("shrine")) {
+    y.faith += mods.shrineFaith;
+    y.food += mods.shrineFood;
+  }
+  for (const r of g.routes) {
+    if (r.left > 0 && r.toId === city.id) {
+      y.food += r.food;
+      y.prod += r.prod;
+    }
+  }
+  if (mods.scienceIfTrade && cityHasOwnRoute(g, city)) y.sci += mods.scienceIfTrade;
+  if (!city.capital && CIV_BY[p.civId]?.traits.some((t) => t.id === "frontier")) {
+    const cap = capitalOf(g, p);
+    if (cap && dist(city.q, city.r, cap.q, cap.r) >= 6) y.food += garrison(g, city) ? 2 : -1;
+  }
+  y.prod = Math.round(y.prod * (1 + prodPct));
+  y.gold = Math.round(y.gold * (1 + goldPct));
+  return y;
+}
+
+export function luxuryCopies(g: Game, p: Player): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const t of g.tiles) {
+    if (t.ownerId !== p.id || !t.resource || t.pillaged) continue;
+    const res = RESOURCES[t.resource];
+    if (!res || res.kind !== "luxury" || !revealed(p, res.id)) continue;
+    if (t.improvement !== res.imp) continue;
+    counts[res.id] = (counts[res.id] ?? 0) + 1;
+  }
+  for (const d of p.luxDeals) {
+    if (d.turns <= 0) continue;
+    counts[d.res] = (counts[d.res] ?? 0) + (d.dir === "get" ? 1 : -1);
+  }
+  return counts;
+}
+
+export function strategicCopies(g: Game, p: Player, resId: string): number {
+  let n = 0;
+  for (const t of g.tiles) {
+    if (t.ownerId !== p.id || t.resource !== resId || t.pillaged) continue;
+    const res = RESOURCES[resId];
+    if (!res || !revealed(p, resId)) continue;
+    if (t.improvement === res.imp) n += 1;
+  }
+  return n;
+}
+
+export function supplyOf(g: Game, p: Player, resId: string): number {
+  return strategicCopies(g, p, resId) * 2;
+}
+
+export function usedSupply(g: Game, p: Player, resId: string): number {
+  return unitsOf(g, p.id).filter((u) => UNITS[u.kind]?.need === resId).length;
+}
+
+export function happiness(g: Game, p: Player, tax: Tax = p.tax): { total: number; parts: Part[] } {
+  const mods = gatherMods(g, p);
+  const parts: Part[] = [];
+  const push = (label: string, value: number) => {
+    if (value !== 0) parts.push({ label, value });
+  };
+  push("Legitimacy", RULES.baseOrder);
+  const cities = citiesOf(g, p.id);
+  let people = 0;
+  let buildings = 0;
+  let occupy = 0;
+  for (const c of cities) {
+    people += c.pop;
+    push(c.capital ? "Court" : c.name, c.capital ? -RULES.capitalUnhappy : -RULES.cityUnhappy);
+    if (c.occupied > 0 && c.founderId !== p.id) occupy += 1;
+    for (const id of c.buildings) {
+      const b = BLDG_BY[id];
+      if (b?.happy) buildings += b.happy;
+      if (id === "market") buildings += mods.marketHappiness;
+    }
+  }
+  push("People", -people * RULES.popUnhappy);
+  push("Public works", buildings);
+  if (occupy) push("Occupation", -occupy * RULES.occupyHappy);
+  const lux = luxuryCopies(g, p);
+  for (const [id, n] of Object.entries(lux)) {
+    if (n > 0) push(RESOURCES[id]?.name ?? id, RULES.luxHappy);
+  }
+  let wondersHappy = 0;
+  for (const t of g.tiles) {
+    if (t.ownerId === p.id && t.natural && NATURALS[t.natural]) wondersHappy += NATURALS[t.natural].happy;
+  }
+  push("Landmarks", wondersHappy);
+  push("Laws", mods.happiness);
+  if (tax === "tithe") push("Tithe", 3);
+  if (tax === "levy") push("Levy", -4);
+  if (p.inflation >= 35) push("Price panic", -5);
+  else if (p.inflation >= 20) push("Rising prices", -2);
+  if (p.austerity > 0) push("Default", -6);
+  if (p.reform > 0) push("Reform", RULES.reformHappy);
+  let wear = 0;
+  for (const id of p.warWith) wear += Math.floor((p.warTurns[id] ?? 0) / RULES.warWearEvery);
+  push("War weariness", -wear);
+  const total = parts.reduce((s, x) => s + x.value, 0);
+  return { total, parts };
+}
+
+function connected(g: Game, p: Player, city: City): boolean {
+  const cap = capitalOf(g, p);
+  if (!cap || cap.id === city.id) return false;
+  const seen = new Set<number>();
+  const q: Tile[] = [];
+  const start = at(g, cap.q, cap.r);
+  if (!start) return false;
+  q.push(start);
+  seen.add(start.i);
+  while (q.length) {
+    const t = q.pop()!;
+    if (t.q === city.q && t.r === city.r) return true;
+    for (const n of neighborsOf(g, t.q, t.r)) {
+      if (seen.has(n.i) || n.ownerId !== p.id) continue;
+      const hub = !!cityAt(g, n.q, n.r);
+      if (n.road || hub) {
+        seen.add(n.i);
+        q.push(n);
+      }
+    }
+  }
+  return false;
+}
+
+export function surplusOf(food: number, pop: number, p: Player, mods: Mods, _unrest: number, tax: Tax, stance: Stance, riot = false, city?: City): number {
+  const eat = pop * RULES.popEat;
+  if (food < eat) return food - eat;
+  let s = food - eat;
+  if (s > 0) {
+    if (tax === "tithe") s *= 1.1;
+    if (tax === "levy") s *= 0.75;
+    if (stance === "open" && p.inflation < 35) s *= 1.1;
+    if (mods.growthPct) s *= 1 + mods.growthPct;
+    s *= growthFactor(p, riot);
+    s *= realmAdjust(p, city ? { capital: city.capital, buildings: city.buildings } : undefined).growth * faithMods(p).growth;
+    if (p.order.unrest > 72) s *= 0.35;
+  }
+  return Math.round(s);
+}
+
+export function prodMod(p: Player, mods: Mods, _unrest: number, stance: Stance, item: QueueItem | null, city: City): number {
+  let m = prodFactor(p, city) * realmAdjust(p, city).prod * faithMods(p).prod;
+  if (stance === "hard") m *= 0.9;
+  if (stance === "open") m *= p.inflation > 35 ? 1.05 : 1.15;
+  if (p.austerity > 0) m *= 0.9;
+  if (item && item.kind === "unit" && UNITS[item.id] && UNITS[item.id].cls !== "civilian") {
+    m *= 1 + mods.milProdPct;
+    if (p.tax === "levy") m *= 1.15;
+    const barracks = BUILDINGS.find((b) => b.id === "barracks");
+    if (city.buildings.includes("barracks") && barracks?.milProd) m *= 1 + barracks.milProd;
+    m *= realmAdjust(p, city).mil * faithMods(p).mil;
+  }
+  return m;
+}
+
+export function itemCost(g: Game, p: Player, item: QueueItem): number {
+  if (item.kind === "unit") {
+    const u = UNITS[item.id];
+    if (!u) return 9999;
+    let c = u.cost;
+    if (item.id === "settler") c = Math.round(c * (1 + gatherMods(g, p).settlerCostPct) * realmAdjust(p).settler);
+    return Math.max(20, c);
+  }
+  const b = BLDG_BY[item.id];
+  return b?.cost ?? 9999;
+}
+
+export function goldCost(g: Game, p: Player, item: QueueItem): number {
+  const base = itemCost(g, p, item);
+  let m = 2.7 * (1 + p.inflation / 95);
+  if (p.stance === "open") m *= 0.9;
+  if (p.stance === "hard") m *= 1.08;
+  return Math.max(30, Math.round(base * m));
+}
+
+export function prodGain(raw: number, mult: number): number {
+  if (raw <= 0) return 0;
+  return Math.max(1, Math.round(raw * mult));
+}
+
+export function cityReport(g: Game, p: Player, city: City): CityReport {
+  const mods = gatherMods(g, p);
+  assign(g, city, mods);
+  const yields = cityNumbers(g, p, city, mods);
+  const eat = city.pop * RULES.popEat;
+  const surplus = surplusOf(yields.food, city.pop, p, mods, p.order.unrest, p.tax, p.stance, city.riot > 0, city);
+  const need = RULES.growthBase + city.pop * RULES.growthPer;
+  let growTurns: number | null = null;
+  if (surplus > 0 && city.pop < RULES.popCap && city.riot <= 0) {
+    let box = city.foodBox;
+    growTurns = 0;
+    while (box < need && growTurns < 60) {
+      box += surplus;
+      growTurns += 1;
+    }
+  }
+  const item = city.queue[0] ?? null;
+  const mult = prodMod(p, mods, p.order.unrest, p.stance, item, city);
+  const prod = item ? prodGain(yields.prod, mult) : 0;
+  const cost = item ? itemCost(g, p, item) : 0;
+  let prodTurns: number | null = null;
+  if (item && prod > 0) prodTurns = Math.max(1, Math.ceil((cost - city.prodBox) / prod));
+  const strength = cityStrength(g, city);
+  return { yields, eat, surplus, need, growTurns, prod, cost, prodTurns, strength, unrest: p.order.unrest };
+}
+
+export function cityStrength(g: Game, city: City): number {
+  if (city.ownerId === BARB) {
+    return 10 + city.pop * 2 + (city.buildings.includes("walls") ? 8 : 0);
+  }
+  const p = playerBy(g, city.ownerId);
+  const mods = p ? gatherMods(g, p) : blankMods();
+  let s = 8 + city.pop * 2;
+  if (city.buildings.includes("walls")) s += 8;
+  const gar = garrison(g, city);
+  if (gar) {
+    const d = UNITS[gar.kind];
+    s += Math.round((d?.str ?? 0) * 0.45);
+    s += mods.garrisonStr;
+  }
+  if (city.riot > 0) s *= 0.7;
+  if (p) s *= milFactor(p);
+  return Math.max(6, Math.round(s));
+}
+
+export function forecast(g: Game, p: Player, tax: Tax = p.tax, stance: Stance = p.stance): Ledger {
+  const mods = gatherMods(g, p);
+  const cities = citiesOf(g, p.id);
+  for (const c of cities) assign(g, c, mods);
+  let science = cities.length ? 2 : 0;
+  let culture = 0;
+  let faith = 0;
+  let tourism = mods.tourismFlat;
+  let cityGold = 0;
+  for (const c of cities) {
+    const y = cityNumbers(g, p, c, mods);
+    science += c.pop + y.sci;
+    culture += y.cul;
+    faith += y.faith;
+    tourism += y.tour;
+    cityGold += y.gold;
+  }
+  let tradeGold = 0;
+  let routeSci = 0;
+  let routeTour = 0;
+  for (const r of g.routes) {
+    if (r.ownerId !== p.id || r.left <= 0) continue;
+    let gld = r.baseGold + mods.tradeGold;
+    if (r.baseGold > 0) gld += mods.externalTradeGold;
+    if (!r.sea && p.techs.includes("wheel")) gld += 1;
+    if (tax === "tithe") gld += 1;
+    if (tax === "levy") gld -= 1;
+    if (stance === "hard") gld = Math.round(gld * 1.2);
+    if (stance === "open") gld = Math.round(gld * 0.9);
+    gld = Math.round(gld * tradeFactor(p));
+    tradeGold += Math.max(0, gld);
+    routeSci += r.science;
+    routeTour += r.tourism;
+  }
+  science += routeSci;
+  tourism += routeTour;
+  let connGold = 0;
+  for (const c of cities) if (connected(g, p, c)) connGold += 1 + Math.floor(c.pop / 2);
+
+  science = Math.round(science * (1 + mods.sciencePct) * sciFactor(p) * faithMods(p).science * realmAdjust(p).science);
+  const uni = p.order.institutions.find((i) => i.id === "university");
+  if (uni?.founded && uni.attitude < -35 && uni.power > 30) science = Math.round(science * 0.82);
+  if (uni?.founded && uni.attitude > 18 && uni.health > 45) science = Math.round(science * 1.06);
+  if (p.austerity > 0) science = Math.round(science * 0.85);
+  if (p.order.legitimacy > 70 && p.order.cohesion > 62 && p.order.unrest < 25) culture = Math.round(culture * 1.08);
+
+  let cityGoldTaxed = cityGold;
+  if (tax === "tithe") cityGoldTaxed = Math.round(cityGold * 0.7);
+  if (tax === "levy") cityGoldTaxed = Math.round(cityGold * 1.4);
+  const vGold = viceGold(p, cities.length) + faithMods(p).gold;
+  let gross = Math.round((cityGoldTaxed + tradeGold + connGold) * goldCut(p)) + vGold;
+  const inflFactor = Math.max(0.48, 1 - p.inflation / 130);
+  const afterInflation = Math.round(gross * inflFactor);
+
+  let unitRaw = 0;
+  for (const u of unitsOf(g, p.id)) {
+    const d = UNITS[u.kind];
+    if (!d || d.maint <= 0) continue;
+    const home = g.cities.find((c) => c.ownerId === p.id && c.q === u.q && c.r === u.r);
+    if (home && mods.garrisonFree) continue;
+    let m = d.maint * (1 + p.inflation / 160);
+    if (stance === "hard") m *= 0.85;
+    if (p.order.muster === "elite") m *= 0.72;
+    if (p.order.muster === "mass") m *= 1.12;
+    m *= 1 + mods.upkeepPct;
+    unitRaw += Math.max(0, m);
+  }
+  const unitUpkeep = Math.round(unitRaw);
+  let bldgUpkeep = 0;
+  for (const c of cities) {
+    for (const id of c.buildings) {
+      const b = BLDG_BY[id];
+      if (!b) continue;
+      if (id === "library" && mods.libraryMaintFree) continue;
+      if (id === "mint" && mods.mintMaintFree) continue;
+      bldgUpkeep += b.maint;
+    }
+  }
+  let rate = stance === "hard" ? 0.03 : stance === "sound" ? 0.05 : 0.08;
+  rate += p.inflation / 350;
+  rate += Math.floor(p.debt / 120) * 0.01;
+  const interest = p.debt > 0 ? Math.max(1, Math.round(p.debt * rate)) : 0;
+  const net = afterInflation - unitUpkeep - bldgUpkeep - interest;
+
+  const effects: string[] = [];
+  if (p.order.unrest > 60) effects.push("Unrest is in the workshops. Growth and production both suffer.");
+  if (p.order.vice === "indulge") effects.push("Vice is licensed. Gold and a little haste now. Cohesion, births, and family life later.");
+  if (p.order.vice === "suppress") effects.push("Vice is censured. Cohesion inches up. Liberty will call it oppression.");
+  if (p.order.feudal) effects.push("The writ is feudal. Lords keep a cut, and one city is only half yours.");
+  if (p.order.crisis?.kind === "regency") effects.push("Regency. You do not write the laws.");
+  if (p.order.crisis?.kind === "strike") effects.push("The clergy have closed the schools.");
+  if (p.order.crisis?.kind === "embargo") effects.push("Trade is under embargo.");
+  if (tax === "tithe") effects.push("Tithe: less gold from cities, kinder growth, the commons breathe.");
+  if (tax === "levy") effects.push("Levy: more gold, slower growth, commons and merchants keep score.");
+  if (stance === "hard") effects.push("Hard coin: cheaper regiments, slower workshops, merchants and trust.");
+  if (stance === "open") effects.push(p.inflation > 35 ? "Open mint is eating its own boom and the street knows." : "Open mint: workshops run hot. Prices and decadence follow.");
+  if (p.austerity > 0) effects.push(`Austerity for ${p.austerity} more turns. Trust is bleeding.`);
+  if (p.reform > 0) effects.push("A reform is still costing legitimacy.");
+
+  let growthNote = "Births follow family stability and the creed you keep.";
+  if (p.order.unrest > 68) growthNote = "Unrest is eating the surplus. Cities barely grow.";
+  else if (p.order.fertility < 40) growthNote = "Fertility is thin. Plenty is not the same as children.";
+  else if (p.order.fertility > 62) growthNote = "Households are holding. The street will fill.";
+  else if (tax === "tithe") growthNote = "The tithe leaves more grain in the bin.";
+  else if (tax === "levy") growthNote = "The levy takes a quarter of the surplus.";
+
+  const prodM = prodFactor(p, null) * (stance === "hard" ? 0.9 : stance === "open" ? (p.inflation > 35 ? 1.05 : 1.15) : 1) * (p.austerity > 0 ? 0.9 : 1);
+
+  return {
+    science: Math.max(0, science),
+    culture: Math.max(0, culture),
+    faith: Math.max(0, faith),
+    tourism: Math.max(0, Math.round(tourism)),
+    legitimacy: p.order.legitimacy,
+    cohesion: p.order.cohesion,
+    unrest: p.order.unrest,
+    fertility: p.order.fertility,
+    viceGold: vGold,
+    cityGold,
+    cityGoldTaxed,
+    tradeGold,
+    connGold,
+    gross,
+    taxedGross: cityGoldTaxed + tradeGold + connGold,
+    afterInflation,
+    unitUpkeep,
+    bldgUpkeep,
+    interest,
+    rate,
+    net,
+    prodMod: prodM,
+    growthNote,
+    inflFactor,
+    effects,
+  };
+}
+
+export function recomputeVision(g: Game, p: Player) {
+  if (!p.vis || p.vis.length !== g.tiles.length) p.vis = g.tiles.map(() => 0);
+  for (let i = 0; i < p.vis.length; i++) if (p.vis[i] === 2) p.vis[i] = 1;
+  const paint = (q: number, r: number, range: number) => {
+    for (let dq = -range; dq <= range; dq++) {
+      for (let dr = -range; dr <= range; dr++) {
+        if (hexDist(q, r, q + dq, r + dr) > range) continue;
+        const t = at(g, q + dq, r + dr);
+        if (t) p.vis[t.i] = 2;
+      }
+    }
+  };
+  for (const u of unitsOf(g, p.id)) {
+    const d = UNITS[u.kind];
+    const tile = at(g, u.q, u.r);
+    let sight = d?.sight ?? 2;
+    if (tile?.elev === "hill") sight += 1;
+    paint(u.q, u.r, sight);
+  }
+  for (const c of citiesOf(g, p.id)) paint(c.q, c.r, 2);
+}
+
+export function updateContacts(g: Game, p: Player) {
+  for (const o of g.players) {
+    if (o.id === p.id || o.eliminated) continue;
+    let see = false;
+    for (const c of citiesOf(g, o.id)) {
+      const t = at(g, c.q, c.r);
+      if (t && p.vis[t.i] === 2) see = true;
+    }
+    for (const u of unitsOf(g, o.id)) {
+      const t = at(g, u.q, u.r);
+      if (t && p.vis[t.i] === 2) see = true;
+    }
+    if (!see) continue;
+    const fresh = !p.met.includes(o.id);
+    if (fresh) {
+      p.met.push(o.id);
+      if (!o.met.includes(p.id)) o.met.push(p.id);
+      p.opinion[o.id] = p.opinion[o.id] ?? 0;
+      o.opinion[p.id] = o.opinion[p.id] ?? 0;
+      if (p.isHuman || o.isHuman) {
+        const civ = CIV_BY[o.id === p.id ? p.civId : o.civId];
+        const other = o.isHuman ? CIV_BY[p.civId] : civ;
+        const name = CIV_BY[p.isHuman ? o.civId : p.civId]?.name ?? "A neighbor";
+        note(g, `Envoys meet the ${name}.`, "info", true);
+        void other;
+      }
+    }
+  }
+}
+
+export function power(g: Game, p: Player): number {
+  let s = 0;
+  for (const u of unitsOf(g, p.id)) {
+    if (!isMil(u)) continue;
+    const d = UNITS[u.kind];
+    s += (d?.str ?? 0) + (d?.ranged ?? 0);
+  }
+  for (const c of citiesOf(g, p.id)) s += 6 + c.pop * 2;
+  return s;
+}
+
+export function scoreOf(g: Game, p: Player): number {
+  const cities = citiesOf(g, p.id);
+  const pop = cities.reduce((s, c) => s + c.pop, 0);
+  const land = g.tiles.filter((t) => t.ownerId === p.id).length;
+  const continuity = Math.max(0, (p.regime?.generation ?? 1) - 1) * 40 + g.turn;
+  return pop * 2 + cities.length * 12 + land + p.techs.length * 8 + p.policies.length * 10 + Math.floor(p.gold / 8) + continuity;
+}
+
+export function influence(from: Player, to: Player): { ratio: number; level: string } {
+  const denom = Math.max(12, to.cultureBank);
+  const ratio = from.tourism / denom;
+  const level =
+    ratio >= 2 ? "Dominant" : ratio >= 1 ? "Influential" : ratio >= 0.6 ? "Popular" : ratio >= 0.3 ? "Familiar" : ratio >= 0.1 ? "Exotic" : "Unknown";
+  return { ratio, level };
+}
+
+export function canFoundTerrain(tile: Tile | undefined): boolean {
+  if (!tile) return false;
+  if (tile.elev === "mountain" || tile.feature === "ice") return false;
+  if (!isLand(tile)) return false;
+  if (tile.terrain === "snow") return false;
+  return true;
+}
+
+export function cityDistanceOk(g: Game, q: number, r: number): boolean {
+  for (const c of g.cities) if (dist(q, r, c.q, c.r) < RULES.settlerGap) return false;
+  return true;
+}
+
+export function foundSiteScore(g: Game, q: number, r: number, p: Player | null): number {
+  const t = at(g, q, r);
+  if (!canFoundTerrain(t) || !t) return -999;
+  const mods = p ? gatherMods(g, p) : blankMods();
+  let s = 0;
+  const y = tileYield(g, p, t, mods, true);
+  s += y.food * 2 + y.prod * 2 + y.gold;
+  if (t.riverEdges) s += 5;
+  if (neighborsOf(g, q, r).some((n) => n.terrain === "coast")) s += 2;
+  if (t.terrain === "desert" && t.feature !== "floodplains" && t.feature !== "oasis") s -= 4;
+  if (t.terrain === "tundra") s -= 3;
+  for (const n of g.tiles) {
+    const d = dist(q, r, n.q, n.r);
+    if (d < 1 || d > 2) continue;
+    if (n.elev === "mountain") continue;
+    const ny = tileYield(g, p, n, mods);
+    s += ny.food * 2 + ny.prod + ny.gold;
+    if (n.resource && (p ? revealed(p, n.resource) : RESOURCES[n.resource]?.kind !== "strategic")) {
+      const rk = RESOURCES[n.resource]?.kind;
+      if (rk === "luxury") s += 6;
+      else if (rk === "bonus") s += 3;
+      else if (rk === "strategic") s += 4;
+    }
+    if (n.riverEdges) s += 1;
+  }
+  return Math.round(s);
+}
+
+export function siteBand(score: number): string {
+  if (score >= 28) return "A strong site";
+  if (score >= 20) return "A fair site";
+  if (score >= 12) return "A thin site";
+  return "A hungry site";
+}
+
+export function workTurns(g: Game, p: Player, base: number): number {
+  const speed = Math.min(0.65, gatherMods(g, p).workerSpeedPct);
+  return Math.max(1, Math.round(base * (1 - speed)));
+}
+
+export interface JobOpt {
+  id: string;
+  name: string;
+  turns: number;
+}
+
+export function legalJobs(g: Game, p: Player, tile: Tile): JobOpt[] {
+  if (tile.ownerId !== p.id || tile.elev === "mountain" || tile.feature === "ice") return [];
+  const out: JobOpt[] = [];
+  const push = (id: string, name: string, base: number) => {
+    if (!out.some((o) => o.id === id)) out.push({ id, name, turns: workTurns(g, p, base) });
+  };
+  if (tile.pillaged && tile.improvement) push("repair", "Repair", 2);
+  const water = isWater(tile);
+  if (!water && (tile.feature === "forest" || tile.feature === "jungle")) push("chop", "Chop", 3);
+  if (!water && hasTech(p, "wheel") && !tile.road) push("road", "Road", 2);
+  if (!water && hasTech(p, "engineering")) push("fort", "Fort", IMPROVEMENTS.fort.turns);
+  const res = tile.resource && revealed(p, tile.resource) ? RESOURCES[tile.resource] : null;
+  if (res) {
+    const imp = IMPROVEMENTS[res.imp];
+    if (imp && hasTech(p, imp.tech)) push(imp.id, imp.name, imp.turns);
+    return out;
+  }
+  if (water) {
+    if (tile.resource === "fish" && revealed(p, "fish") && hasTech(p, "sailing")) push("boats", "Fishing boats", 4);
+    return out;
+  }
+  const flat = tile.elev === "flat";
+  const open = tile.feature === "none" || tile.feature === "floodplains" || tile.feature === "oasis";
+  if (flat && open && hasTech(p, "agriculture") && tile.terrain !== "snow") push("farm", "Farm", 4);
+  if (tile.elev === "hill" && hasTech(p, "mining")) push("mine", "Mine", 4);
+  if (hasTech(p, "trapping") && tile.feature !== "marsh") push("post", "Trading post", 4);
+  if (tile.feature === "forest" && hasTech(p, "construction")) push("lumber", "Lumber mill", 5);
+  return out;
+}
+
+export function availableTechs(p: Player) {
+  return Object.values(TECH_BY).filter((t) => t.cost > 0 && !p.techs.includes(t.id) && t.prereqs.every((r) => p.techs.includes(r)));
+}
+
+export function researchTurns(g: Game, p: Player): number | null {
+  if (!p.research) return null;
+  const tech = TECH_BY[p.research];
+  if (!tech) return null;
+  const sci = Math.max(1, forecast(g, p).science);
+  const have = (p.progress[p.research] ?? 0) + (p.research ? 0 : 0);
+  const left = tech.cost - have;
+  if (left <= 0) return 1;
+  return Math.max(1, Math.ceil(left / sci));
+}
+
+export function clerk(g: Game, p: Player): string {
+  const cities = citiesOf(g, p.id);
+  if (!cities.length) return "Plant the capital on fresh water, with food inside the first ring. The record starts when a city does.";
+  if (p.order.crisis?.kind === "regency") return "The nobles hold the seal. You may fight and build. You may not rewrite the laws.";
+  if (p.order.feudal) return "The writ is feudal. Lords are stable until they are spoiled. The commons can be bought back, dearly.";
+  if (p.austerity > 0) return "Default is a legitimacy wound. Prices, pay, and trust stay worse until austerity ends.";
+  if (p.order.unrest > 60) return "Unrest is the sound of a faction you stopped listening to. Read who is angry before you pass another law.";
+  const worst = [...p.order.factions].sort((a, b) => a.mood - b.mood)[0];
+  if (worst && worst.mood < -20) return `${worst.id === "nobles" ? "Nobles" : worst.id === "clergy" ? "Clergy" : worst.id === "merchants" ? "Merchants" : "Commons"} are sour. A favor is cheaper than a coup, and dirtier.`;
+  if (p.order.decadence > 40 && p.warWith.length === 0) return "A long peace is feeding elite decadence. Plenty is how realms get soft.";
+  if (p.inflation > 22) return "Debasement is feeding unrest. Hard coin will anger the workshops and quiet the street.";
+  if (p.order.fertility < 42) return "Births are thinning. Tradition can hold a household. Liberty will not pretend to.";
+  if (!p.pantheon && p.faith >= RULES.pantheonFaith) return "There is enough faith for a pantheon. The clergy are already counting.";
+  const owned = p.policies.filter((id) => !POLICY_BY[id]?.finisher).length;
+  if (p.freePolicy || p.culture >= policyCost(owned)) return "A creed is waiting. Every path can win, and every path can rot.";
+  if (!p.research) return "Name a technology. Science keeps in a jar until you do.";
+  if (!unitsOf(g, p.id).some((u) => u.kind === "worker")) return "A worker turns the first ring from scenery into a surplus.";
+  if (p.warWith.length) return "War spends order as well as men. Do not let the interest outlive the fighting.";
+  return "The realm holds. The hard part is keeping it that way after the granaries fill.";
+}
+
+export function describeTile(g: Game, p: Player | null, tile: Tile): string[] {
+  const ter = TERRAIN[tile.terrain];
+  const lines: string[] = [];
+  let name = ter?.name ?? tile.terrain;
+  if (tile.elev === "hill") name += " hill";
+  if (tile.elev === "mountain") name = "Mountain";
+  if (tile.feature && tile.feature !== "none" && tile.feature !== "ice") name = `${FEATURES[tile.feature]?.name ?? tile.feature}, ${name}`;
+  if (tile.feature === "ice") name = "Ice";
+  lines.push(name);
+  if (tile.riverEdges && ter && !ter.water && tile.elev !== "mountain") lines.push("River");
+  const owner = tile.ownerId ? playerBy(g, tile.ownerId) : null;
+  if (owner) lines.push(CIV_BY[owner.civId]?.name ?? "Claimed");
+  else if (tile.ownerId === BARB) lines.push("Brigand ground");
+  const viewer = owner ?? p;
+  if (tile.resource && viewer && revealed(viewer, tile.resource)) {
+    const res = RESOURCES[tile.resource];
+    lines.push(res ? `${res.name} (${res.kind})` : tile.resource);
+  } else if (tile.resource && viewer && !revealed(viewer, tile.resource)) {
+    lines.push("Something in the ground");
+  }
+  if (tile.improvement && !tile.pillaged) lines.push(IMPROVEMENTS[tile.improvement]?.name ?? tile.improvement);
+  if (tile.pillaged) lines.push("Pillaged");
+  if (tile.road) lines.push("Road");
+  if (tile.natural && NATURALS[tile.natural]) lines.push(NATURALS[tile.natural].name);
+  if (tile.job) lines.push(`Work: ${tile.job.kind} (${tile.job.left})`);
+  if (canFoundTerrain(tile) && p) {
+    const sc = foundSiteScore(g, tile.q, tile.r, p);
+    lines.push(siteBand(sc));
+  }
+  return lines;
+}
+
+export function popNeed(pop: number): number {
+  return RULES.growthBase + pop * RULES.growthPer;
+}
+
+export function policyReady(p: Player): boolean {
+  const n = p.policies.filter((id) => !POLICY_BY[id]?.finisher).length;
+  return p.freePolicy || p.culture >= policyCost(n);
+}
+
+export function knownCiv(p: Player, id: string): boolean {
+  return p.met.includes(id);
+}
+
+void WONDERS;
+void PANTHEONS;
+void DIRS;
