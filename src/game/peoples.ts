@@ -36,14 +36,14 @@ export interface TribeDef {
 export const SPHERES: SphereDef[] = [
   { id: "north", name: "Northern Europe", blurb: "Germanic languages, customary law, rye and beer. Later more open to reform preaching. Not a race." },
   { id: "south", name: "Southern Europe", blurb: "Romance languages, Roman law, a Latin church, wine, olive, and wheat." },
-  { id: "orthodox", name: "Orthodox East", blurb: "Slavic and Byzantine custom, an autocephalous church, and a prince who stands with it." },
-  { id: "arab", name: "Arab", blurb: "Arabic language and letters, Islam as a public law, and caravan and sea trade." },
+  { id: "orthodox", name: "Orthodox East", blurb: "Slavic speech and custom. Folk rites at the start. An autocephalous church is a later adoption." },
+  { id: "arab", name: "Arab", blurb: "Arabic speech, tribal sanctuaries, and caravan trade. Islam as public law is a later adoption." },
   { id: "persian", name: "Persian", blurb: "Iranian languages, a memory of the old kingship, and a plateau of cities and fire." },
   { id: "chinese", name: "Chinese", blurb: "Sinitic speech, the written standard, and a state that rules by rite and register." },
   { id: "indic", name: "Indic", blurb: "Indic languages, many rites in one social order, and dense river settlement." },
   { id: "sahel", name: "West African and Sahel", blurb: "Mali, Songhai, Hausa, Yoruba, Akan. Islam and older rites, and gold across the desert." },
-  { id: "horn", name: "Horn of Africa", blurb: "Ethiopian Orthodox Christianity, Ge'ez writing, and Solomonic claims of kingship." },
-  { id: "swahili", name: "Swahili coast", blurb: "Islamic trading towns facing the Indian Ocean, speaking a Bantu language full of Arabic." },
+  { id: "horn", name: "Horn of Africa", blurb: "Highland traditional rites, Ge'ez as a later learned script, and old claims of kingship. A monastic church is adopted, not assumed." },
+  { id: "swahili", name: "Swahili coast", blurb: "Coastal Bantu towns facing the Indian Ocean. Folk rites first. Islam is a later house." },
   { id: "bantu", name: "Bantu central and southern", blurb: "Kinship chiefdoms, cattle, and ancestors. Kongo, the Zimbabwe plateau, and later kingdoms." },
 ];
 
@@ -75,7 +75,7 @@ export const TRIBES: TribeDef[] = [
   }),
   tribe({
     id: "frankish", name: "Salian Franks", sphere: "north", package: "francia", lang: "germanic", dialect: "Frankish",
-    customs: "Salic custom and a Christian king", law: "folk", faith: "catholic",
+    customs: "Salic custom and household rites", law: "folk", faith: "folk-germanic",
     communities: [{ id: "catholic", share: 90 }, { id: "folk", share: 8 }, { id: "jewish", share: 2 }],
     mechanics: ["fragmentation", "churchCrown", "primogeniture"],
     traits: [
@@ -83,7 +83,7 @@ export const TRIBES: TribeDef[] = [
       { id: "churchCrown", name: "Altar and palace", text: "A levy or Command offends the church. A proud church can schism." },
       { id: "primogeniture", name: "Primogeniture", text: "Name an heir or the lords open a succession on their own calendar." },
     ],
-    blurb: "One Frankish people among other Franks and Germans, with a Latin church that can outrank the palace.",
+    blurb: "One Frankish people among other Franks and Germans. Germanic folk rites are the start. A Latin church is a later adoption.",
     challenges: "Lords and altar both think they are the constitution. Burgundy and Lombardy understand you better than Iberia does. Saxons are closer still.",
     kin: ["burgundian", "saxon", "lombard"],
     cities: ["Paris", "Tournai", "Reims", "Soissons"],
@@ -107,7 +107,7 @@ export const TRIBES: TribeDef[] = [
     communities: [{ id: "catholic", share: 84 }, { id: "folk", share: 16 }],
     mechanics: [],
     traits: [{ id: "shire", name: "Shire courts", text: "Local courts keep order cheaply and resist a levy written somewhere else." }],
-    blurb: "An Anglo-Saxon kingdom of shires, already Christian, still Germanic in speech.",
+    blurb: "An Anglo-Saxon people of shires. Speech is Germanic. Folk rites hold. A church is not yet the constitution.",
     challenges: "Norse kin are linguistically close and politically dangerous. A Romance law code feels like a conquest.",
     kin: ["saxon", "norse", "frankish"],
     cities: ["Winchester", "York", "London", "Canterbury"],
@@ -127,11 +127,11 @@ export const TRIBES: TribeDef[] = [
   }),
   tribe({
     id: "iberian", name: "Iberians", sphere: "south", package: "francia", lang: "romance", dialect: "Iberian Romance",
-    customs: "Councils, Roman towns, and a Latin church", law: "roman", faith: "catholic",
+    customs: "Old towns, household gods, and Roman memory", law: "roman", faith: "folk-iberian",
     communities: [{ id: "catholic", share: 88 }, { id: "jewish", share: 6 }, { id: "folk", share: 6 }],
     mechanics: ["churchCrown"],
     traits: [{ id: "councils", name: "Church councils", text: "The Latin church is not a decoration. It is how law is announced." }],
-    blurb: "An Iberian people of Roman towns and a Latin church, not a Germanic tribe with a new coat.",
+    blurb: "An Iberian people of old towns and Iberian folk rites, not a church and not a Germanic tribe in a new coat.",
     challenges: "Occitans and Italians are the easy union. Franks take concessions. Norse and Muscovites are another world. A Jewish community is part of the towns.",
     kin: ["occitan", "tuscan", "lombard"],
     cities: ["Toledo", "Seville", "Zaragoza", "León"],
@@ -183,7 +183,7 @@ export const TRIBES: TribeDef[] = [
       { id: "boyars", name: "Boyars", text: "The nobility is the other court." },
       { id: "frontier", name: "The long frontier", text: "Distant cities eat well only when garrisoned." },
     ],
-    blurb: "A Muscovite principality. The church stands with the prince. This is not a Latin realm.",
+    blurb: "A Muscovite people of prince, boyar, and village. Slavic folk rites are the start. An organized church is later.",
     challenges: "Novgorod and Ryazan are the unification. A Catholic king is culturally distant. Serfdom is a harvest and a grudge.",
     kin: ["novgorod", "ryazan", "vladimir"],
     cities: ["Moscow", "Vladimir", "Tver", "Ryazan"],
@@ -195,7 +195,7 @@ export const TRIBES: TribeDef[] = [
     communities: [{ id: "orthodox", share: 86 }, { id: "folk", share: 10 }, { id: "catholic", share: 4 }],
     mechanics: [],
     traits: [{ id: "veche", name: "The veche", text: "The town assembly will not quietly become a serf village." }],
-    blurb: "Novgorod, a trading republic under an Orthodox church, suspicious of a Muscovite prince.",
+    blurb: "Novgorod, a trading town under Slavic folk rites, suspicious of a Muscovite prince.",
     challenges: "Muscovites share faith and speech and not your constitution. Equality is the price of union. A crush makes a separatist city.",
     kin: ["muscovite", "vladimir", "ryazan"],
     cities: ["Novgorod", "Pskov", "Ladoga", "Torzhok"],
@@ -207,7 +207,7 @@ export const TRIBES: TribeDef[] = [
     communities: [{ id: "orthodox", share: 80 }, { id: "folk", share: 12 }, { id: "sunni", share: 8 }],
     mechanics: ["frontier"],
     traits: [{ id: "steppe-edge", name: "Steppe edge", text: "A steppe neighbor is a cultural border, not a cousin." }],
-    blurb: "Ryazan, Orthodox and Slavic, with the steppe on the doorstep.",
+    blurb: "Ryazan, Slavic in speech and folk in rite, with the steppe on the doorstep.",
     challenges: "Other Rus towns are your nation-building set. Steppe customs do not join by a sermon.",
     kin: ["muscovite", "vladimir", "novgorod"],
     cities: ["Ryazan", "Pereyaslavl", "Pronsk", "Kolomna"],
@@ -219,7 +219,7 @@ export const TRIBES: TribeDef[] = [
     communities: [{ id: "orthodox", share: 90 }, { id: "folk", share: 10 }],
     mechanics: ["boyars"],
     traits: [{ id: "monastery", name: "Monastery land", text: "The church holds land. Capturing it for a foreign rite is a scandal." }],
-    blurb: "The court of Vladimir-Suzdal, Orthodox, and already thinking like a grand prince.",
+    blurb: "The court of Vladimir-Suzdal, Slavic folk rites, already thinking like a grand prince. A church is later.",
     challenges: "Unifying the other Rus principalities is the game. Western Europe is a long cultural walk.",
     kin: ["muscovite", "novgorod", "ryazan"],
     cities: ["Vladimir", "Suzdal", "Yaroslavl", "Rostov"],
@@ -231,7 +231,7 @@ export const TRIBES: TribeDef[] = [
     communities: [{ id: "sunni", share: 92 }, { id: "shia", share: 4 }, { id: "jewish", share: 2 }, { id: "folk", share: 2 }],
     mechanics: [],
     traits: [{ id: "umma", name: "Community of law", text: "Public law is religious law. A crush of a Muslim town is remembered as impiety." }],
-    blurb: "A Hijazi Arab people. Language, scripture, and law travel together.",
+    blurb: "A Hijazi Arab people. Arab folk sanctuaries are the start. A revealed public law is a later adoption.",
     challenges: "Other Arabs are the nation. Persian and Berber borders are mixed, not identical. A Christian king is not a cousin.",
     kin: ["yemeni", "iraqi", "maghrebi"],
     cities: ["Mecca", "Medina", "Taif", "Jedda"],
@@ -279,7 +279,7 @@ export const TRIBES: TribeDef[] = [
     communities: [{ id: "zoroastrian", share: 62 }, { id: "sunni", share: 28 }, { id: "shia", share: 10 }],
     mechanics: [],
     traits: [{ id: "kingship", name: "Iranian kingship", text: "The crown is a civilization, not a tribe's private name. A grand title fits if the realm is actually large." }],
-    blurb: "Pars, Persian-speaking, with Zoroastrian temples still central and Islam already in the towns.",
+    blurb: "Pars, Persian-speaking, with Iranian folk and household fire. A state religion is not assumed.",
     challenges: "Other Iranian lands are the nation. Arab Iraq is a border. The old religion and the new one must be incorporated, not pretended away.",
     kin: ["khorasan", "daylam", "khuzestan"],
     cities: ["Istakhr", "Shiraz", "Firuzabad", "Yazd"],
@@ -331,7 +331,7 @@ export const TRIBES: TribeDef[] = [
       { id: "exams", name: "Examination elite", text: "Libraries add science and subtract military production." },
       { id: "steppe", name: "Steppe pressure", text: "The grassland sends a bill. Pay, or look careless." },
     ],
-    blurb: "A Han court of the central plains. The written language is the nation more than any one dialect.",
+    blurb: "A Han people of the central plains. Chinese folk rites and the written language. The state cult is adopted later.",
     challenges: "Wu and Shu are the unification. The Ordos is mixed with the steppe and will not be a prefecture just because you say so.",
     kin: ["wu", "shu", "ordos"],
     cities: ["Luoyang", "Chang'an", "Kaifeng", "Ye"],
@@ -384,7 +384,7 @@ export const TRIBES: TribeDef[] = [
       { id: "pluralism", name: "Many rites", text: "Privileging one rite raises sectarian tension." },
       { id: "sanitation", name: "The wards", text: "A growing city sickens if the drains do not keep up." },
     ],
-    blurb: "Magadha, an Indic river kingdom. Rank, honor, and many rites are the political order.",
+    blurb: "Magadha, an Indic river people. Vedic household rites, rank, and honor. Temple Hinduism is a later form.",
     challenges: "Other Indic peoples are the nation, and they are not one church. A Muslim town is a minority to incorporate, not a costume. Sanitation is a law, not a flavor.",
     kin: ["gauda", "malwa", "chola"],
     cities: ["Pataliputra", "Rajagriha", "Varanasi", "Gaya"],
@@ -432,7 +432,7 @@ export const TRIBES: TribeDef[] = [
     communities: [{ id: "sunni", share: 68 }, { id: "folk", share: 32 }],
     mechanics: [],
     traits: [{ id: "gold-road", name: "Gold road", text: "Trans-Saharan trade is the treasury. It also brings a second law into the court." }],
-    blurb: "Mali, a Mande kingdom on the gold road. Islam is at court. Older rites are in the villages.",
+    blurb: "Mali, a Mande people on the gold road. Sahelian traditional rites hold. Islam is a later court decision.",
     challenges: "Songhai and Hausa are the Sahelian union, and they are not the same language. Village rites will not survive a crush. The Maghreb is a partner, not a province you start owning.",
     kin: ["songhai", "hausa", "soninke"],
     cities: ["Niani", "Kangaba", "Timbuktu", "Djenne"],
@@ -444,7 +444,7 @@ export const TRIBES: TribeDef[] = [
     communities: [{ id: "sunni", share: 74 }, { id: "folk", share: 26 }],
     mechanics: [],
     traits: [{ id: "niger", name: "The river", text: "The Niger is the road. Towns off it keep their own rites longer." }],
-    blurb: "Songhai, along the Niger. Muslim scholarship in the towns, older practice upriver.",
+    blurb: "Songhai, along the Niger. Traditional rites in the towns. A scholarly Islam can be adopted later.",
     challenges: "Mali is the rival civilization of the same road, not a dialect of yours. Union is possible and linguistic distance is real.",
     kin: ["mali", "hausa", "soninke"],
     cities: ["Gao", "Kukiya", "Timbuktu", "Arawan"],
@@ -456,7 +456,7 @@ export const TRIBES: TribeDef[] = [
     communities: [{ id: "sunni", share: 60 }, { id: "folk", share: 40 }],
     mechanics: [],
     traits: [{ id: "cities", name: "Hausa cities", text: "Each walled town has a prince. A federation is more natural than a crush." }],
-    blurb: "The Hausa cities. Islam and the older bori practice share the same streets.",
+    blurb: "The Hausa cities. Traditional practice, including bori, is the start. Islam is a later choice.",
     challenges: "Seven towns do not want one tyrant. Mali and Songhai are neighbors in trade more than in speech. Autonomy is a Hausa habit.",
     kin: ["mali", "songhai", "yoruba"],
     cities: ["Kano", "Katsina", "Zaria", "Gobir"],
@@ -468,7 +468,7 @@ export const TRIBES: TribeDef[] = [
     communities: [{ id: "folk", share: 78 }, { id: "sunni", share: 22 }],
     mechanics: [],
     traits: [{ id: "ile", name: "City and orisa", text: "Kingship is sacred and local. A foreign Muslim court can be a guest. It is not automatically the rite." }],
-    blurb: "A Yoruba people of city-kingdoms. The orisa are the public religion. Islam is already a minority, not a joke.",
+    blurb: "A Yoruba people of city-kingdoms. The orisa are the public religion. No organized faith has been adopted yet.",
     challenges: "You are on the forest edge of the Sahel sphere. Hausa and Akan are the hard neighbors. Forcing one rite is how a city becomes a separatist shrine.",
     kin: ["akan", "hausa", "mali"],
     cities: ["Ife", "Oyo", "Ijebu", "Ketu"],
@@ -504,7 +504,7 @@ export const TRIBES: TribeDef[] = [
     communities: [{ id: "orthodox", share: 90 }, { id: "sunni", share: 6 }, { id: "folk", share: 4 }],
     mechanics: [],
     traits: [{ id: "solomon", name: "Solomonic claim", text: "Legitimacy is dynastic and ecclesiastical. A foreign patriarch does not get to appoint it." }],
-    blurb: "An Amhara kingdom of the highlands. Ethiopian Orthodox Christianity, Ge'ez books, and a Solomonic crown.",
+    blurb: "An Amhara people of the highlands. Highland traditional rites and a claim of old kingship. A monastic church is later.",
     challenges: "Tigray shares the church and not the dialect. Muslim lowlands are a border, not a heresy to delete. The church is an institution with its own land.",
     kin: ["tigray", "agaw", "afar"],
     cities: ["Lalibela", "Gondar", "Axum", "Debre Berhan"],
@@ -516,7 +516,7 @@ export const TRIBES: TribeDef[] = [
     communities: [{ id: "orthodox", share: 92 }, { id: "sunni", share: 5 }, { id: "folk", share: 3 }],
     mechanics: [],
     traits: [{ id: "aksum", name: "Aksum's heir", text: "You were a kingdom before the southern court. A union that forgets that buys a separatist north." }],
-    blurb: "Tigray, Ge'ez country, Orthodox, and older than the Amhara court that sometimes rules it.",
+    blurb: "Tigray, older than the Amhara court that sometimes rules it. Highland folk rites, not yet a monastic church.",
     challenges: "Same church, different speech, a live argument about who is senior. Equality is historically how this does not become a revolt.",
     kin: ["amhara", "agaw", "afar"],
     cities: ["Axum", "Adwa", "Yeha", "Mekelle"],
@@ -528,7 +528,7 @@ export const TRIBES: TribeDef[] = [
     communities: [{ id: "orthodox", share: 70 }, { id: "folk", share: 30 }],
     mechanics: [],
     traits: [{ id: "inside", name: "Inside the kingdom", text: "You are of the highland state and not of its court language. Assimilation is a policy someone will try on you." }],
-    blurb: "Agaw highlanders, Cushitic in speech, many of them Christian, living inside a Ge'ez kingdom.",
+    blurb: "Agaw highlanders, Cushitic in speech, living by highland traditional rites inside a wider highland world.",
     challenges: "Amhara and Tigray share your church and not your language. You are the test of whether this realm can be plural.",
     kin: ["amhara", "tigray", "afar"],
     cities: ["Lalibela", "Sokota", "Wag", "Lasta"],
@@ -540,7 +540,7 @@ export const TRIBES: TribeDef[] = [
     communities: [{ id: "sunni", share: 80 }, { id: "folk", share: 16 }, { id: "orthodox", share: 4 }],
     mechanics: [],
     traits: [{ id: "salt", name: "The salt road", text: "You connect the Christian highland to the sea. You are not a highland parish." }],
-    blurb: "The Afar lowlands, Muslim and Cushitic, on the border of the Christian highland.",
+    blurb: "The Afar lowlands, Cushitic and traditional, on the border of the highland. Islam is a later road.",
     challenges: "A Solomonic king who incorporates you as Orthodox peasants is writing a revolt. Trade and autonomy are the historical relationship.",
     kin: ["amhara", "tigray", "agaw"],
     cities: ["Assaita", "Awsa", "Tadjoura", "Rahayta"],
@@ -552,7 +552,7 @@ export const TRIBES: TribeDef[] = [
     communities: [{ id: "sunni", share: 86 }, { id: "folk", share: 14 }],
     mechanics: [],
     traits: [{ id: "monsoon", name: "Monsoon houses", text: "The town faces the ocean. The interior is a partner, not yet a province." }],
-    blurb: "Kilwa, a Swahili sultanate. Bantu in speech, Islamic in law, Indian Ocean in economy.",
+    blurb: "Kilwa, a coastal Bantu town. Folk rites and the monsoon trade. Islam is a later adoption.",
     challenges: "Other Swahili towns are your confederation. The interior chiefdoms are a different political form. A grand 'empire' title is how you lose the merchants.",
     kin: ["mombasa", "pate", "sofala"],
     cities: ["Kilwa", "Mafia", "Manda", "Kisimani"],
@@ -564,7 +564,7 @@ export const TRIBES: TribeDef[] = [
     communities: [{ id: "sunni", share: 84 }, { id: "folk", share: 16 }],
     mechanics: [],
     traits: [{ id: "rival-port", name: "Rival port", text: "A sister city is not a subject. Federation beats a garrison." }],
-    blurb: "Mombasa, Swahili and Muslim, commercially jealous of Kilwa.",
+    blurb: "Mombasa, a coastal Bantu town, commercially jealous of Kilwa. Folk rites first.",
     challenges: "Cultural distance to Kilwa is small and political jealousy is large. The interior is the hard incorporation.",
     kin: ["kilwa", "pate", "sofala"],
     cities: ["Mombasa", "Malindi", "Vumba", "Gedi"],
@@ -600,7 +600,7 @@ export const TRIBES: TribeDef[] = [
     communities: [{ id: "folk", share: 92 }, { id: "catholic", share: 8 }],
     mechanics: [],
     traits: [{ id: "provinces", name: "Provincial kings", text: "The Manikongo is a king of kings. The provinces are not counties." }],
-    blurb: "Kongo, a Bantu kingdom of provinces. Ancestors and kinship are the constitution. Christianity, where present, is new and political.",
+    blurb: "Kongo, a Bantu kingdom of provinces. Ancestors and kinship are the constitution. A foreign church is a later political choice.",
     challenges: "Unifying the provinces is the nation. Treating a provincial house as conquered rebels is how the kingdom splits. A Christian faction is a minority to incorporate.",
     kin: ["shona", "luba", "zulu"],
     cities: ["Mbanza Kongo", "Sonyo", "Mpemba", "Nsundi"],
@@ -643,6 +643,57 @@ export const TRIBES: TribeDef[] = [
     leader: "A clan inkosi", color: "#292524", personality: "aggressive", bias: "plains", history: ["bantu", "cattle", "kinship"],
   }),
 ];
+
+export interface FolkDef {
+  id: string;
+  name: string;
+  doctrine: string;
+}
+
+/** Every start is a native folk faith. Organized religions are adopted later. */
+export const NATIVE_FOLK: FolkDef[] = [
+  { id: "folk-norse", name: "Norse folk", doctrine: "Oaths, ancestors, and the thing. A church is a later decision." },
+  { id: "folk-germanic", name: "Germanic folk", doctrine: "Groves, household rites, and custom. A Latin church is not the law you start with." },
+  { id: "folk-iberian", name: "Iberian folk", doctrine: "Old town gods and household rites. The Latin church comes only if a ruler takes it." },
+  { id: "folk-italic", name: "Italic folk", doctrine: "Lares, city rites, and older practice. An organized church is a later adoption." },
+  { id: "folk-slavic", name: "Slavic folk", doctrine: "Household and grove. An autocephalous church is a ruler's later choice." },
+  { id: "folk-arab", name: "Arab folk", doctrine: "Tribal sanctuaries and ancestors, before a revealed public law." },
+  { id: "folk-iranian", name: "Iranian folk", doctrine: "Household fire and older rites. A state religion is adopted, not assumed." },
+  { id: "folk-sinitic", name: "Chinese folk rites", doctrine: "Local gods and ancestors. The state cult is a later adoption." },
+  { id: "folk-vedic", name: "Vedic household rites", doctrine: "Fire, ancestors, and right order in the house. Temple Hinduism is a later form." },
+  { id: "folk-sahel", name: "Sahelian traditional", doctrine: "Ancestors, spirits, and the land. Islam at court is a later decision." },
+  { id: "folk-orisa", name: "Orisa tradition", doctrine: "Sacred kingship and the orisa. Not a costume for another religion." },
+  { id: "folk-akan", name: "Akan ancestral rites", doctrine: "Stools, ancestors, and clan gold." },
+  { id: "folk-horn", name: "Highland traditional", doctrine: "Spirits of the highland. A monastic church is a later claim." },
+  { id: "folk-swahili", name: "Coastal Bantu folk", doctrine: "Ancestors and the shore. A mosque is a later house." },
+  { id: "folk-bantu", name: "Bantu ancestral rites", doctrine: "Kin, cattle, and the dead. A foreign church is a political choice." },
+];
+
+const FOLK_BY_TRIBE: Record<string, string> = {
+  norse: "folk-norse",
+  frankish: "folk-germanic", saxon: "folk-germanic", anglo: "folk-germanic", burgundian: "folk-germanic",
+  iberian: "folk-iberian", lombard: "folk-italic", tuscan: "folk-italic", occitan: "folk-italic",
+  muscovite: "folk-slavic", novgorod: "folk-slavic", ryazan: "folk-slavic", vladimir: "folk-slavic",
+  hijazi: "folk-arab", yemeni: "folk-arab", maghrebi: "folk-arab", iraqi: "folk-arab",
+  pars: "folk-iranian", khorasan: "folk-iranian", daylam: "folk-iranian", khuzestan: "folk-iranian",
+  han: "folk-sinitic", wu: "folk-sinitic", shu: "folk-sinitic", ordos: "folk-sinitic",
+  magadha: "folk-vedic", chola: "folk-vedic", gauda: "folk-vedic", malwa: "folk-vedic",
+  mali: "folk-sahel", songhai: "folk-sahel", hausa: "folk-sahel", soninke: "folk-sahel",
+  yoruba: "folk-orisa", akan: "folk-akan",
+  amhara: "folk-horn", tigray: "folk-horn", agaw: "folk-horn", afar: "folk-horn",
+  kilwa: "folk-swahili", mombasa: "folk-swahili", pate: "folk-swahili", sofala: "folk-swahili",
+  kongo: "folk-bantu", shona: "folk-bantu", luba: "folk-bantu", zulu: "folk-bantu",
+};
+
+for (const t of TRIBES) {
+  const id = FOLK_BY_TRIBE[t.id] ?? "folk-germanic";
+  t.faith = id;
+  t.communities = [{ id, share: 100 }];
+}
+
+export function folkLabel(t: TribeDef): string {
+  return NATIVE_FOLK.find((f) => f.id === t.faith)?.name ?? "Folk practice";
+}
 
 export const TRIBE_BY: Record<string, TribeDef> = Object.fromEntries(TRIBES.map((t) => [t.id, t]));
 export const SPHERE_BY: Record<string, SphereDef> = Object.fromEntries(SPHERES.map((s) => [s.id, s]));
@@ -705,6 +756,10 @@ const FAITH_NEAR: Record<string, Record<string, number>> = {
 
 function faithDist(a: string, b: string): number {
   if (a === b) return 0;
+  const folkA = a.startsWith("folk");
+  const folkB = b.startsWith("folk");
+  if (folkA && folkB) return a === b ? 0 : 8;
+  if (folkA || folkB) return 14;
   return FAITH_NEAR[a]?.[b] ?? FAITH_NEAR[b]?.[a] ?? 30;
 }
 

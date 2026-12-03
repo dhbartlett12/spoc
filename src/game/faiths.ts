@@ -1,5 +1,5 @@
 import { CIV_BY } from "./data";
-import { tribeOf } from "./peoples";
+import { NATIVE_FOLK, tribeOf } from "./peoples";
 import type { FaithCommunity, Player } from "./types";
 
 export interface FaithDef {
@@ -78,7 +78,22 @@ export const FAITHS: FaithDef[] = [
   { id: "jewish", name: "Judaism", family: "Jewish", kingship: "Covenant and law, usually as a minority.", structure: "Community and rabbinic courts.", doctrine: "Not a starting community on this map. Full doctrine is not yet commissioned.", active: false },
   { id: "zoroastrian", name: "Zoroastrianism", family: "Iranian", kingship: "Asha and kingship.", structure: "Fire temples.", doctrine: "Not a starting community on this map. Full doctrine is not yet commissioned.", active: false },
   { id: "folk", name: "Folk practice", family: "Folk", kingship: "Local custom.", structure: "Household and shrine.", doctrine: "A remainder, not a state church.", active: false },
+  ...NATIVE_FOLK.map((f) => ({
+    id: f.id,
+    name: f.name,
+    family: "Folk",
+    kingship: "The household and the local rite. No organized church yet.",
+    structure: "Shrines and kin, not a palace church.",
+    doctrine: f.doctrine,
+    active: true,
+  })),
 ];
+
+export const ORGANIZED_FAITHS = ["catholic", "orthodox", "hindu", "confucian", "sunni", "shia", "buddhist", "zoroastrian", "taoist"] as const;
+
+export function isFolkFaith(id: string): boolean {
+  return id === "folk" || id.startsWith("folk-");
+}
 
 export const FAITH_BY: Record<string, FaithDef> = Object.fromEntries(FAITHS.map((f) => [f.id, f]));
 
@@ -152,6 +167,10 @@ export function faithMods(p: Player): FaithMods {
   const sec = p.nation?.sectarian ?? 0;
   const church = p.order.institutions.find((i) => i.id === "church");
   const uni = p.order.institutions.find((i) => i.id === "university");
+  if (isFolkFaith(state)) {
+    m.growth *= 1.03;
+    m.faith += 1;
+  }
   if (state === "hindu") {
     m.faith += 1 + (p.order.vice === "suppress" ? 0 : 1);
     if (sec < 42 && p.order.vice !== "suppress") m.gold += 2;
@@ -429,10 +448,45 @@ export function freshNation(civId: string) {
   };
 }
 
+/** A ruler adopts an organized faith. The old folk rite stays as a minority. */
+export function adoptFaith(p: Player, id: string): string {
+  if (!ORGANIZED_FAITHS.includes(id as (typeof ORGANIZED_FAITHS)[number])) return "That faith cannot be adopted from here.";
+  if (p.stateFaith === id) return "That faith is already the state's.";
+  if (p.faith < 15 && p.gold < 40) return "Adoption takes 15 faith, or 40 gold if the jar is empty.";
+  if (p.faith >= 15) p.faith -= 15;
+  else p.gold -= 40;
+  const prev = p.stateFaith;
+  const prevShare = p.communities.find((c) => c.id === prev);
+  p.communities = [
+    { id, share: 68 },
+    { id: prev, share: prevShare ? Math.min(32, prevShare.share) : 32 },
+  ];
+  p.stateFaith = id;
+  p.order.consent = clamp(p.order.consent - 8, 0, 100);
+  p.order.legitimacy = clamp(p.order.legitimacy - 3, 0, 100);
+  p.order.lawAge.vice = 0;
+  const clergy = p.order.factions.find((f) => f.id === "clergy");
+  const commons = p.order.factions.find((f) => f.id === "commons");
+  if (clergy) clergy.mood = clamp(clergy.mood + 8, -100, 100);
+  if (commons) commons.mood = clamp(commons.mood - 6, -100, 100);
+  shapeChurch(p);
+  const name = FAITH_BY[id]?.name ?? id;
+  return `${name} becomes the state's faith. A third of households keep the old rite. Consent falls. The clergy have a cause.`;
+}
+
 export function shapeChurch(p: Player) {
   const church = p.order.institutions.find((i) => i.id === "church");
   const uni = p.order.institutions.find((i) => i.id === "university");
   if (!church || !uni) return;
+  if (isFolkFaith(p.stateFaith)) {
+    church.founded = true;
+    church.power = 14;
+    church.independence = 72;
+    church.health = 50;
+    church.corruption = 6;
+    church.attitude = 4;
+    church.agenda = "pastoral";
+  }
   if (p.stateFaith === "hindu") {
     church.power = 20;
     church.independence = 62;

@@ -29,9 +29,9 @@ for (const seed of seeds) {
       `  ${p.stateName || CIV_BY[p.civId]?.name} cities ${cities.length} pop ${pop} tech ${p.techs.length} gold ${Math.round(p.gold)} inf ${p.inflation.toFixed(1)} true ${Math.round(p.order.legitimacy)} seen ${Math.round(p.order.consent)} unr ${p.order.unrest} regime ${p.regime?.id ?? "-"} gen ${p.regime?.generation ?? 1} host ${hostOf(g, p).label} ${hostOf(g, p).fielded}/${hostOf(g, p).cap} met ${p.met.length} war ${p.warWith.length} feudal ${p.order.feudal} dead ${p.eliminated}`,
     );
   }
-  if (g.players[0].stateFaith !== "hindu") {
+  if (!g.players[0].stateFaith.startsWith("folk")) {
     failed += 1;
-    console.error("Hindustan did not start Hindu");
+    console.error("Magadha did not start in a folk faith", g.players[0].stateFaith);
   }
   if (!Number.isFinite(g.players[0].gold)) {
     failed += 1;
@@ -152,13 +152,19 @@ for (const seed of seeds) {
     failed += 1;
     console.error("cultural distance order", dClose, dMid, dFar);
   }
+  for (const t of Object.values(TRIBE_BY)) {
+    if (!t.faith.startsWith("folk")) {
+      failed += 1;
+      console.error("tribe does not start folk", t.id, t.faith);
+    }
+  }
   const kin = companyOf("lombard");
   if (!kin.includes("lombard") || !kin.includes("frankish") || kin.length !== 4) {
     failed += 1;
     console.error("lombard company", kin.join(","));
   }
   const mali = newGame("sahel", "mali");
-  if (mali.players[0].stateFaith !== "sunni" || mali.players.length !== 4) {
+  if (!mali.players[0].stateFaith.startsWith("folk") || mali.players.length !== 4) {
     failed += 1;
     console.error("mali start", mali.players.map((p) => p.tribeId).join(","));
   }

@@ -4,10 +4,6 @@ SPOC is a browser strategy game about founding a realm and then failing, slowly,
 
 ## Play
 
-The current build is playable at **https://dhbartlett12.github.io/spoc/** (GitHub Pages, served from `docs/`).
-
-To run it locally:
-
 ```bash
 npm install
 npm run dev
@@ -32,7 +28,7 @@ npm run sim
 
 ## How a turn feels
 
-Pick a tribe, not a finished empire. Norse, Iberians, Lombards, and the other spheres (including the Sahel, the Horn, the Swahili coast, and Bantu central and southern Africa) each start among related neighbors. You have a settler and a warrior. Found a city on fresh water. Right-drag the map to pan, scroll to zoom, click a unit and then a destination.
+Pick a tribe. Every people starts in its own folk rite. Catholic, Orthodox, Hindu, Confucian, and Islamic practice are adopted later from the Faiths screen. The **Start Game** button stays on screen while you scroll the list. You begin with a settler and a warrior among related neighbors. Found a city on fresh water. Right-drag the map to pan, scroll to zoom, click a unit and then a destination.
 
 **Enter** or **End turn** does not skip work. The button names the next decision: a unit, research, city production, an incorporation, a faction, an institution, a creed, or a crisis. The line under the top bar says what the choice costs.
 

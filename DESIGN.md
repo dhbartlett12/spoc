@@ -105,6 +105,12 @@ Changing tax, coin, or vice has a short reform cost and a faction shock you can 
 
 ## Faiths
 
+Every tribe starts in its own folk faith: Norse folk, Germanic folk, Iberian folk, Vedic household rites, Sahelian traditional practice, highland traditional rites, coastal Bantu folk, and the rest. The picker names that rite. It does not start anyone as already Catholic, Orthodox, Muslim, Hindu, or Confucian.
+
+An organized faith is a later decision on the Faiths screen. It costs 15 faith, or 40 gold if the jar is empty. Consent falls, the old rite remains in about a third of households, and the clergy gain a cause. After that, the existing doctrine numbers apply: a Latin church can schism, a Hindu court lives with many rites, the Confucian state cult spends the mandate, Orthodoxy stands or falls with the prince.
+
+## Faiths (doctrine, once adopted)
+
 Religions are not identical slots with a different icon. Each one changes how a ruler is legitimate, how families and vice are judged, and what kind of institution stands between the palace and the people. Descriptions are meant to be accurate. Difficulty is not an insult.
 
 Four traditions are fully in play. Others are named where they are historically present, and their full doctrine is not yet commissioned.

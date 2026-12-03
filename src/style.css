@@ -101,7 +101,22 @@ button { cursor: pointer; }
     #121910;
   display: grid; place-items: center; padding: 24px;
 }
-.title-card { width: min(920px, 96vw); max-height: 92vh; overflow: auto; }
+/* An empty title must not keep its full-screen cover. That cover was hiding the map. */
+#title:empty { display: none; background: none; }
+.title-card { width: min(920px, 96vw); max-height: 92vh; overflow: auto; padding-bottom: 8px; }
+.startbar {
+  position: sticky; bottom: 0; z-index: 3;
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  margin-top: 12px; padding: 12px;
+  background: #1b241c; border: 1px solid var(--brass);
+}
+.startbar .end { font-size: 18px; padding: 12px 22px; }
+#crash {
+  position: fixed; inset: 12px; z-index: 100000; overflow: auto;
+  background: #2a1212; color: #f3ead6; border: 2px solid #e6d7a2;
+  padding: 16px 18px; font: 15px/1.45 Outfit, sans-serif;
+}
+#crash h2 { margin: 0 0 8px; font-family: Fraunces, Georgia, serif; }
 .tribes h3 { margin: 14px 0 4px; font-family: Fraunces, Georgia, serif; }
 .mono {
   font-family: Fraunces, Georgia, serif; font-size: 64px; letter-spacing: 0.18em;

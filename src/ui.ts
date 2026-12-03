@@ -40,9 +40,9 @@ import {
 import { BLDG_BY, BUILDINGS, CIV_BY, PANTHEONS, POLICIES, PROJECTS, RESOURCES, RULES, TECHS, TECH_BY, TREES, UNITS, WONDERS, policyCost } from "./game/data";
 import { nextDecision, type Decision } from "./game/guide";
 import { chooseCharter, chooseName } from "./game/incorporation";
-import { SPHERES, TRIBES, tribeOf } from "./game/peoples";
+import { folkLabel, SPHERES, TRIBES, tribeOf } from "./game/peoples";
 import { craftOp, defend } from "./game/statecraft";
-import { FAITH_BY, easeHierarchy, nameHeir, patronizeSecondRite, paySteppe, setSerfdom } from "./game/faiths";
+import { FAITH_BY, ORGANIZED_FAITHS, adoptFaith, easeHierarchy, isFolkFaith, nameHeir, patronizeSecondRite, paySteppe, setSerfdom } from "./game/faiths";
 import { hexKey } from "./game/hex";
 import { cohortMen, formatMen, hostOf } from "./game/host";
 import {
@@ -128,6 +128,16 @@ const ui: UI = {
   ack: "",
 };
 
+export function reportError(text: string) {
+  let box = document.getElementById("crash");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "crash";
+    document.body.appendChild(box);
+  }
+  box.innerHTML = `<h2>The record stopped</h2><pre style="white-space:pre-wrap">${text.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]!))}</pre><p>The previous save was not deleted.</p>`;
+}
+
 export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext("2d")!;
   const resize = () => {
@@ -146,6 +156,7 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
     } catch (err) {
       console.error(err);
       ui.dirty = false;
+      reportError(err instanceof Error ? `${err.message}\n${err.stack ?? ""}` : String(err));
     }
     requestAnimationFrame(loop);
   };
@@ -225,11 +236,13 @@ function paint(root: HTMLElement) {
   }
   if (!ui.g) {
     hud.innerHTML = "";
+    title.style.display = "";
     title.innerHTML = titleScreen();
     modal.innerHTML = ui.screen === "saves" ? `<div class="sheet">${saveSheet()}</div>` : "";
     return;
   }
   title.innerHTML = "";
+  title.style.display = "none";
   const g = ui.g;
   const p = human(g);
   if (p.regime?.notice && ui.screen === "none") ui.screen = "regime";
@@ -344,7 +357,12 @@ function faithSheet(g: Game, p: Player) {
       ${mech(p, "steppe") ? `<button data-act="tribute">Set aside steppe tribute (35g)</button>` : ""}
       ${mech(p, "serfdom") ? `<button data-act="serf" data-id="${p.nation.serfdom ? "off" : "on"}">${p.nation.serfdom ? "Lift serfdom" : "Restore serfdom"}</button>` : ""}
     </div>
-    <p class="mini">A European crown never sees varna. Zhongyuan never sees a Latin schism. These are not skins on one religion slot.</p>`;
+    <h3>Adopt an organized faith</h3>
+    <p class="mini">${isFolkFaith(p.stateFaith) ? "The realm still keeps its folk rite. Adopting a church, a dharma of temples, a state cult, or Islam spends 15 faith (or 40 gold), drops consent, and leaves a third of households on the old rite." : "The state has an organized faith. Another adoption is another break with custom."}</p>
+    <div class="row">
+      ${ORGANIZED_FAITHS.filter((id) => id !== p.stateFaith).map((id) => `<button data-act="adopt-faith" data-id="${id}">${esc(FAITH_BY[id]?.name ?? id)}</button>`).join("")}
+    </div>
+    <p class="mini">A European folk start never begins inside a Latin church. An Indic start begins in Vedic household rites, not as a finished temple religion. These are not skins on one slot.</p>`;
 }
 
 function mech(p: Player, id: string) {
@@ -642,10 +660,12 @@ function titleScreen() {
     <p class="mono">SPOC</p>
     <h1>Security, Prosperity, Order, and Continuity</h1>
     <p class="lede">Found a realm, then try to keep it. Coin, creed, and the host all spend the same legitimacy. Nothing you raise is free of rot.</p>
-    <div class="tribes">${SPHERES.map((s) => `<h3>${esc(s.name)}</h3><p class="mini">${esc(s.blurb)}</p><div class="civs">${TRIBES.filter((t) => t.sphere === s.id).map((t) => `<button class="civ ${ui.civ === t.id ? "on" : ""}" data-act="pick" data-id="${t.id}"><b>${esc(t.name)}</b> · ${esc(t.dialect)} · ${esc(t.faith)}<br><span class="mini">${esc(t.blurb)}</span><br><span class="mini">${esc(t.challenges)}</span></button>`).join("")}</div>`).join("")}</div>
-    <div class="row"><label>Seed <input id="seed" value="${esc(ui.seed)}" /></label>
-      <button class="end" data-act="begin">Open the record</button>
-      <button class="end soft" data-act="saves">Save / load</button>
+    <div class="tribes">${SPHERES.map((s) => `<h3>${esc(s.name)}</h3><p class="mini">${esc(s.blurb)}</p><div class="civs">${TRIBES.filter((t) => t.sphere === s.id).map((t) => `<button class="civ ${ui.civ === t.id ? "on" : ""}" data-act="pick" data-id="${t.id}"><b>${esc(t.name)}</b> · ${esc(t.dialect)} · ${esc(folkLabel(t))}<br><span class="mini">${esc(t.blurb)}</span><br><span class="mini">${esc(t.challenges)}</span></button>`).join("")}</div>`).join("")}</div>
+    <div class="startbar">
+      <div>Selected: <b>${esc(TRIBES.find((t) => t.id === ui.civ)?.name ?? ui.civ)}</b><br><span class="mini">${esc(folkLabel(TRIBES.find((t) => t.id === ui.civ) ?? TRIBES[0]))}. Organized churches and law-schools come later.</span></div>
+      <label>Seed <input id="seed" value="${esc(ui.seed)}" /></label>
+      <button class="end" data-act="begin">Start Game</button>
+      <button class="end soft" data-act="saves">Load</button>
       ${saved ? `<button class="end soft" data-act="continue">Continue</button>` : ""}
     </div>
   </div>`;
@@ -683,7 +703,11 @@ function titleAct(t: HTMLElement) {
   if (t.dataset.act === "pick") ui.civ = id;
   if (t.dataset.act === "begin") {
     const seed = (document.getElementById("seed") as HTMLInputElement | null)?.value || ui.seed;
-    start(newGame(seed, ui.civ));
+    try {
+      start(newGame(seed, ui.civ));
+    } catch (err) {
+      reportError(err instanceof Error ? `${err.message}\n${err.stack ?? ""}` : String(err));
+    }
   }
   if (t.dataset.act === "continue") loadGame(readAutosave(), "No autosave is stored in this browser.");
   if (t.dataset.act === "saves" || t.dataset.act === "save-slot" || t.dataset.act === "load-slot" || t.dataset.act === "load-auto" || t.dataset.act === "delete-slot" || t.dataset.act === "cancel-confirm" || t.dataset.act === "close") {
@@ -763,6 +787,7 @@ function act(name: string, t: HTMLElement) {
   else if (name === "writ") toast(g, restoreTheWrit(g, p));
   else if (name === "proclaim") toast(g, proclaimLaws(p));
   else if (name === "influence") toast(g, influenceInstitution(p, (t.dataset.kind as "church") || "church", id));
+  else if (name === "adopt-faith") toast(g, adoptFaith(p, id));
   else if (name === "rite") toast(g, patronizeSecondRite(p));
   else if (name === "hierarchy") toast(g, easeHierarchy(p, id === "ease" ? "ease" : "tighten"));
   else if (name === "heir") toast(g, nameHeir(p));
