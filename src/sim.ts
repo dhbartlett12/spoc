@@ -6,11 +6,21 @@ import { SAVE_VERSION } from "./game/types";
 import { companyOf, culturalDistance, TRIBE_BY } from "./game/peoples";
 import { SLOT_COUNT, deleteSlot, importLegacy, listSlots, memoryStore, migrateGame, readSlot, writeSlot } from "./game/saves";
 import { autoplay, newGame } from "./game/turn";
+import { unitOrders } from "./game/orders";
 import { membersOf } from "./game/worldchurch";
 
-const seeds = ["ledger", "river", "ash", "quill"];
 let failed = 0;
 let faithMoves = 0;
+const orderCheck = newGame("ledger", "norse");
+const settler = orderCheck.units.find((u) => u.ownerId === orderCheck.humanId && u.kind === "settler");
+const settlerActs = settler ? unitOrders(orderCheck, settler).map((o) => o.act) : [];
+if (!settler || settlerActs.includes("raid") || settlerActs.includes("fortify") || settlerActs.includes("pillage") || settlerActs.includes("wake")) {
+  failed += 1;
+  console.error("settler was offered an action it cannot take", settlerActs.join(","));
+} else {
+  console.log("settler orders", settlerActs.join(","));
+}
+const seeds = ["ledger", "river", "ash", "quill"];
 for (const seed of seeds) {
   const g = newGame(seed, "hindustan");
   if (!g.players.every((p) => p.stateFaith.startsWith("folk"))) {

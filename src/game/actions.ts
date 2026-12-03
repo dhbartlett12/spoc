@@ -845,6 +845,26 @@ export function doPillage(g: Game, unit: Unit): string {
   return "Pillaged.";
 }
 
+export function embarkTile(g: Game, unit: Unit): Tile | null {
+  const from = at(g, unit.q, unit.r);
+  const def = UNITS[unit.kind];
+  if (!from || !def || def.domain !== "land" || isWater(from) || unit.moves < 1) return null;
+  const p = playerBy(g, unit.ownerId);
+  if (!p || !hasTech(p, "optics")) return null;
+  for (const t of neighborsOf(g, unit.q, unit.r)) {
+    if (!isWater(t) || t.terrain === "ocean") continue;
+    if (!passable(g, unit, t) || !canEnd(g, unit, t)) continue;
+    return t;
+  }
+  return null;
+}
+
+export function doEmbark(g: Game, unit: Unit): string {
+  const tile = embarkTile(g, unit);
+  if (!tile) return "No coast to embark.";
+  return orderUnit(g, unit.id, tile.q, tile.r);
+}
+
 export function doRaid(g: Game, unit: Unit): string {
   if (!isMil(unit) || unit.moves < 1) return "Cannot raid.";
   let hit: { routeId: string; city: City } | null = null;
