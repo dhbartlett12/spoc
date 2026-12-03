@@ -9,8 +9,13 @@ import { autoplay, newGame } from "./game/turn";
 
 const seeds = ["ledger", "river", "ash", "quill"];
 let failed = 0;
+let faithMoves = 0;
 for (const seed of seeds) {
   const g = newGame(seed, "hindustan");
+  if (!g.players.every((p) => p.stateFaith.startsWith("folk"))) {
+    failed += 1;
+    console.error("a realm did not start in folk", g.players.map((p) => p.stateFaith).join(","));
+  }
   const land = g.tiles.filter((t) => !["ocean", "coast", "lake"].includes(t.terrain)).length;
   const coast = g.tiles.filter((t) => t.terrain === "coast").length;
   console.log(`seed ${seed} land ${land} coast ${coast} starts ${g.units.filter((u) => u.kind === "settler").length} camps ${g.camps.length}`);
@@ -29,9 +34,10 @@ for (const seed of seeds) {
       `  ${p.stateName || CIV_BY[p.civId]?.name} cities ${cities.length} pop ${pop} tech ${p.techs.length} gold ${Math.round(p.gold)} inf ${p.inflation.toFixed(1)} true ${Math.round(p.order.legitimacy)} seen ${Math.round(p.order.consent)} unr ${p.order.unrest} regime ${p.regime?.id ?? "-"} gen ${p.regime?.generation ?? 1} host ${hostOf(g, p).label} ${hostOf(g, p).fielded}/${hostOf(g, p).cap} met ${p.met.length} war ${p.warWith.length} feudal ${p.order.feudal} dead ${p.eliminated}`,
     );
   }
-  if (!g.players[0].stateFaith.startsWith("folk")) {
-    failed += 1;
-    console.error("Magadha did not start in a folk faith", g.players[0].stateFaith);
+  const moved = g.players.filter((p) => !p.stateFaith.startsWith("folk"));
+  if (moved.length) {
+    faithMoves += moved.length;
+    console.log(`  faith moved: ${moved.map((p) => `${p.stateName} ${p.stateFaith}`).join("; ")}`);
   }
   if (!Number.isFinite(g.players[0].gold)) {
     failed += 1;
@@ -174,7 +180,32 @@ for (const seed of seeds) {
     failed += 1;
     console.error("CRASH mali", err);
   }
-  console.log(`distance norse-saxon ${dClose} norse-iberian ${dMid} norse-muscovite ${dFar} mali turn ${mali.turn}`);
+  console.log(`distance norse-saxon ${dClose} norse-iberian ${dMid} norse-muscovite ${dFar} mali turn ${mali.turn} mali faith ${mali.players.map((p) => p.stateFaith).join(",")}`);
+  const maliMoved = mali.players.filter((p) => !p.stateFaith.startsWith("folk"));
+  faithMoves += maliMoved.length;
+  if (maliMoved.length) console.log(`  sahel faith moved: ${maliMoved.map((p) => `${p.stateName} ${p.stateFaith}`).join("; ")}`);
+}
+{
+  const g = newGame("reform", "frankish");
+  try {
+    autoplay(g, 100);
+  } catch (err) {
+    failed += 1;
+    console.error("CRASH reform run", err);
+  }
+  const lines = g.players.map((p) => `${p.stateName} ${p.stateFaith} crisis ${p.faithCrisis || "-"} rot ${Math.round(p.order.institutions.find((i) => i.id === "church")?.corruption ?? 0)}`);
+  console.log(`reform run turn ${g.turn}`);
+  for (const line of lines) console.log(`  ${line}`);
+  if (g.players.some((p) => !p.stateFaith.startsWith("folk"))) faithMoves += 1;
+  if (!g.players.some((p) => p.faithCrisis === "settled" || p.stateFaith === "protestant" || p.communities.some((c) => c.id === "protestant" && c.share > 0))) {
+    console.log("  no reformation in the 100-turn Frankish run");
+  } else {
+    console.log("  reformation happened");
+  }
+}
+if (!faithMoves) {
+  failed += 1;
+  console.error("no AI faith progression in the 55-turn runs");
 }
 if (failed) {
   throw new Error(`${failed} failures`);

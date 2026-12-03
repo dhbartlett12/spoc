@@ -17,6 +17,7 @@ import { hostileBlock, tickInstitutions } from "./institutions";
 import { queueJoin } from "./incorporation";
 import { installSuccessor } from "./regime";
 import { tickCraft } from "./statecraft";
+import { tickFaithPath } from "./faithpath";
 import { tribeOf } from "./peoples";
 import { makeRng } from "./rng";
 import type { City, Game, Player, QueueItem, Stance, Tax, Tile, Unit } from "./types";
@@ -1576,6 +1577,7 @@ export function resolvePlayer(g: Game, p: Player) {
   for (const line of tickRealm(p, { cities: citiesOf(g, p.id).length, roads })) note(g, line, "war", true);
   for (const line of tickInstitutions(g, p)) note(g, line, "info", true);
   for (const line of tickCraft(g, p)) note(g, line, "info", true);
+  for (const line of tickFaithPath(g, p)) note(g, line, "war", true);
   p.order.unrest = Math.round(p.order.unrest);
   p.order.legitimacy = Math.round(p.order.legitimacy);
   p.order.consent = Math.round(p.order.consent);

@@ -2,7 +2,7 @@ import { availableTechs, policyReady } from "./model";
 import type { Game, Player } from "./types";
 
 export interface Decision {
-  kind: "unit" | "research" | "city" | "join" | "faction" | "institution" | "policy" | "crisis" | "regime";
+  kind: "unit" | "research" | "city" | "join" | "faction" | "institution" | "policy" | "crisis" | "regime" | "faith";
   id: string;
   button: string;
   prompt: string;
@@ -90,6 +90,15 @@ export function nextDecision(g: Game, p: Player, skip: GuideSkip): Decision | nu
       button: "Institution",
       prompt: captured ? "A foreign state has a hold on an institution." : "An institution is refusing the court.",
       advice: "Patronage and counter-intelligence cost gold. A purge expels the foreign hand and spends legitimacy. Ignoring it lets them write your sermons or your syllabus.",
+    };
+  }
+  if ((p.faithCrisis === "reformation" || p.faithCrisis === "indic-reform") && !skip.defer.includes("faith")) {
+    return {
+      kind: "faith",
+      id: p.faithCrisis,
+      button: p.faithCrisis === "reformation" ? "Reformation" : "Religious reform",
+      prompt: p.faithCrisis === "reformation" ? "The Latin church has rotted." : "The Brahmin order has rotted.",
+      advice: "This is the institution's decay coming due. Back the reform, back the old house, or compromise. Households on the old rite do not vanish.",
     };
   }
   if (policyReady(p) && !skip.defer.includes("policy")) {

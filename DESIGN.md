@@ -105,9 +105,17 @@ Changing tax, coin, or vice has a short reform cost and a faction shock you can 
 
 ## Faiths
 
-Every tribe starts in its own folk faith: Norse folk, Germanic folk, Iberian folk, Vedic household rites, Sahelian traditional practice, highland traditional rites, coastal Bantu folk, and the rest. The picker names that rite. It does not start anyone as already Catholic, Orthodox, Muslim, Hindu, or Confucian.
+Every tribe starts in its own folk faith. Nobody begins inside a finished church.
 
-An organized faith is a later decision on the Faiths screen. It costs 15 faith, or 40 gold if the jar is empty. Consent falls, the old rite remains in about a third of households, and the clergy gain a cause. After that, the existing doctrine numbers apply: a Latin church can schism, a Hindu court lives with many rites, the Confucian state cult spends the mandate, Orthodoxy stands or falls with the prince.
+The Faiths screen shows that people's path. A stage opens only when its requirements are met: faith (or gold), turns elapsed, a shrine or temple or a missionary, and sometimes contact or trade with a realm that already has the teaching. Taking a stage drops consent, angers the folk faction, and leaves a large share of households on the old rite. The deep doctrine numbers apply only after you arrive there.
+
+- Germanic, Norse, Iberian, and Italic folk adopt early Christianity first (missionaries or the ruler's conversion). That church is not a papacy. It later institutionalizes as the Catholic Church: bishops, tithes, and an institution with its own will. Orthodoxy is the eastern road, for Slavic and highland folk, or for a western court that has actually met an Orthodox realm.
+- If the Catholic institution rots (wealth, simony, spoiled clergy, low true legitimacy push its corruption past the threshold), a Reformation fires. The player backs the reform, backs Rome, or compromises. Factions split, unrest rises, and the institution can be captured or broken. It is the rot coming due.
+- Vedic household rites develop into Hinduism when a Brahmin order forms. Caste and dharma then apply. If that order rots, Buddhism or Jainism are the reforms.
+- Chinese folk rites become Confucianism (state scholars) or Taoism (the popular road). They can coexist. Buddhism arrives by trade or a teacher.
+- African traditional rites, and the other folk starts, either formalize at home or meet Christianity or Islam through missionaries and trade. They do not skip to a Latin church.
+
+AI realms walk the same paths.
 
 ## Faiths (doctrine, once adopted)
 

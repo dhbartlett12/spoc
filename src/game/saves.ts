@@ -166,6 +166,8 @@ function upgradePlayer(p: Player, turn: number) {
   p.craft.pacts ??= [];
   p.craft.watch ??= 0;
   p.craft.loyalty ??= 0;
+  p.faithRoot ??= p.stateFaith || tribe?.faith || "folk";
+  p.faithCrisis ??= "";
   if (!p.stateFaith || !Array.isArray(p.communities) || p.communities.length === 0) {
     const faith = startingCommunities(civId);
     p.stateFaith ??= faith.state;

@@ -42,7 +42,8 @@ import { nextDecision, type Decision } from "./game/guide";
 import { chooseCharter, chooseName } from "./game/incorporation";
 import { folkLabel, SPHERES, TRIBES, tribeOf } from "./game/peoples";
 import { craftOp, defend } from "./game/statecraft";
-import { FAITH_BY, ORGANIZED_FAITHS, adoptFaith, easeHierarchy, isFolkFaith, nameHeir, patronizeSecondRite, paySteppe, setSerfdom } from "./game/faiths";
+import { FAITH_BY, easeHierarchy, nameHeir, patronizeSecondRite, paySteppe, setSerfdom } from "./game/faiths";
+import { edgesFor, pathOutline, resolveIndicReform, resolveReformation, takeFaithStep } from "./game/faithpath";
 import { hexKey } from "./game/hex";
 import { cohortMen, formatMen, hostOf } from "./game/host";
 import {
@@ -357,12 +358,16 @@ function faithSheet(g: Game, p: Player) {
       ${mech(p, "steppe") ? `<button data-act="tribute">Set aside steppe tribute (35g)</button>` : ""}
       ${mech(p, "serfdom") ? `<button data-act="serf" data-id="${p.nation.serfdom ? "off" : "on"}">${p.nation.serfdom ? "Lift serfdom" : "Restore serfdom"}</button>` : ""}
     </div>
-    <h3>Adopt an organized faith</h3>
-    <p class="mini">${isFolkFaith(p.stateFaith) ? "The realm still keeps its folk rite. Adopting a church, a dharma of temples, a state cult, or Islam spends 15 faith (or 40 gold), drops consent, and leaves a third of households on the old rite." : "The state has an organized faith. Another adoption is another break with custom."}</p>
-    <div class="row">
-      ${ORGANIZED_FAITHS.filter((id) => id !== p.stateFaith).map((id) => `<button data-act="adopt-faith" data-id="${id}">${esc(FAITH_BY[id]?.name ?? id)}</button>`).join("")}
-    </div>
-    <p class="mini">A European folk start never begins inside a Latin church. An Indic start begins in Vedic household rites, not as a finished temple religion. These are not skins on one slot.</p>`;
+    <h3>The path</h3>
+    <p class="mini">Faith does not jump. Each stage is a decision. Households stay on the old rite. A rotten institution, not a coin flip, is what opens a reform.</p>
+    <ol class="path">
+      ${pathOutline(p.faithRoot || p.stateFaith).map((row, i) => `<li><b>${i + 1}. ${esc(row.title)}</b><br><span class="mini">${esc(row.note)}</span></li>`).join("")}
+    </ol>
+    ${p.faithCrisis === "reformation" ? `<h3>The Reformation</h3><p>The Catholic institution's rot has come due. Wealth, simony, spoiled clergy, and thin true legitimacy. Choose.</p><div class="row"><button data-act="reform" data-id="reform">Back the reform</button><button data-act="reform" data-id="rome">Back Rome</button><button data-act="reform" data-id="compromise">Compromise</button></div>` : ""}
+    ${p.faithCrisis === "indic-reform" ? `<h3>A reform of the Brahmin order</h3><div class="row"><button data-act="indic-reform" data-id="buddhist">Buddhism</button><button data-act="indic-reform" data-id="jain">Jainism</button></div>` : ""}
+    <h3>The next stage</h3>
+    ${edgesFor(g, p).map((row) => `<div class="panel"><h3>${esc(row.edge.title)}</h3><p class="mini">${esc(row.why)}</p><p class="mini">Faith ${row.edge.faithCost} · gold ${row.edge.goldCost} · from turn ${row.edge.minTurn}${row.edge.shrine ? " · shrine, temple, or a missionary" : ""}${row.edge.rot ? ` · rot ${row.edge.rot}` : ""}</p>${row.open ? `<button data-act="faith-step" data-id="${row.edge.id}">Take this stage</button>` : ""}</div>`).join("") || `<p class="mini">No further stage is open from ${esc(faith?.name ?? p.stateFaith)}.</p>`}
+    <p class="mini">You are on <b>${esc(faith?.name ?? p.stateFaith)}</b>. A European folk start cannot become Catholic in one click. An Indic start cannot skip the Brahmin stage into a finished temple religion.</p>`;
 }
 
 function mech(p: Player, id: string) {
@@ -787,7 +792,9 @@ function act(name: string, t: HTMLElement) {
   else if (name === "writ") toast(g, restoreTheWrit(g, p));
   else if (name === "proclaim") toast(g, proclaimLaws(p));
   else if (name === "influence") toast(g, influenceInstitution(p, (t.dataset.kind as "church") || "church", id));
-  else if (name === "adopt-faith") toast(g, adoptFaith(p, id));
+  else if (name === "faith-step") toast(g, takeFaithStep(g, p, id));
+  else if (name === "reform") toast(g, resolveReformation(g, p, (id as "reform") || "compromise"));
+  else if (name === "indic-reform") toast(g, resolveIndicReform(g, p, id === "jain" ? "jain" : "buddhist"));
   else if (name === "rite") toast(g, patronizeSecondRite(p));
   else if (name === "hierarchy") toast(g, easeHierarchy(p, id === "ease" ? "ease" : "tighten"));
   else if (name === "heir") toast(g, nameHeir(p));
@@ -944,6 +951,7 @@ function focusDecision(d: Decision) {
   else if (d.kind === "faction" || d.kind === "crisis") ui.screen = "order";
   else if (d.kind === "institution") ui.screen = "institutions";
   else if (d.kind === "policy") ui.screen = "creed";
+  else if (d.kind === "faith") ui.screen = "faith";
   else if (d.kind === "regime") ui.screen = "regime";
 }
 

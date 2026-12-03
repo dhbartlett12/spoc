@@ -62,6 +62,24 @@ export const FAITHS: FaithDef[] = [
     active: true,
   },
   {
+    id: "christian",
+    name: "Early Christianity",
+    family: "Christian",
+    kingship: "A missionary church, not yet a papacy or a patriarchate. The ruler's conversion is personal, and the folk rite is still in the houses.",
+    structure: "Wandering teachers and small congregations. The institution has not yet captured the tithe.",
+    doctrine: "One God, care of the poor, and a quarrel with the old shrines. Bishops and a Latin court come later, if the church hardens.",
+    active: true,
+  },
+  {
+    id: "court-rite",
+    name: "Formalized rite",
+    family: "Folk",
+    kingship: "The old spirits, now kept by a court. Homegrown. Not a foreign church.",
+    structure: "A priesthood that answers the ruler more than a distant see.",
+    doctrine: "The household rite written down and taxed. Kin still recognize it. It is not Catholicism or Islam.",
+    active: true,
+  },
+  {
     id: "protestant",
     name: "Protestant Christianity",
     family: "Christian",
@@ -167,9 +185,14 @@ export function faithMods(p: Player): FaithMods {
   const sec = p.nation?.sectarian ?? 0;
   const church = p.order.institutions.find((i) => i.id === "church");
   const uni = p.order.institutions.find((i) => i.id === "university");
-  if (isFolkFaith(state)) {
+  if (isFolkFaith(state) || state === "court-rite") {
     m.growth *= 1.03;
     m.faith += 1;
+  }
+  if (state === "christian") {
+    m.faith += 1;
+    m.growth *= 1.02;
+    if (p.order.vice === "indulge") m.growth *= 0.97;
   }
   if (state === "hindu") {
     m.faith += 1 + (p.order.vice === "suppress" ? 0 : 1);
@@ -448,30 +471,9 @@ export function freshNation(civId: string) {
   };
 }
 
-/** A ruler adopts an organized faith. The old folk rite stays as a minority. */
-export function adoptFaith(p: Player, id: string): string {
-  if (!ORGANIZED_FAITHS.includes(id as (typeof ORGANIZED_FAITHS)[number])) return "That faith cannot be adopted from here.";
-  if (p.stateFaith === id) return "That faith is already the state's.";
-  if (p.faith < 15 && p.gold < 40) return "Adoption takes 15 faith, or 40 gold if the jar is empty.";
-  if (p.faith >= 15) p.faith -= 15;
-  else p.gold -= 40;
-  const prev = p.stateFaith;
-  const prevShare = p.communities.find((c) => c.id === prev);
-  p.communities = [
-    { id, share: 68 },
-    { id: prev, share: prevShare ? Math.min(32, prevShare.share) : 32 },
-  ];
-  p.stateFaith = id;
-  p.order.consent = clamp(p.order.consent - 8, 0, 100);
-  p.order.legitimacy = clamp(p.order.legitimacy - 3, 0, 100);
-  p.order.lawAge.vice = 0;
-  const clergy = p.order.factions.find((f) => f.id === "clergy");
-  const commons = p.order.factions.find((f) => f.id === "commons");
-  if (clergy) clergy.mood = clamp(clergy.mood + 8, -100, 100);
-  if (commons) commons.mood = clamp(commons.mood - 6, -100, 100);
-  shapeChurch(p);
-  const name = FAITH_BY[id]?.name ?? id;
-  return `${name} becomes the state's faith. A third of households keep the old rite. Consent falls. The clergy have a cause.`;
+/** @deprecated Paths live in faithpath.ts. This no longer jumps a folk rite to a finished church. */
+export function adoptFaith(): string {
+  return "Faith does not jump. Open the path and take the next stage.";
 }
 
 export function shapeChurch(p: Player) {
@@ -485,6 +487,22 @@ export function shapeChurch(p: Player) {
     church.health = 50;
     church.corruption = 6;
     church.attitude = 4;
+    church.agenda = "pastoral";
+  }
+  if (p.stateFaith === "christian") {
+    church.power = 22;
+    church.independence = 48;
+    church.health = 52;
+    church.corruption = 8;
+    church.attitude = 6;
+    church.agenda = "pastoral";
+  }
+  if (p.stateFaith === "court-rite") {
+    church.power = 26;
+    church.independence = 28;
+    church.health = 54;
+    church.corruption = 10;
+    church.attitude = 10;
     church.agenda = "pastoral";
   }
   if (p.stateFaith === "hindu") {

@@ -118,6 +118,8 @@ button { cursor: pointer; }
 }
 #crash h2 { margin: 0 0 8px; font-family: Fraunces, Georgia, serif; }
 .tribes h3 { margin: 14px 0 4px; font-family: Fraunces, Georgia, serif; }
+.path { margin: 8px 0 12px; padding-left: 18px; }
+.path li { margin: 6px 0; }
 .mono {
   font-family: Fraunces, Georgia, serif; font-size: 64px; letter-spacing: 0.18em;
   color: var(--brass-2); margin: 0;

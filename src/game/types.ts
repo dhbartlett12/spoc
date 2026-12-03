@@ -260,6 +260,10 @@ export interface Player {
   regime: RegimeState;
   nation: NationState;
   stateFaith: string;
+  /** The folk rite this people began with. The path is read from here. */
+  faithRoot: string;
+  /** "" | "reformation" | "indic-reform" | "settled" */
+  faithCrisis: string;
   communities: FaithCommunity[];
   tribeId: string;
   stateName: string;

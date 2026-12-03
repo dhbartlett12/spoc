@@ -134,6 +134,8 @@ function makePlayer(tribeId: string, isHuman: boolean, nTiles: number): Player {
     regime: crownRegime(1),
     nation: freshNation(tribe.mechanics.includes("hierarchy") ? "hindustan" : tribe.mechanics.includes("serfdom") ? "muscovy" : tribe.mechanics.includes("steppe") || tribe.mechanics.includes("mandate") ? "zhongyuan" : tribe.mechanics.includes("primogeniture") ? "francia" : "other"),
     stateFaith: faith.state,
+    faithRoot: faith.state,
+    faithCrisis: "",
     communities: faith.communities,
     tribeId: tribe.id,
     stateName: tribe.name,

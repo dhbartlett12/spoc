@@ -32,6 +32,7 @@ import { BUILD_PREFS, BLDG_BY, CIV_BY, PANTHEONS, POLICIES, RESEARCH_PREFS, RESO
 import { settleAi } from "./incorporation";
 import { tribeOf } from "./peoples";
 import { aiCraft } from "./statecraft";
+import { aiFaithStep } from "./faithpath";
 import { hexDist, hexKey } from "./hex";
 import { canExpand, canLegislate } from "./order";
 import {
@@ -147,6 +148,8 @@ function thinkSpend(g: Game, p: Player) {
 }
 
 function thinkFaith(g: Game, p: Player) {
+  const stepped = aiFaithStep(g, p, personality(p) === "pious" || personality(p) === "scholarly");
+  if (stepped) note(g, `${p.stateName || "A realm"}: ${stepped}`, "info", false);
   if (p.pantheon || p.faith < RULES.pantheonFaith) return;
   const cap = capitalOf(g, p);
   if (!cap) return;
