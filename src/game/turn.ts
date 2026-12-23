@@ -1,6 +1,6 @@
 import { refreshPlayer, resolvePlayer } from "./actions";
 import { aiAct, barbAct } from "./ai";
-import { human, note, recomputeVision, updateContacts } from "./model";
+import { human, note, recomputeVision, updateAllContacts } from "./model";
 import { newGame } from "./setup";
 import { eraBand } from "./eras";
 import { checkEnd } from "./nation";
@@ -25,10 +25,10 @@ export function endHumanTurn(g: Game) {
   for (const p of g.players) {
     if (p.eliminated) continue;
     recomputeVision(g, p);
-    updateContacts(g, p);
   }
+  updateAllContacts(g);
   if (you.eliminated && !g.victory) {
-    g.victory = { kind: "defeat", winnerId: "", text: "Your cities are gone and no settler remains. The record closes." };
+    g.victory = { kind: "defeat", winnerId: "", text: "Your starting people are gone, by destruction or by full assimilation. The record closes." };
   }
   if (g.turn === 8 && !you.eliminated) note(g, "The ledger is in the top bar. Inflation is a choice you are already making.", "info", false);
   const band = eraBand(g.turn);

@@ -3,6 +3,7 @@
 export type Sound = "click" | "move" | "clash" | "coin" | "bell" | "error";
 
 const KEY = "spoc-volume";
+const ANIM = "spoc-anim";
 
 interface Pt { q: number; r: number }
 interface Slide { id: string; pts: Pt[]; t0: number; dur: number }
@@ -11,6 +12,7 @@ interface Ripple { q: number; r: number; t0: number; kind: "tile" | "burst" | "f
 export interface Ghost { kind: string; culture: string; color: string; q: number; r: number; t0: number }
 
 let volume = 1;
+let pace: "normal" | "fast" | "off" = "normal";
 let ac: AudioContext | null = null;
 let master: GainNode | null = null;
 const slides: Slide[] = [];
@@ -23,7 +25,23 @@ export function loadVolume() {
   try {
     const n = Number(localStorage.getItem(KEY));
     if (Number.isFinite(n)) volume = Math.max(0, Math.min(1, n));
+    const a = localStorage.getItem(ANIM);
+    if (a === "fast" || a === "off" || a === "normal") pace = a;
   } catch { /* private mode */ }
+}
+
+export function animPace() {
+  return pace;
+}
+
+export function cycleAnim() {
+  pace = pace === "normal" ? "fast" : pace === "fast" ? "off" : "normal";
+  try { localStorage.setItem(ANIM, pace); } catch { /* ignore */ }
+  return pace;
+}
+
+export function animLabel() {
+  return pace === "off" ? "Anim off" : pace === "fast" ? "Anim fast" : "Anim";
 }
 
 export function volumeNow() {
@@ -157,6 +175,64 @@ export function ripple(q: number, r: number) {
 
 export function burst(q: number, r: number) {
   ripples.push({ q, r, t0: performance.now(), kind: "burst" });
+}
+
+interface Settle { q: number; r: number; t0: number; name: string; color: string; pop: number }
+let settling: Settle | null = null;
+
+export function beginSettle(q: number, r: number, name: string, color: string, pop: number) {
+  settling = { q, r, t0: performance.now(), name, color, pop };
+  foundFanfare();
+}
+
+export function liveSettle(now: number) {
+  if (!settling) return null;
+  const dur = pace === "off" ? 1 : pace === "fast" ? 700 : 1300;
+  const t = (now - settling.t0) / dur;
+  if (t >= 1) {
+    settling = null;
+    return null;
+  }
+  return { ...settling, t };
+}
+
+export function settleTarget() {
+  return settling;
+}
+
+/** Drum hit, then a horn swell. Original synthesis, silent when muted. */
+export function foundFanfare() {
+  const a = audio();
+  if (!a) return;
+  const t = a.ctx.currentTime;
+  const drum = a.ctx.createOscillator();
+  const dg = a.ctx.createGain();
+  drum.type = "sine";
+  drum.frequency.setValueAtTime(92, t);
+  drum.frequency.exponentialRampToValueAtTime(48, t + 0.18);
+  dg.gain.setValueAtTime(0.28 * volume, t);
+  dg.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+  drum.connect(dg);
+  dg.connect(a.master);
+  drum.start(t);
+  drum.stop(t + 0.24);
+  noise(0.08, 0.12);
+  const horn = a.ctx.createOscillator();
+  const hg = a.ctx.createGain();
+  horn.type = "sawtooth";
+  horn.frequency.setValueAtTime(196, t + 0.08);
+  horn.frequency.linearRampToValueAtTime(294, t + 0.55);
+  hg.gain.setValueAtTime(0.001, t + 0.08);
+  hg.gain.exponentialRampToValueAtTime(0.12 * volume, t + 0.28);
+  hg.gain.exponentialRampToValueAtTime(0.001, t + 1.05);
+  const filter = a.ctx.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.value = 900;
+  horn.connect(filter);
+  filter.connect(hg);
+  hg.connect(a.master);
+  horn.start(t + 0.08);
+  horn.stop(t + 1.1);
 }
 
 export function flash(q: number, r: number) {

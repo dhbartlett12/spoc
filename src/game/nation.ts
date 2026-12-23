@@ -90,14 +90,37 @@ export function mindOf(p: Player): NationMind {
 export function peopleCount(g: Game, p: Player): number {
   const id = mindOf(p).peopleId || p.tribeId;
   let n = 0;
+  const seen = new Set<string>();
   for (const c of g.cities) {
     const realm = (c as CityMix & { realm?: { mix: Record<string, number> } }).realm;
     const mix = realm?.mix ?? (c as CityMix).mix;
-    if (mix?.[id]) n += mix[id];
-    else if (c.ownerId === p.id && (!mix || mix[id] == null)) n += c.pop;
+    if (mix?.[id]) {
+      n += mix[id];
+      seen.add(c.id);
+    } else if (c.ownerId === p.id && (!mix || (mix[id] == null && (mix.unknown != null || Object.keys(mix).length === 0)))) {
+      n += mix?.unknown ?? c.pop;
+      seen.add(c.id);
+    }
   }
-  for (const com of mindOf(p).communities) n += com.size;
+  for (const com of mindOf(p).communities) {
+    if (!seen.has(com.cityId)) n += com.size;
+  }
   return Math.round(n * 10) / 10;
+}
+
+export function seedCommunities(g: Game, p: Player) {
+  const mind = mindOf(p);
+  const id = mind.peopleId || p.tribeId;
+  for (const c of g.cities) {
+    if (c.ownerId === p.id) continue;
+    const realm = (c as CityMix & { realm?: { mix: Record<string, number> } }).realm;
+    const mix = realm?.mix ?? (c as CityMix).mix;
+    const size = mix?.[id] ?? 0;
+    if (size <= 0) continue;
+    const have = mind.communities.find((com) => com.cityId === c.id);
+    if (have) have.size = size;
+    else mind.communities.push({ cityId: c.id, hostId: c.ownerId, size, identity: mind.identity, status: "subjects", stance: "quiet" });
+  }
 }
 
 interface CityMix {
@@ -204,7 +227,13 @@ export function tickNation(g: Game, p: Player): string[] {
   if (mind.meters.mood > 74) mind.meters.virtue = clamp(mind.meters.virtue - (mind.meters.mood - 74) * 0.03);
   const roads = g.tiles.filter((t) => t.ownerId === p.id && t.road).length;
   p.gold -= Math.floor(roads / 4);
-  if (p.gold > 420) p.gold -= Math.max(1, Math.round((p.gold - 420) * 0.03));
+  const era = g.turn >= 261 ? 4 : g.turn >= 216 ? 3 : g.turn >= 171 ? 2 : g.turn >= 121 ? 2 : 1;
+  const court = Math.round(cities.length * era + pop * (g.turn >= 171 ? 0.12 : 0.06) + mind.bodies.filter((b) => b.funded > 0).length + Math.max(0, p.gold - 420) * 0.08);
+  p.gold -= court;
+  if (p.gold < 0) {
+    p.debt = Math.min(480, p.debt + Math.round(-p.gold));
+    p.gold = 0;
+  }
 
   for (const body of mind.bodies) {
     if (body.auto) {
@@ -237,6 +266,17 @@ export function tickNation(g: Game, p: Player): string[] {
     mind.meters.virtue = clamp(mind.meters.virtue - 0.5);
   }
   if (mind.heretics >= 5 && g.turn % 12 === 0) notes.push("Heretics are numerous enough that a schism can fire.");
+  const rift = mind as typeof mind & { schism?: number };
+  if (mind.heretics >= 8 && church.health < 48) rift.schism = (rift.schism ?? 0) + 1;
+  else rift.schism = Math.max(0, (rift.schism ?? 0) - 1);
+  if ((rift.schism ?? 0) === 3) notes.push("A quarrel over the rite is spoken in the towns. Neighbors take sides.");
+  if ((rift.schism ?? 0) === 6) {
+    mind.meters.trust = clamp(mind.meters.trust - 4);
+    church.loyalty = clamp(church.loyalty - 8);
+    notes.push("The quarrel becomes a schism. One congregation keeps the old rite, and another will not.");
+    rift.schism = 0;
+    mind.heretics = Math.max(0, mind.heretics - 3);
+  }
   if (uni.funded > 0) mind.revolutionaries += 0.4;
   if (p.uniGrade === "hotbed") mind.revolutionaries += 1;
   mind.meters.virtue = clamp(mind.meters.virtue - (p.gold > 200 ? 0.15 : 0));
@@ -268,20 +308,24 @@ export function tickNation(g: Game, p: Player): string[] {
   } else mind.telosLead = 0;
 
   const low = [mind.meters.trust, mind.meters.mood, mind.meters.vitality].filter((n) => n < 35).length;
-  if (p.gold < 0) mind.bankrupt += 1;
-  else mind.bankrupt = 0;
+  if (p.gold < 0 || p.debt > 40 || p.deficitStreak > 0) mind.bankrupt += 1;
+  else mind.bankrupt = Math.max(0, mind.bankrupt - 1);
+  if (p.debt > 160) mind.meters.trust = clamp(mind.meters.trust - 1);
   if (mind.meters.trust < 15 && mind.meters.vitality < 15) mind.crisisTurns += 1;
   else mind.crisisTurns = 0;
-  if (mind.crisisTurns >= 3 || mind.bankrupt >= 10) mind.crisis = "collapse";
-  else if ((mind.meters.trust < 25 && mind.meters.vitality < 25) || mind.bankrupt >= 5 || mind.revolutionaries >= 10 || mind.heretics >= 8) mind.crisis = "crisis";
-  else if (low >= 2) mind.crisis = "strain";
+  if (mind.crisisTurns >= 3 || mind.bankrupt >= 8 || p.debt > 280) mind.crisis = "collapse";
+  else if ((mind.meters.trust < 25 && mind.meters.vitality < 25) || mind.bankrupt >= 4 || p.debt > 140 || mind.revolutionaries >= 10 || mind.heretics >= 8) mind.crisis = "crisis";
+  else if (low >= 2 || p.gold < 0 || p.debt > 60) mind.crisis = "strain";
   else mind.crisis = "calm";
 
   if (mind.crisis === "collapse" && cities.length) {
     collapse(g, p);
     notes.push(mind.collapseNote);
   }
-  if (!citiesOf(g, p.id).length && peopleCount(g, p) > 0) mind.stateless = true;
+  if (!citiesOf(g, p.id).length && peopleCount(g, p) > 0) {
+    mind.stateless = true;
+    seedCommunities(g, p);
+  }
   if (mind.stateless) tickStateless(g, p);
 
   if (mind.revolutionaries >= 10 && mind.meters.mood < 35 && g.turn % 7 === 0) {
@@ -344,11 +388,7 @@ function collapse(g: Game, p: Player) {
 function tickStateless(g: Game, p: Player) {
   const mind = mindOf(p);
   if (!mind.communities.length) {
-    for (const c of g.cities) {
-      const mix = (c as CityMix).mix;
-      const size = mix?.[mind.peopleId] ?? 0;
-      if (size > 0 && c.ownerId !== p.id) mind.communities.push({ cityId: c.id, hostId: c.ownerId, size, identity: mind.identity, status: "subjects", stance: "quiet" });
-    }
+    seedCommunities(g, p);
   }
   p.gold += Math.max(1, mind.communities.length);
   for (const com of mind.communities) {
@@ -372,6 +412,13 @@ export function statelessAct(g: Game, p: Player, act: string, cityId: string): s
   if (act === "petition") {
     com.status = com.status === "crushed" ? "subjects" : com.status === "subjects" ? "partial" : "full";
     return `The host hears the petition. Status is now ${com.status}. Full rights are safer, and identity fades faster.`;
+  }
+  if (act === "influence") {
+    if (p.gold < 18) return "Influence costs 18 gold.";
+    p.gold -= 18;
+    const host = g.players.find((o) => o.id === com.hostId);
+    if (host) host.opinion[p.id] = (host.opinion[p.id] ?? 0) + 4;
+    return "Merchants and the church in exile win a hearing. The host is a little warmer.";
   }
   if (act === "migrate") {
     com.size += 0.4;
@@ -435,7 +482,9 @@ export function checkEnd(g: Game) {
     g.victory = { kind: "score", winnerId: you.id, text: `The ${telos} purpose was held for 20 turns. The game ends.` };
     return;
   }
-  if (g.turn > 300 && !g.victory) {
+  const scored = g as Game & { scored?: boolean };
+  if (g.turn > 300 && !g.victory && !scored.scored) {
+    scored.scored = true;
     const peopleLine = count > 0 && mind.identity >= 50;
     const stateLine = mind.stateLine;
     g.victory = {

@@ -1,6 +1,7 @@
 import { citiesOf } from "./model";
 import { mindOf } from "./nation";
 import { distanceOf, tribeOf } from "./peoples";
+import { ROSTER_BY } from "./roster";
 import type { Game, Player } from "./types";
 
 export type Status = "crushed" | "tributary" | "subjects" | "partial" | "full";
@@ -27,6 +28,10 @@ function clamp(n: number, a = 0, b = 100) {
 function cityRealm(c: Game["cities"][number]): CityRealm {
   const bag = c as typeof c & { realm?: CityRealm; peopleId?: string };
   if (!bag.realm) bag.realm = { mix: { [bag.peopleId || "unknown"]: c.pop }, tenure: "free" };
+  if (bag.realm.mix.unknown && bag.peopleId && bag.peopleId !== "unknown") {
+    bag.realm.mix[bag.peopleId] = (bag.realm.mix[bag.peopleId] ?? 0) + bag.realm.mix.unknown;
+    delete bag.realm.mix.unknown;
+  }
   return bag.realm;
 }
 
@@ -48,7 +53,7 @@ export function ensureRealm(g: Game) {
     if (c.pop > total + 0.2) {
       const host = owner?.tribeId;
       const mind = owner ? mindOf(owner) : null;
-      if (host && mind && mind.identity >= 50 && mind.meters.vitality >= 40) realm.mix[host] = (realm.mix[host] ?? 0) + (c.pop - total);
+      if (host && mind && mind.identity >= 50) realm.mix[host] = (realm.mix[host] ?? 0) + (c.pop - total);
       else {
         const scale = c.pop / total;
         for (const id of Object.keys(realm.mix)) realm.mix[id] *= scale;
@@ -115,8 +120,20 @@ export function tickRealmSystems(g: Game, p: Player): string[] {
         pocket.identity = clamp(pocket.identity + 0.15);
       }
       if (pocket.identity <= 0) {
-        realm.mix[p.tribeId] = (realm.mix[p.tribeId] ?? 0) + (realm.mix[id] ?? 0);
+        const hostShare = realm.mix[p.tribeId] ?? 0;
+        const guestShare = realm.mix[id] ?? 0;
+        realm.mix[p.tribeId] = hostShare + guestShare;
         delete realm.mix[id];
+        if (hostShare > 0 && guestShare > 0) {
+          const a = ROSTER_BY[p.tribeId]?.name ?? p.tribeId;
+          const b = ROSTER_BY[id]?.name ?? id;
+          const born = `${a}-${b}`;
+          const bag = p as Player & { synthesis?: string };
+          if (bag.synthesis !== born) {
+            bag.synthesis = born;
+            notes.push(`${a} and ${b} have become one people in ${c.name}. They are called the ${born}.`);
+          }
+        }
       }
     }
     if (realm.tenure === "free") mind.meters.virtue = clamp(mind.meters.virtue + 0.05);
@@ -170,8 +187,9 @@ export function setTenure(g: Game, p: Player, cityId: string, tenure: Tenure): s
 export function mixLine(g: Game, cityId: string): string {
   const city = g.cities.find((c) => c.id === cityId);
   if (!city) return "";
+  ensureRealm(g);
   const realm = cityRealm(city);
-  return Object.entries(realm.mix).map(([id, n]) => `${id} ${Math.round((n / Math.max(1, city.pop)) * 100)}%`).join(", ");
+  return Object.entries(realm.mix).map(([id, n]) => `${ROSTER_BY[id]?.name ?? id} ${Math.round((n / Math.max(1, city.pop)) * 100)}%`).join(", ");
 }
 
 export function subjectLine(p: Player): string {

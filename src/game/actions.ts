@@ -20,7 +20,7 @@ import { tickCraft } from "./statecraft";
 import { tickFaithPath } from "./faithpath";
 import { tickGovernment } from "./government";
 import { tickPeople } from "./people";
-import { checkEnd, tickNation } from "./nation";
+import { checkEnd, mindOf, peopleCount, seedCommunities, tickNation } from "./nation";
 import { tickUnify } from "./unify";
 import { levantTick, tickRealmSystems } from "./realm";
 import { fortsOf } from "./zoc";
@@ -115,6 +115,7 @@ export function passable(g: Game, unit: Unit, tile: Tile): boolean {
     return false;
   }
   if (!isWater(tile)) return isLand(tile) || tile.terrain === "snow";
+  if (unit.kind === "scout" && (tile.terrain === "coast" || tile.terrain === "lake")) return true;
   if (unit.ownerId === BARB) return false;
   const p = playerBy(g, unit.ownerId);
   if (!p || !hasTech(p, "optics")) return false;
@@ -410,6 +411,13 @@ function checkElim(g: Game, p: Player) {
   if (p.eliminated) return;
   if (citiesOf(g, p.id).length) return;
   if (unitsOf(g, p.id).some((u) => u.kind === "settler")) return;
+  const mind = mindOf(p);
+  if (peopleCount(g, p) > 0 && mind.identity > 0) {
+    mind.stateless = true;
+    seedCommunities(g, p);
+    note(g, `${civName(p)} holds no city. The people continue without a state.`, "war", p.isHuman);
+    return;
+  }
   p.eliminated = true;
   for (const u of [...unitsOf(g, p.id)]) {
     if (isMil(u)) {
@@ -422,7 +430,7 @@ function checkElim(g: Game, p: Player) {
   }
   note(g, `${civName(p)} has fallen. Its soldiers turned brigand.`, "war", true);
   if (p.isHuman && !g.victory) {
-    g.victory = { kind: "defeat", winnerId: "", text: "Your cities are gone and no settler remains. The record closes." };
+    g.victory = { kind: "defeat", winnerId: "", text: "Your starting people are gone, by destruction or by full assimilation. The record closes." };
   }
   checkDomination(g);
 }
@@ -666,6 +674,9 @@ function captureCity(g: Game, city: City, att: Unit) {
     if (u.id !== att.id && u.ownerId === city.ownerId) removeUnit(g, u);
   }
   const taker = playerBy(g, att.ownerId);
+  const held = city as City & { peopleId?: string; mix?: Record<string, number>; realm?: { mix: Record<string, number> } };
+  held.peopleId ??= prev?.tribeId;
+  if (held.realm && prev) held.realm.mix[prev.tribeId] = held.realm.mix[prev.tribeId] ?? city.pop;
   city.ownerId = att.ownerId;
   const wasCapital = city.capital;
   city.capital = false;
@@ -812,7 +823,7 @@ export function foundCity(g: Game, unit: Unit): string {
     founderId: p.id,
     q: tile.q,
     r: tile.r,
-    pop: 1,
+    pop: 4,
     foodBox: 0,
     prodBox: 0,
     cultureBox: 0,
@@ -838,6 +849,9 @@ export function foundCity(g: Game, unit: Unit): string {
   tile.job = null;
   tile.ownerId = p.id;
   tile.cityId = city.id;
+  const born = city as City & { peopleId?: string; realm?: { mix: Record<string, number>; tenure: "free" } };
+  born.peopleId = p.tribeId;
+  born.realm = { mix: { [p.tribeId]: city.pop }, tenure: "free" };
   g.cities.push(city);
   for (const n of neighborsOf(g, tile.q, tile.r)) {
     if (n.ownerId || n.terrain === "ocean" || n.feature === "ice") continue;
@@ -1369,6 +1383,10 @@ export function establishRoute(g: Game, p: Player, fromId: string, toId: string,
     route.tourism = 1;
   }
   g.routes.push(route);
+  if (other && other.id !== p.id) {
+    updateContacts(g, p);
+    updateContacts(g, other);
+  }
   if (p.isHuman) note(g, `Caravan: ${from.name} to ${to.name}.`, "gold", true);
   return "The caravan is on the road.";
 }
@@ -1550,6 +1568,8 @@ export function resolvePlayer(g: Game, p: Player) {
   p.gold += led.net;
 
   if (p.gold < 0) {
+    p.debt = Math.min(480, p.debt + Math.round(-p.gold));
+    p.gold = 0;
     const victim = unitsOf(g, p.id)
       .filter((u) => isMil(u) && (UNITS[u.kind]?.maint ?? 0) > 0)
       .sort((a, b) => (UNITS[b.kind]?.maint ?? 0) - (UNITS[a.kind]?.maint ?? 0))[0];
@@ -1558,12 +1578,11 @@ export function resolvePlayer(g: Game, p: Player) {
       if (p.isHuman) note(g, `The treasury could not pay the ${UNITS[victim.kind]?.name}. They went home.`, "bad", true);
     }
     p.deficitStreak += 1;
-    if (p.gold < -40) p.gold = -40;
     if (p.deficitStreak >= RULES.defaultStreak) {
       p.inflation = Math.min(RULES.inflateCap, p.inflation + 10);
       p.austerity = 8;
       p.debt = Math.round(p.debt * 0.55);
-      p.gold = 12;
+      p.gold = 0;
       p.deficitStreak = 0;
       for (const id of p.met) p.opinion[id] = (p.opinion[id] ?? 0) - 22;
       note(g, `${civName(p)} defaults. Creditors take a haircut, and the neighbors notice.`, "bad", true);

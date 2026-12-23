@@ -15,6 +15,7 @@ import {
   lineOfSight,
   makePeace,
   orderUnit,
+  passable,
   proposeDeal,
   queueReason,
   repay,
@@ -128,7 +129,7 @@ function thinkMoney(g: Game, p: Player) {
 }
 
 function thinkSpend(g: Game, p: Player) {
-  if (p.gold < 200) return;
+  if (p.gold < 160 || p.debt > 40) return;
   const commons = p.order.factions.find((f) => f.id === "commons")?.mood ?? 0;
   for (const city of citiesOf(g, p.id)) {
     if (commons < -5) {
@@ -138,12 +139,18 @@ function thinkSpend(g: Game, p: Player) {
         return;
       }
     }
-    if (p.warWith.length) {
+    if (p.warWith.length || p.gold > 140) {
       const unit = bestUnit(g, p, city);
       if (unit && !queueReason(g, p, city, unit)) {
         buyItem(g, p, city, unit);
         return;
       }
+    }
+    for (const id of BUILD_PREFS[personality(p)]) {
+      const item: QueueItem = { kind: "bldg", id };
+      if (queueReason(g, p, city, item)) continue;
+      buyItem(g, p, city, item);
+      return;
     }
   }
 }
@@ -234,7 +241,7 @@ function desired(g: Game, p: Player, city: City, danger: boolean): QueueItem | n
   if ((atWar || pressed) && military < cities.length * 2 + 1) return bestUnit(g, p, city);
   if (personality(p) === "aggressive" && military < 3 && g.turn < 22) return bestUnit(g, p, city);
   if (have("worker") < cities.length) return { kind: "unit", id: "worker" };
-  if (have("scout") < 1 && g.turn < 16) return { kind: "unit", id: "scout" };
+  if (have("scout") < 1 && (g.turn < 40 || p.met.length < 3)) return { kind: "unit", id: "scout" };
   if (canExpand(p) && cities.length < target && city.pop >= 2 && have("settler") < 1 && !atWar) return { kind: "unit", id: "settler" };
   if (city.capital && city.pop >= 3 && !danger) {
     for (const id of ["pyramids", "stonehenge", "greatLibrary", "hangingGardens", "oracle", "colossus"]) {
@@ -308,7 +315,8 @@ function thinkDiplo(g: Game, p: Player) {
     if (!p.warWith.includes(other.id)) {
     const angry =
       (p.opinion[other.id] ?? 0) < -18 ||
-      (personality(p) === "aggressive" && border <= 14 && ratio > 1.05 && g.turn > 18) ||
+      (personality(p) === "aggressive" && border <= 16 && ratio > 1.02 && g.turn > 16) ||
+      (border <= 8 && ratio > 1.35 && g.turn > 50 && personality(p) !== "scholarly") ||
       (personality(p) === "mercantile" && border <= 6 && (p.opinion[other.id] ?? 0) < -8);
     const army = unitsOf(g, p.id).filter(isMil).length;
     if (angry && army >= 3 && citiesOf(g, p.id).length >= 1 && personality(p) !== "scholarly" && personality(p) !== "pious") {
@@ -505,6 +513,13 @@ function actMil(g: Game, p: Player, u: Unit) {
     if (goal) orderUnit(g, u.id, goal.q, goal.r);
     return;
   }
+  if (u.kind === "scout") {
+    const fog = nearestFog(g, p, u);
+    if (fog) {
+      orderUnit(g, u.id, fog.q, fog.r);
+      return;
+    }
+  }
   const camp = nearestCamp(g, p, u);
   if (camp && u.hp > 45) {
     orderUnit(g, u.id, camp.q, camp.r);
@@ -517,7 +532,7 @@ function actMil(g: Game, p: Player, u: Unit) {
   }
   const fog = nearestFog(g, p, u);
   const mils = unitsOf(g, p.id).filter(isMil);
-  const explorer = u.kind === "scout" || mils.length <= 2 || mils.findIndex((m) => m.id === u.id) % 2 === 0;
+  const explorer = mils.length <= 2 || mils.findIndex((m) => m.id === u.id) % 2 === 0 || p.met.length < 3;
   if (fog && explorer) {
     orderUnit(g, u.id, fog.q, fog.r);
     return;
@@ -578,23 +593,20 @@ function nearestCamp(g: Game, p: Player, u: Unit): { q: number; r: number } | nu
 }
 
 function nearestFog(g: Game, p: Player, u: Unit): Tile | null {
-  const own = citiesOf(g, p.id);
-  let best: Tile | null = null;
-  let score = -999;
-  for (const t of g.tiles) {
-    if ((p.vis[t.i] ?? 0) !== 0) continue;
-    if (t.elev === "mountain" || t.feature === "ice") continue;
-    if (t.terrain === "ocean" || t.terrain === "coast" || t.terrain === "lake") continue;
-    const away = own.length ? Math.min(...own.map((c) => hexDist(c.q, c.r, t.q, t.r))) : 8;
-    const d = hexDist(u.q, u.r, t.q, t.r);
-    if (d > 16) continue;
-    const s = away * 3 - d;
-    if (s > score) {
-      score = s;
-      best = t;
+  const start = at(g, u.q, u.r);
+  if (!start) return null;
+  const queue: Tile[] = [start];
+  const seen = new Set<number>([start.i]);
+  while (queue.length) {
+    const t = queue.shift()!;
+    if ((p.vis[t.i] ?? 0) === 0 && passable(g, u, t)) return t;
+    for (const n of neighborsOf(g, t.q, t.r)) {
+      if (seen.has(n.i) || !passable(g, u, n)) continue;
+      seen.add(n.i);
+      queue.push(n);
     }
   }
-  return best;
+  return null;
 }
 
 export function barbAct(g: Game) {

@@ -803,6 +803,8 @@ export function forecast(g: Game, p: Player, tax: Tax = p.tax, stance: Stance = 
   if (typeof taxRate === "number") cityGoldTaxed = Math.round(cityGoldTaxed * (taxRate / 20));
   const vGold = viceGold(p, cities.length) + faithMods(p).gold;
   let gross = Math.round((cityGoldTaxed + tradeGold + connGold) * goldCut(p) * peopleTaxFactor(p)) + vGold;
+  if (g.turn >= 261) gross += cities.length * 2 + Math.round(cities.reduce((s, c) => s + c.pop, 0) * 0.15);
+  else if (g.turn >= 216) gross += cities.length + Math.round(cities.reduce((s, c) => s + c.pop, 0) * 0.1);
   const inflFactor = Math.max(0.48, 1 - p.inflation / 130);
   const afterInflation = Math.round(gross * inflFactor);
 
@@ -817,6 +819,8 @@ export function forecast(g: Game, p: Player, tax: Tax = p.tax, stance: Stance = 
     if (p.order.muster === "elite") m *= 0.72;
     if (p.order.muster === "mass") m *= 1.12;
     m *= 1 + mods.upkeepPct;
+    if (g.turn >= 261) m *= 1.12;
+    else if (g.turn >= 216) m *= 1.06;
     unitRaw += Math.max(0, m);
   }
   const unitUpkeep = Math.round(unitRaw);
@@ -827,13 +831,15 @@ export function forecast(g: Game, p: Player, tax: Tax = p.tax, stance: Stance = 
       if (!b) continue;
       if (id === "library" && mods.libraryMaintFree) continue;
       if (id === "mint" && mods.mintMaintFree) continue;
-      bldgUpkeep += Math.max(0, Math.round(b.maint * 0.45));
+      const late = g.turn >= 216 ? 1.15 : g.turn >= 121 ? 1.05 : 1;
+      bldgUpkeep += Math.max(0, Math.round(b.maint * late));
     }
   }
   let rate = stance === "hard" ? 0.03 : stance === "sound" ? 0.05 : 0.08;
   rate += p.inflation / 350;
-  rate += Math.floor(p.debt / 120) * 0.01;
-  const interest = p.debt > 0 ? Math.max(1, Math.round(p.debt * rate)) : 0;
+  rate += Math.min(0.04, Math.floor(p.debt / 120) * 0.01);
+  rate = Math.min(0.12, rate);
+  const interest = p.debt > 0 ? Math.max(1, Math.round(Math.min(p.debt, 480) * rate)) : 0;
   const net = afterInflation - unitUpkeep - bldgUpkeep - interest;
 
   const effects: string[] = [];
@@ -889,6 +895,15 @@ export function forecast(g: Game, p: Player, tax: Tax = p.tax, stance: Stance = 
   };
 }
 
+const CONTACT_RANGE = 4;
+
+function coastalAt(g: Game, q: number, r: number): boolean {
+  const tile = at(g, q, r);
+  if (!tile) return false;
+  if (isWater(tile) || tile.terrain === "coast") return true;
+  return neighborsOf(g, q, r).some((n) => isWater(n) || n.terrain === "coast");
+}
+
 export function recomputeVision(g: Game, p: Player) {
   if (!p.vis || p.vis.length !== g.tiles.length) p.vis = g.tiles.map(() => 0);
   for (let i = 0; i < p.vis.length; i++) if (p.vis[i] === 2) p.vis[i] = 1;
@@ -906,37 +921,100 @@ export function recomputeVision(g: Game, p: Player) {
     const tile = at(g, u.q, u.r);
     let sight = d?.sight ?? 2;
     if (tile?.elev === "hill") sight += 1;
+    if (coastalAt(g, u.q, u.r)) sight += 2;
     paint(u.q, u.r, sight);
   }
-  for (const c of citiesOf(g, p.id)) paint(c.q, c.r, 2);
+  for (const c of citiesOf(g, p.id)) paint(c.q, c.r, coastalAt(g, c.q, c.r) ? 4 : 2);
+}
+
+function ownedBy(g: Game): Map<string, Tile[]> {
+  const map = new Map<string, Tile[]>();
+  for (const t of g.tiles) {
+    if (!t.ownerId) continue;
+    const list = map.get(t.ownerId);
+    if (list) list.push(t);
+    else map.set(t.ownerId, [t]);
+  }
+  return map;
+}
+
+function presenceOf(g: Game, id: string, owned: Map<string, Tile[]>): { q: number; r: number; coast: boolean }[] {
+  const out: { q: number; r: number; coast: boolean }[] = [];
+  for (const c of citiesOf(g, id)) out.push({ q: c.q, r: c.r, coast: coastalAt(g, c.q, c.r) });
+  for (const u of unitsOf(g, id)) out.push({ q: u.q, r: u.r, coast: coastalAt(g, u.q, u.r) });
+  for (const t of owned.get(id) ?? []) out.push({ q: t.q, r: t.r, coast: coastalAt(g, t.q, t.r) });
+  return out;
+}
+
+function realmsTouch(g: Game, a: Player, b: Player, owned: Map<string, Tile[]>, mine: { q: number; r: number; coast: boolean }[], theirs: { q: number; r: number; coast: boolean }[]): boolean {
+  for (const c of citiesOf(g, b.id)) {
+    const t = at(g, c.q, c.r);
+    if (t && (a.vis[t.i] ?? 0) >= 1) return true;
+  }
+  for (const u of unitsOf(g, b.id)) {
+    const t = at(g, u.q, u.r);
+    if (t && (a.vis[t.i] ?? 0) >= 1) return true;
+  }
+  for (const t of owned.get(b.id) ?? []) {
+    if ((a.vis[t.i] ?? 0) >= 1) return true;
+  }
+  for (const x of mine) {
+    for (const y of theirs) {
+      const d = hexDist(x.q, x.r, y.q, y.r);
+      if (d <= CONTACT_RANGE) return true;
+      if (x.coast && y.coast && d <= RULES.seaRange) return true;
+    }
+  }
+  for (const route of g.routes) {
+    if (route.left <= 0) continue;
+    const from = g.cities.find((c) => c.id === route.fromId);
+    const to = g.cities.find((c) => c.id === route.toId);
+    if (!from || !to) continue;
+    const pair = (from.ownerId === a.id && to.ownerId === b.id) || (from.ownerId === b.id && to.ownerId === a.id);
+    if (pair) return true;
+  }
+  return false;
+}
+
+function markMet(g: Game, p: Player, o: Player) {
+  const fresh = !p.met.includes(o.id);
+  if (!p.met.includes(o.id)) p.met.push(o.id);
+  if (!o.met.includes(p.id)) o.met.push(p.id);
+  p.opinion[o.id] = p.opinion[o.id] ?? 0;
+  o.opinion[p.id] = o.opinion[p.id] ?? 0;
+  if (!fresh) return;
+  if (p.isHuman || o.isHuman) {
+    const name = (p.isHuman ? o.stateName : p.stateName) || CIV_BY[p.isHuman ? o.civId : p.civId]?.name || "A neighbor";
+    note(g, `Envoys meet the ${name}.`, "info", true);
+  }
 }
 
 export function updateContacts(g: Game, p: Player) {
+  if (p.eliminated || p.id === BARB) return;
+  const owned = ownedBy(g);
+  const mine = presenceOf(g, p.id, owned);
   for (const o of g.players) {
-    if (o.id === p.id || o.eliminated) continue;
-    let see = false;
-    for (const c of citiesOf(g, o.id)) {
-      const t = at(g, c.q, c.r);
-      if (t && p.vis[t.i] === 2) see = true;
-    }
-    for (const u of unitsOf(g, o.id)) {
-      const t = at(g, u.q, u.r);
-      if (t && p.vis[t.i] === 2) see = true;
-    }
-    if (!see) continue;
-    const fresh = !p.met.includes(o.id);
-    if (fresh) {
-      p.met.push(o.id);
-      if (!o.met.includes(p.id)) o.met.push(p.id);
-      p.opinion[o.id] = p.opinion[o.id] ?? 0;
-      o.opinion[p.id] = o.opinion[p.id] ?? 0;
-      if (p.isHuman || o.isHuman) {
-        const civ = CIV_BY[o.id === p.id ? p.civId : o.civId];
-        const other = o.isHuman ? CIV_BY[p.civId] : civ;
-        const name = CIV_BY[p.isHuman ? o.civId : p.civId]?.name ?? "A neighbor";
-        note(g, `Envoys meet the ${name}.`, "info", true);
-        void other;
-      }
+    if (o.id === p.id || o.eliminated || o.id === BARB) continue;
+    if (p.met.includes(o.id) && o.met.includes(p.id)) continue;
+    const theirs = presenceOf(g, o.id, owned);
+    if (!realmsTouch(g, p, o, owned, mine, theirs) && !realmsTouch(g, o, p, owned, theirs, mine)) continue;
+    markMet(g, p, o);
+  }
+}
+
+export function updateAllContacts(g: Game) {
+  const owned = ownedBy(g);
+  const live = g.players.filter((p) => !p.eliminated && p.id !== BARB);
+  const bags = new Map(live.map((p) => [p.id, presenceOf(g, p.id, owned)]));
+  for (let i = 0; i < live.length; i++) {
+    for (let j = i + 1; j < live.length; j++) {
+      const a = live[i];
+      const b = live[j];
+      if (a.met.includes(b.id) && b.met.includes(a.id)) continue;
+      const mine = bags.get(a.id) ?? [];
+      const theirs = bags.get(b.id) ?? [];
+      if (!realmsTouch(g, a, b, owned, mine, theirs) && !realmsTouch(g, b, a, owned, theirs, mine)) continue;
+      markMet(g, a, b);
     }
   }
 }

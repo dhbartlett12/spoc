@@ -75,9 +75,11 @@ export function newGame(seedText: string, civId: string, size: "small" | "normal
     taken.add(pick);
     const s = gen.starts[pick];
     g.units.push(makeUnit(g, p.id, "settler", s.q, s.r));
-    const land = neighborsOf(g, s.q, s.r).find((t) => t.elev !== "mountain" && !["ocean", "coast", "lake"].includes(t.terrain));
-    const spot = land ?? neighborsOf(g, s.q, s.r)[0];
-    if (spot) g.units.push(makeUnit(g, p.id, "warrior", spot.q, spot.r));
+    const lands = neighborsOf(g, s.q, s.r).filter((t) => t.elev !== "mountain" && !["ocean", "coast", "lake"].includes(t.terrain));
+    const spots = lands.length ? lands : neighborsOf(g, s.q, s.r);
+    if (spots[0]) g.units.push(makeUnit(g, p.id, "warrior", spots[0].q, spots[0].r));
+    const scoutSpot = spots[1] ?? spots[0];
+    if (scoutSpot) g.units.push(makeUnit(g, p.id, "scout", scoutSpot.q, scoutSpot.r));
   }
   for (const p of players) {
     recomputeVision(g, p);

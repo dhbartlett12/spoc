@@ -126,8 +126,35 @@ button.pop { animation: juice-pop 180ms ease; }
 .stat svg { width: 18px; height: 18px; display: block; }
 .spacer { flex: 1; }
 .topnav { display: flex; gap: 6px; flex-wrap: wrap; }
-.peoplehud { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 12px 0; padding: 8px 10px; background: rgba(244,234,215,0.94); color: #1c1914; border: 1px solid #b08a3e; border-radius: 8px; }
+.peoplehud, .topbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.topbar { position: absolute; top: 0; left: 0; right: 0; min-height: 32px; padding: 4px 10px; background: rgba(12, 16, 14, 0.92); color: #f4ead7; border-bottom: 1px solid #8a7044; font-size: 13px; z-index: 6; }
+.topbar small { color: #e6c56a; }
+.clerk { position: absolute; top: 36px; left: 10px; right: 120px; }
+.advisors { position: absolute; top: 72px; right: 8px; display: flex; flex-direction: column; gap: 4px; width: 108px; z-index: 7; }
+.advisors button { background: #2a2118; color: #f4ead7; border: 1px solid #c4a36a; border-radius: 4px; padding: 4px 6px; font-size: 12px; }
+.notices { position: absolute; top: 72px; right: 124px; width: min(280px, 28vw); display: flex; flex-direction: column; gap: 4px; z-index: 6; }
+.notice { background: rgba(244, 234, 215, 0.94); color: #1c1914; border: 1px solid #b08a3e; border-radius: 4px; padding: 4px 6px; font-size: 12px; }
+.corner { position: absolute; right: 8px; bottom: 8px; width: 280px; display: flex; flex-direction: column; gap: 6px; z-index: 7; }
+.corner #minimap { width: 220px; height: 140px; border: 2px solid #c4a36a; background: #10160f; align-self: flex-end; }
+.corner .enter { background: #c4a36a; color: #1c140c; font-family: Fraunces, Georgia, serif; font-size: 18px; padding: 10px; border: 0; border-radius: 6px; }
+.unitpanel { background: rgba(28, 22, 16, 0.94); border: 1px solid #c4a36a; border-radius: 6px; padding: 6px; color: #f4ead7; }
+.unitpanel .unitcard, .unitpanel .card { width: auto; background: transparent; color: inherit; }
+.hovertip { position: fixed; z-index: 50; max-width: 280px; pointer-events: none; background: rgba(244, 234, 215, 0.97); color: #1c1914; border: 1px solid #8a7044; border-radius: 6px; padding: 8px 10px; font-size: 13px; display: none; }
+.hovertip:not(:empty) { display: block; }
+.overlay { position: absolute; inset: 0; z-index: 40; background: rgba(8, 10, 8, 0.55); }
+.closex { position: absolute; top: 10px; right: 12px; z-index: 42; width: 36px; height: 36px; border-radius: 50%; border: 1px solid #c4a36a; background: #2a2118; color: #f4ead7; font-size: 22px; }
+.cityhud { position: absolute; inset: 36px 0 0 0; z-index: 35; pointer-events: none; }
+.cityhud .closex { pointer-events: auto; }
+.cityscreen { position: absolute; inset: 0; pointer-events: none; }
+.cityleft, .cityright { pointer-events: auto; position: absolute; top: 8px; bottom: 8px; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+.cityleft { left: 8px; width: min(320px, 34vw); }
+.cityright { right: 8px; width: min(300px, 32vw); }
+.advisors.hide, .notices.hide, .corner.hide { display: none; }
+.cityyields, .cityleft .panel, .cityright .panel { background: rgba(251, 246, 234, 0.96); color: var(--ink); border: 1px solid var(--brass); border-radius: 10px; padding: 10px 12px; }
+.cityleft h2, .cityright h3, .cityleft h3 { font-family: Fraunces, Georgia, serif; margin: 0 0 6px; }
+.cityleft button, .cityright button { background: #3f3426; color: #f4ead7; border: 1px solid #8a7044; border-radius: 6px; padding: 6px 10px; }
 .warask { position: absolute; left: 50%; top: 28%; transform: translateX(-50%); background: #f4ead7; color: #1c1914; border: 2px solid #b08a3e; padding: 16px; border-radius: 10px; z-index: 5; }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
 .ghost, .row button, .ubtn, .tech, .civ, .end.soft {
   background: var(--panel);
   color: var(--parchment);
@@ -235,10 +262,10 @@ button.pop { animation: juice-pop 180ms ease; }
 }
 .sheet {
   position: absolute;
-  top: 96px;
-  left: max(16px, 3vw);
-  right: max(16px, 3vw);
-  bottom: 16px;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
   z-index: 20;
   overflow: auto;
   background:
@@ -302,7 +329,7 @@ button.pop { animation: juice-pop 180ms ease; }
 .title-card { width: min(1100px, 96vw); max-height: 94vh; overflow: auto; }
 .startbar {
   position: sticky;
-  bottom: 0;
+  top: 0;
   z-index: 3;
   display: flex;
   flex-wrap: wrap;
@@ -376,17 +403,25 @@ h1 { font-family: Fraunces, Georgia, serif; font-weight: 600; font-size: 30px; m
   box-shadow: inset 0 0 0 2px #1a140e, 0 10px 28px rgba(0,0,0,0.45);
   color: #f4ead7; padding: 6px;
 }
-.advisors, .panelrow, .readout { display: flex; gap: 6px; align-items: center; }
-.advisors { flex-wrap: wrap; margin-bottom: 6px; }
-.advisors button, .readout button { background: #4a3b28; color: #f4ead7; border: 1px solid #c4a36a; border-radius: 4px; padding: 4px 8px; }
+.panelrow, .readout { display: flex; gap: 6px; align-items: center; }
+.readout button { background: #4a3b28; color: #f4ead7; border: 1px solid #c4a36a; border-radius: 4px; padding: 4px 8px; }
 .panelrow { align-items: stretch; }
-.civbar #minimap { width: 168px; height: 112px; border: 2px solid #1a140e; background: #10160f; }
+.civbar #minimap { width: 220px; height: 140px; border: 2px solid #1a140e; background: #10160f; }
 .advisorface { width: 72px; background: #1c1610; border: 2px solid #8a7044; display: grid; place-items: end center; color: #f0e2b0; font-size: 12px; padding-bottom: 6px; }
 .infobox { flex: 1; min-width: 220px; }
 .infobox .unitcard, .infobox .card { width: auto; }
 .readout { flex-direction: column; align-items: stretch; min-width: 140px; }
 .readout .enter { background: #c4a36a; color: #1c140c; font-family: Fraunces, Georgia, serif; font-size: 16px; padding: 8px; }
-.sheet { top: 72px; bottom: 168px; }
+.sheet { top: 0; bottom: 0; left: 0; right: 0; border-radius: 0; z-index: 41; }
+#modal { z-index: 30; }
+.clerk.hide { display: none; }
+.sheet button { background: #3f3426; color: #f4ead7; border: 1px solid #8a7044; border-radius: 6px; padding: 6px 10px; }
+.sheet .row button { background: #3f3426; color: #f4ead7; }
+.title-card { padding-bottom: 24px; }
+.startbar { position: sticky; top: 0; }
+.maplabel { color: #f4ead7; font-weight: 600; }
+.advisorface { background: linear-gradient(#c4a36a, #6a5434); color: #1c140c; }
+.advisorface b { display: block; font-family: Fraunces, Georgia, serif; font-size: 22px; padding-top: 10px; }
 .slot { border-top: 1px solid var(--line); padding: 10px 0; }
 .slot b { font-family: Fraunces, Georgia, serif; }
 .kicker { letter-spacing: 0.16em; text-transform: uppercase; font-size: 12px; color: var(--brass-2); }

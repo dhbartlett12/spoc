@@ -50,7 +50,11 @@ mkdirSync("/opt/cursor/artifacts", { recursive: true });
 await page.screenshot({ path: "/opt/cursor/artifacts/spoc-hud.png" });
 let last = started?.turn ?? 0;
 let stuck = 0;
+let slowest = 0;
+const eraLog = [];
+const eraEnds = [30, 75, 120, 170, 215, 260, 300];
 for (let i = 0; i < turns; i++) {
+  const t0 = Date.now();
   const state = await page.evaluate(() => {
     const api = window.__spoc;
     const g = api.game();
@@ -58,8 +62,20 @@ for (let i = 0; i < turns; i++) {
     api.turns(1);
     const next = api.game();
     const you = next.players[0];
-    return { done: !!next.victory, turn: next.turn, gold: you.gold, people: you.people, mood: you.mind?.meters?.mood, count: next.cities.filter((c) => c.ownerId === you.id).reduce((s, c) => s + c.pop, 0) };
+    const id = you.tribeId;
+    let people = 0;
+    for (const c of next.cities) {
+      const mix = c.realm?.mix;
+      if (mix?.[id]) people += mix[id];
+      else if (c.ownerId === you.id) people += c.pop;
+    }
+    const met = you.met.length;
+    const aiMet = Math.max(0, ...next.players.filter((p) => p.id !== you.id).map((p) => p.met.length));
+    return { done: !!next.victory, turn: next.turn, gold: you.gold, people, mood: you.mind?.meters?.mood, count: next.cities.filter((c) => c.ownerId === you.id).reduce((s, c) => s + c.pop, 0), nations: next.players.filter((p) => !p.eliminated && p.id !== "barb" && next.cities.some((c) => c.ownerId === p.id)).length, met, aiMet };
   });
+  slowest = Math.max(slowest, Date.now() - t0);
+  if (eraEnds.includes(state.turn) || state.turn === 50 || state.turn === 100) eraLog.push({ turn: state.turn, gold: Math.round(state.gold), people: Math.round(state.people), mood: state.mood, nations: state.nations, met: state.met, aiMet: state.aiMet });
+  if (state.turn === 100 && !(state.met > 0)) errors.push("player met 0 tribes by turn 100");
   if (!Number.isFinite(state.gold) || !Number.isFinite(state.people)) errors.push(`NaN meter at turn ${state.turn}`);
   if (state.gold < -50) errors.push(`treasury collapsed below -50 at turn ${state.turn}`);
   if (state.gold > 2500) errors.push(`runaway gold ${state.gold} at turn ${state.turn}`);
@@ -84,10 +100,29 @@ const blank = await page.evaluate(() => {
   return pix.every((v, i) => i % 4 === 3 || v === 0);
 });
 if (blank) errors.push("map canvas looks blank");
+const strip = await page.evaluate(() => {
+  const api = window.__spoc;
+  const before = api.game();
+  if (!before) return { skipped: true, text: "no game" };
+  if (before.victory?.kind === "defeat") return { skipped: true, text: before.victory.text };
+  api.strip();
+  api.statelessTurns(50);
+  const g = api.game();
+  const you = g.players[0];
+  return { skipped: false, turn: g.turn, victory: g.victory?.text ?? "", stateless: !!you.mind?.stateless, eliminated: !!you.eliminated, people: you.mind?.communities?.reduce((s, c) => s + c.size, 0) ?? 0 };
+});
+  if (strip.skipped) errors.push(`stateless scenario skipped: ${strip.text}`);
+  else {
+    if (strip.victory.includes("gone") || strip.eliminated) errors.push(`stateless failed: ${strip.victory || "eliminated"}`);
+    if (!strip.stateless) errors.push("losing every city did not enter stateless play");
+    if (!(strip.people > 0)) errors.push("stateless people count fell to zero");
+    if (strip.turn < 351) errors.push(`stateless turns stopped at ${strip.turn}`);
+  }
 await browser.close();
 server.close();
+console.log(JSON.stringify({ eraLog, strip, last, slowest }));
 if (errors.length) {
   console.error(errors.join("\n"));
   process.exit(1);
 }
-console.log(`playtest ok turns ${last}`);
+console.log(`playtest ok turns ${last} slowest ${slowest}ms`);

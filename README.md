@@ -20,17 +20,21 @@ npm run preview
 
 The build is written to `dist/`. Serve that folder with any static host.
 
-A headless 55-turn simulation of the AI (useful after balance changes):
+A headless full-game check on the Normal map:
 
 ```bash
-npm run sim
+npm run playtest -- 300 normal
 ```
+
+Cities are drawn as raised settlements. They grow with size and change with the era and the people's building tradition. Founding plays a short rise, a banner, and a drum-and-horn call unless sound is muted. The Anim button cycles unit animation speed.
 
 ## How a turn feels
 
 Pick a tribe. Every people starts in its own folk rite. Catholic, Orthodox, Hindu, Confucian, and Islamic practice are adopted later from the Faiths screen. The **Start Game** button stays on screen while you scroll the list. You begin with a settler and a warrior among related neighbors. Found a city on fresh water. Right-drag the map to pan, scroll to zoom, click a unit and then a destination.
 
 **Enter** or **End turn** does not skip work. The button names the next decision: a unit, research, city production, an incorporation, a faction, an institution, a creed, or a crisis. The line under the top bar says what the choice costs.
+
+Contact happens when a unit or border comes within four tiles of another realm, when a scout or coastal watch sees them, or when a trade route joins two cities. Every people starts with a scout for that reason.
 
 The top bar is the argument of the game:
 
