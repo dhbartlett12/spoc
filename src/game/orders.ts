@@ -48,6 +48,7 @@ export function unitOrders(g: Game, unit: Unit): UnitOrder[] {
   if (canRaid(g, unit)) out.push({ act: "raid", id: "", label: "Raid", hint: "Plunder a hostile caravan on this tile or next to it." });
   if (embarkTile(g, unit)) out.push({ act: "embark", id: "", label: "Embark", hint: "Step onto an adjacent coast. This spends the turn." });
   if (isMil(unit) && moves && unit.fortify === 0) out.push({ act: "fortify", id: "", label: "Fortify", hint: "Hold this tile. Defense rises while the unit stays." });
+  if (unit.kind === "scout") out.push({ act: "auto-explore", id: "", label: unit.auto ? "Stop exploring" : "Auto explore", hint: "Scout explores fog on its own." });
   if (moves && !unit.sleep) out.push({ act: "sleep", id: "", label: "Sleep", hint: "Skip orders until the unit is woken." });
   if (moves) out.push({ act: "skip", id: "", label: "Skip", hint: "Do nothing else this turn." });
   if (unit.sleep || unit.fortify > 0) out.push({ act: "wake", id: "", label: "Wake", hint: "Cancel sleep or fortify." });

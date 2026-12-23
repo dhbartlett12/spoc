@@ -44,6 +44,9 @@ export function newGame(seedText: string, civId: string, size: "small" | "normal
     humanId: players[0].id,
     fx: [],
     pending: [],
+    quests: [],
+    ruinPick: null,
+    demands: [],
     churches: freshChurches(),
   };
   boot(g);
@@ -192,5 +195,6 @@ function makeUnit(g: Game, ownerId: string, kind: string, q: number, r: number):
     promo: [],
     embarked: false,
     marched: false,
+    auto: kind === "scout",
   };
 }

@@ -325,7 +325,7 @@ export function tickNation(g: Game, p: Player): string[] {
   else if (low >= 2 || p.gold < 0 || p.debt > 60) mind.crisis = "strain";
   else mind.crisis = "calm";
 
-  if (mind.crisis === "collapse" && cities.length) {
+  if (mind.crisis === "collapse" && cities.length > 1 && !mind.stateless) {
     collapse(g, p);
     notes.push(mind.collapseNote);
   }

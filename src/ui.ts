@@ -20,6 +20,7 @@ import {
   makePeace,
   needsOrders,
   orderUnit,
+  attackUnit,
   previewPath,
   previewStrike,
   proposeDeal,
@@ -42,6 +43,8 @@ import {
 import { BLDG_BY, BUILDINGS, CIV_BY, FEATURES, PANTHEONS, POLICIES, POLICY_BY, PROJECTS, RESOURCES, RULES, TECHS, TECH_BY, TERRAIN, TREES, UNITS, WONDERS, policyCost } from "./game/data";
 import { nextDecision, type Decision } from "./game/guide";
 import { chooseCharter, chooseName } from "./game/incorporation";
+import { chooseRuin } from "./game/events";
+import { legalJobs } from "./game/model";
 import { folkLabel, SPHERES, TRIBES, tribeOf } from "./game/peoples";
 import { craftOp, defend } from "./game/statecraft";
 import { FAITH_BY, easeHierarchy, isFolkFaith, nameHeir, patronizeSecondRite, paySteppe, setSerfdom } from "./game/faiths";
@@ -215,7 +218,7 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
         }
         const city = ui.screen === "city" ? ui.g.cities.find((c) => c.id === (ui.city ?? human(ui.g!).capitalId)) : null;
         const drawT = performance.now();
-        drawMap(ctx, ui.g, ui.cam, { hover: ui.hover, reach: reach(), attack: attacks(), pulse: t / 400, selected: ui.sel, worked: city ? new Set(city.worked) : undefined, yields: ui.yieldsOn });
+        drawMap(ctx, ui.g, ui.cam, { hover: ui.hover, reach: reach(), attack: attacks(), pulse: t / 400, selected: ui.sel, worked: city ? new Set(city.worked) : undefined, yields: ui.yieldsOn, labels: ui.screen === "none" });
         (window as unknown as { __spocDraw?: number }).__spocDraw = performance.now() - drawT;
       }
       if (ui.dirty) {
@@ -262,7 +265,14 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
     ui.dirty = true;
   });
   root.addEventListener("pointerup", () => { techDrag = null; });
-  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  canvas.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    if (!ui.g || ui.drag?.moved) return;
+    const r = canvas.getBoundingClientRect();
+    const tile = tileAtScreen(ui.g, ui.cam, canvas.width, canvas.height, e.clientX - r.left, e.clientY - r.top);
+    if (tile) clickTile(tile, true);
+    ui.dirty = true;
+  });
   canvas.addEventListener("pointerdown", (e) => {
     if (e.button === 2 || e.button === 1) ui.drag = { x: e.clientX, y: e.clientY, cx: ui.cam.x, cy: ui.cam.y, moved: false };
   });
@@ -380,7 +390,7 @@ function paint(root: HTMLElement) {
   const turns = researchTurns(g, p);
   const decision = nextDecision(g, p, { defer: ui.skip, crisis: ui.ack });
   const faithName = FAITH_BY[p.stateFaith]?.name ?? "Faith";
-  const noted = g.log.filter((line) => (line.toast || line.kind === "war" || line.kind === "bad") && !ui.dismissed.includes(`${line.turn}:${line.text}`));
+  const noted = g.log.filter((line) => (line.toast || line.kind === "war" || line.kind === "bad") && !/Currency stance|stance is now/.test(line.text) && !ui.dismissed.includes(`${line.turn}:${line.text}`) && visibleNote(g, p, line.text));
   const notes: typeof noted = [];
   const seenNote = new Set<string>();
   for (const line of noted) {
@@ -398,7 +408,7 @@ function paint(root: HTMLElement) {
   const fresh = performance.now() - ui.noteAt < 4000;
   hud.innerHTML = `
     <div class="topbar ${ui.screen === "none" ? "" : "hide"}">
-      <span class="ychip" title="Gold ${Math.round(p.gold)}. ${led.net >= 0 ? "+" : ""}${Math.round(led.net)} per turn.">${icon("gold")}<b>${Math.round(p.gold)}</b><small>${led.net >= 0 ? "+" : ""}${Math.round(led.net)}</small></span>
+      <span class="ychip" title="Gold ${Math.round(p.gold)}. Net ${led.net >= 0 ? "+" : ""}${Math.round(led.net)} per turn. Income ${led.afterInflation}. Unit upkeep ${led.unitUpkeep}. Building upkeep ${led.bldgUpkeep}. Interest ${led.interest}.">${icon("gold")}<b>${Math.round(p.gold)}</b><small class="${led.net >= 0 ? "pos" : "neg"}">${led.net >= 0 ? "+" : ""}${Math.round(led.net)}</small></span>
       <span class="ychip" title="Science ${Math.round(led.science)} per turn.${tech ? ` Researching ${tech.name}, ${turns} turns.` : " No research selected."}">${icon("science")}<b>${Math.round(led.science)}</b></span>
       <span class="ychip" title="Culture ${Math.round(p.culture)}. ${Math.round(led.culture)} per turn.">${icon("culture")}<b>${Math.round(led.culture)}</b></span>
       <span class="ychip" title="Faith ${Math.round(p.faith)}. ${Math.round(led.faith)} per turn. State rite: ${esc(faithName)}.">${icon("faith")}<b>${Math.round(led.faith)}</b></span>
@@ -406,7 +416,9 @@ function paint(root: HTMLElement) {
       <span class="ychip" title="Legitimacy ${Math.round(led.legitimacy)}.">${icon("law")}<b>${Math.round(led.legitimacy)}</b></span>
       <button class="ychip" data-act="record" title="Victory progress. Turn ${g.turn}, ${esc(eraName(g.turn, p))} era.">${esc(eraName(g.turn, p))} · <b>${g.turn}</b></button>
     </div>
-    ${(() => { const goal = g.turn <= 20 ? objectiveLine(g, p) : ""; const clerkText = g.victory ? "" : decision ? decision.prompt : clerk(g, p); const hide = ui.screen === "none" ? "" : "hide"; return `${clerkText ? `<div class="clerk ${hide}">${esc(clerkText)}</div>` : ""}${goal && !g.victory ? `<div class="goal ${hide}">${esc(goal)}</div>` : ""}`; })()}
+    ${(() => { const goal = objectiveLine(g, p); const clerkText = g.victory ? "" : decision ? decision.prompt : clerk(g, p); const hide = ui.screen === "none" ? "" : "hide"; return `${clerkText ? `<div class="clerk ${hide}">${esc(clerkText)}</div>` : ""}${goal && !g.victory ? `<div class="goal ${hide}">${esc(goal)}</div>` : ""}`; })()}
+    ${g.ruinPick ? `<div class="warask"><b>Ruin found.</b><p>Choose one reward.</p><button data-act="ruin" data-id="a">Take gold</button> <button data-act="ruin" data-id="b">Take science</button></div>` : ""}
+    ${(g.offers ?? []).filter((o) => o.toId === p.id && /demand/.test(o.text)).map((o) => `<div class="warask"><b>${esc(o.text)}</b><button data-act="accept" data-id="${o.id}">Accept</button> <button data-act="reject" data-id="${o.id}">Refuse</button></div>`).join("")}
     ${g.victory ? endScreen(g, p) : ""}
     ${ui.war ? `<div class="warask"><b>Declare war?</b><p>True legitimacy −8. Consent −6. The attack happens when you confirm.</p><button data-act="war-yes">Declare and attack</button> <button data-act="war-no">Stand down</button></div>` : ""}
     <div class="advisors ${ui.screen === "city" ? "hide" : ""}">
@@ -1084,11 +1096,25 @@ function tradeSheet(g: Game, p: Player) {
     ${routes.length < tradeSlots(g, p) ? `<div class="row">${mine.map((c) => g.cities.filter((o) => o.id !== c.id && !g.routes.some((r) => r.ownerId === p.id && ((r.fromId === c.id && r.toId === o.id) || (r.fromId === o.id && r.toId === c.id)))).map((o) => `<button data-act="route" data-from="${c.id}" data-to="${o.id}">${esc(c.name)} to ${esc(o.name)}</button>`).join("")).join("")}</div>` : ""}`;
 }
 
+function visibleNote(g: Game, p: Player, text: string) {
+  for (const o of g.players) {
+    if (o.id === p.id || o.id === "barb") continue;
+    const name = civName(o);
+    if (name && text.includes(name) && !p.met.includes(o.id) && !text.includes("demand") && !text.includes("declares war")) return false;
+  }
+  return true;
+}
+
 function objectiveLine(g: Game, p: Player) {
   const cities = citiesOf(g, p.id);
   if (!cities.length) return "Found your capital.";
+  if (!(p.met ?? []).length) return "Explore and meet a neighbor.";
+  if (!unitsOf(g, p.id).some((u) => u.kind === "worker")) return "Build a worker.";
+  if (!g.tiles.some((t) => t.ownerId === p.id && t.improvement)) return "Improve a tile.";
   if (cities.length < 2) return "Found a second city.";
-  if (!p.techs.includes("bronzeWorking")) return "Research Bronze Working.";
+  if (cities.length < 4) return "Found 4 cities.";
+  if (!p.techs.includes("writing")) return "Research Writing.";
+  if (!cities.some((c) => c.buildings.includes("walls")) && !Object.values(g.wonders).some((id) => cities.some((c) => c.id === id))) return "Build walls or a wonder.";
   if (!p.research) return "Choose research.";
   const tech = TECH_BY[p.research];
   return tech ? `Research ${tech.name}.` : "Choose research.";
@@ -1109,11 +1135,13 @@ function recordSheet(g: Game, p: Player) {
   const leader = [...g.players].filter((o) => !o.eliminated).sort((a, b) => scoreOf(g, b) - scoreOf(g, a))[0];
   const thesis = p.techs.includes("continuityThesis");
   const engine = g.cities.some((c) => c.ownerId === p.id && c.buildings.includes("continuityEngine"));
+  const bar = (n: number, d: number) => `<div class="bar"><i style="width:${Math.max(0, Math.min(100, Math.round((n / Math.max(1, d)) * 100)))}%"></i></div>`;
+  const known = g.players.filter((o) => o.id === p.id || p.met.includes(o.id));
   return `<button class="ghost" data-act="close">Close</button><h2>Victory progress</h2>
-    <p>Domination: ${held} of ${caps.length} original capitals held. Leader: ${esc(leader ? civName(leader) : "none")}.</p>
-    <p>Science: Continuity Thesis ${thesis ? "researched" : "not researched"}. Continuity Engine ${engine ? "built" : "not built"}.</p>
-    <p>Turn ${g.turn} of 300. Score ${scoreOf(g, p)}. Leader score ${leader ? scoreOf(g, leader) : 0}.</p>
-    ${g.players.map((o) => `<p><b>${esc(civName(o))}</b> · score ${scoreOf(g, o)} · cities ${citiesOf(g, o.id).length} · techs ${o.techs.length} · host ${formatMen(hostOf(g, o).cap)} cap${o.eliminated ? " · fallen" : ""}</p>`).join("")}
+    <p>Domination: hold every original capital. ${held} of ${caps.length} held.</p>${bar(held, caps.length)}
+    <p>Science: research the Continuity Thesis, then build the Continuity Engine in the capital. Thesis ${thesis ? "done" : "not done"}. Engine ${engine ? "built" : "not built"}.</p>${bar((thesis ? 1 : 0) + (engine ? 1 : 0), 2)}
+    <p>Score: at turn 300, the highest score wins. Turn ${g.turn} of 300. Your score ${scoreOf(g, p)}. Leader: ${esc(leader ? civName(leader) : "none")}.</p>${bar(g.turn, 300)}
+    ${known.map((o) => `<p><b>${esc(civName(o))}</b> · score ${scoreOf(g, o)} · cities ${citiesOf(g, o.id).length} · technologies ${o.techs.length} · army limit ${formatMen(hostOf(g, o).cap)}${o.eliminated ? " · fallen" : ""}</p>`).join("")}
     <h3>Tourism</h3>
     ${g.players.filter((o) => o.id !== p.id).map((o) => {
       const inf = influence(p, o);
@@ -1223,7 +1251,7 @@ function creditsPanel(inGame: boolean) {
   const music = tracks.length
     ? tracks.map((t) => `<li><b>${esc(t.title)}</b> (${esc(t.role)}). ${esc(t.composer)}. Performed by ${esc(t.performer)}. Composition: ${esc(t.composition_license)}. Recording: ${esc(t.recording_license)}. <a href="${esc(t.source_url)}">${esc(t.source_url)}</a></li>`).join("")
     : `<li>Loading music credits.</li>`;
-  return `<div class="creditpanel"><h2>Credits</h2>
+  return `<div class="creditpanel"><div class="creditscroll"><h2>Credits</h2>
     <h3>Music</h3><ul>${music}</ul>
     <h3>Fonts</h3>
     <ul>
@@ -1237,8 +1265,7 @@ function creditsPanel(inGame: boolean) {
       <li>FluidR3_GM soundfont, Frank Wen. MIT license. Used for the synthesized ancient and medieval renders.</li>
       <li><a href="./music/CREDITS.md">Full music credits</a></li>
     </ul>
-    <div class="setupfoot"><button data-act="${inGame ? "pause" : "menu"}">Back</button></div>
-  </div>`;
+  </div><div class="setupfoot creditfoot"><button data-act="${inGame ? "pause" : "menu"}">Back</button></div>`;
 }
 
 function pauseMenu() {
@@ -1363,11 +1390,17 @@ function start(g: Game) {
   maybeAdvance();
 }
 
-function clickTile(tile: Tile) {
+function clickTile(tile: Tile, moveOnly = false) {
   const g = ui.g!;
   const p = human(g);
   const u = selectedUnit();
   const stack = g.units.filter((x) => x.q === tile.q && x.r === tile.r && x.ownerId === p.id);
+  if (!moveOnly && stack.length) {
+    ui.sel = stack[0].id;
+    ui.city = null;
+    return;
+  }
+  if (moveOnly && (!u || u.ownerId !== p.id)) return;
   if (u && u.ownerId === p.id && u.moves > 0 && !(stack[0] && stack[0].id === u.id && stack.length === 1)) {
     const foreign = g.units.find((o) => o.q === tile.q && o.r === tile.r && o.ownerId !== p.id) || g.cities.find((c) => c.q === tile.q && c.r === tile.r && c.ownerId !== p.id);
     if (foreign && isMil(u) && !p.warWith.includes(foreign.ownerId) && foreign.ownerId !== "barb") {
@@ -1524,6 +1557,12 @@ function act(name: string, t: HTMLElement) {
   else if (name === "unmet") ui.unmetOpen = !ui.unmetOpen;
   else if (name === "quick-combat") { ui.quickCombat = !ui.quickCombat; try { localStorage.setItem("spoc-quick", ui.quickCombat ? "1" : "0"); } catch { /* ignore */ } }
   else if (name === "exit-menu") { ui.g = null; ui.screen = "none"; ui.menu = "main"; playMenuMusic(); }
+  else if (name === "ruin") toast(g, chooseRuin(g, p, id === "b" ? "b" : "a"));
+  else if (name === "auto-explore" && selectedUnit()) {
+    const u = selectedUnit()!;
+    u.auto = !u.auto;
+    u.sleep = false;
+  }
   else if (name === "suggest") {
     const city = g.cities.find((c) => c.id === id);
     if (city) {
@@ -1783,29 +1822,57 @@ void RESOURCES;
         chooseName(g, p, join.id, "keep");
       }
     }
+    if (g.ruinPick) chooseRuin(g, p, "a");
+    for (const offer of [...g.offers]) if (offer.toId === p.id && /demand/.test(offer.text)) acceptOffer(g, offer.id);
     if (!p.research) {
       const tech = availableTechs(p)[0];
       if (tech) setResearch(g, p, tech.id);
     }
     for (const city of citiesOf(g, p.id)) {
       if (city.queue.length) continue;
+      const warriors = unitsOf(g, p.id).filter((u) => u.kind === "warrior" || u.kind === "spearman").length;
+      const workers = unitsOf(g, p.id).filter((u) => u.kind === "worker").length;
       const want: QueueItem[] = citiesOf(g, p.id).length < 3 && city.pop >= 2
-        ? [{ kind: "unit", id: "settler" }, { kind: "unit", id: "warrior" }, { kind: "bldg", id: "granary" }]
-        : [{ kind: "unit", id: "warrior" }, { kind: "unit", id: "worker" }, { kind: "bldg", id: "granary" }, { kind: "bldg", id: "monument" }];
+        ? [{ kind: "unit", id: "settler" }, { kind: "bldg", id: "granary" }, { kind: "unit", id: "worker" }]
+        : workers < citiesOf(g, p.id).length
+          ? [{ kind: "unit", id: "worker" }, { kind: "bldg", id: "granary" }, { kind: "bldg", id: "monument" }]
+          : warriors < citiesOf(g, p.id).length + 1
+            ? [{ kind: "unit", id: "warrior" }, { kind: "bldg", id: "granary" }, { kind: "bldg", id: "monument" }]
+            : p.gold < 120
+              ? [{ kind: "bldg", id: "monument" }]
+              : [{ kind: "bldg", id: "monument" }, { kind: "bldg", id: "walls" }];
       const pick = want.find((item) => !queueReason(g, p, city, item));
       if (pick) enqueue(g, p, city, pick);
     }
     for (const unit of [...unitsOf(g, p.id)]) {
+      if (unit.kind === "worker" && unit.moves > 0) {
+        const tile = g.tiles.find((t) => t.q === unit.q && t.r === unit.r);
+        const job = tile ? legalJobs(g, p, tile)[0] : null;
+        if (job) startJob(g, unit, job.id);
+        else {
+          const spot = g.tiles.find((t) => t.ownerId === p.id && !t.improvement && t.elev !== "mountain" && !g.cities.some((c) => c.q === t.q && c.r === t.r));
+          if (spot) orderUnit(g, unit.id, spot.q, spot.r);
+        }
+      }
       if (unit.kind === "settler" && unit.moves > 0 && citiesOf(g, p.id).length < 4) {
         const spot = g.tiles.find((t) => !t.ownerId && t.elev !== "mountain" && t.terrain !== "ocean" && t.terrain !== "coast" && t.terrain !== "lake" && Math.abs(t.q - unit.q) + Math.abs(t.r - unit.r) > 2 && Math.abs(t.q - unit.q) + Math.abs(t.r - unit.r) < 8);
         if (spot) orderUnit(g, unit.id, spot.q, spot.r);
         const live = g.units.find((x) => x.id === unit.id);
         if (live && live.moves > 0) foundCity(g, live);
       } else if (unit.moves > 0) {
-        const ruin = g.tiles.filter((t) => t.feature === "ruin" && (p.vis[t.i] ?? 0) > 0).sort((a, b) => (Math.abs(a.q - unit.q) + Math.abs(a.r - unit.r)) - (Math.abs(b.q - unit.q) + Math.abs(b.r - unit.r)))[0];
+        const foe = g.units.find((o) => o.ownerId !== p.id && (o.ownerId === "barb" || p.warWith.includes(o.ownerId)) && Math.abs(o.q - unit.q) + Math.abs(o.r - unit.r) <= 2);
+        const camp = g.camps.slice().sort((a, b) => (Math.abs(a.q - unit.q) + Math.abs(a.r - unit.r)) - (Math.abs(b.q - unit.q) + Math.abs(b.r - unit.r)))[0];
+        const ruin = g.tiles.filter((t) => (t.feature === "ruin" || t.feature === "village") && (p.vis[t.i] ?? 0) > 0).sort((a, b) => (Math.abs(a.q - unit.q) + Math.abs(a.r - unit.r)) - (Math.abs(b.q - unit.q) + Math.abs(b.r - unit.r)))[0];
         const unseen = g.tiles.find((t) => (p.vis[t.i] ?? 0) < 1 && t.elev !== "mountain" && t.terrain !== "ocean");
-        const goal = ruin ?? unseen;
-        if (goal) orderUnit(g, unit.id, goal.q, goal.r);
+        if (foe && unit.kind !== "scout" && unit.kind !== "worker") {
+          orderUnit(g, unit.id, foe.q, foe.r);
+          const live = g.units.find((x) => x.id === unit.id);
+          const still = g.units.find((x) => x.id === foe.id);
+          if (live && still && live.moves > 0) attackUnit(g, live, still);
+        } else {
+          const goal = camp ?? ruin ?? unseen;
+          if (goal) orderUnit(g, unit.id, goal.q, goal.r);
+        }
       }
       const live = g.units.find((x) => x.id === unit.id);
       if (live && live.moves > 0) doFortify(live);

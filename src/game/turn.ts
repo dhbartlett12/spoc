@@ -4,6 +4,7 @@ import { human, note, recomputeVision, updateAllContacts } from "./model";
 import { newGame } from "./setup";
 import { eraBand } from "./eras";
 import { checkEnd, mindOf } from "./nation";
+import { autoExplore, offerCampQuest, spawnNearCamp } from "./events";
 import type { Game } from "./types";
 
 export { newGame };
@@ -18,10 +19,15 @@ export function endHumanTurn(g: Game) {
     aiAct(g, p);
     resolvePlayer(g, p);
   }
+  spawnNearCamp(g);
   barbAct(g);
   g.turn += 1;
   g.offers = g.offers.filter((o) => o.expires > g.turn);
-  if (!you.eliminated) refreshPlayer(g, you);
+  if (!you.eliminated) {
+    refreshPlayer(g, you);
+    autoExplore(g, you);
+    if (g.turn === 12) offerCampQuest(g, you);
+  }
   for (const p of g.players) {
     if (p.eliminated) continue;
     recomputeVision(g, p);

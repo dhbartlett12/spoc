@@ -88,7 +88,10 @@ function paintTexture(kind: string, variant: number): HTMLCanvasElement {
       const n = fbm(x * 0.07 + variant * 3.1, y * 0.07 + variant * 1.7);
       const n2 = fbm(x * 0.18 + 8, y * 0.18 + variant);
       const i = (y * 128 + x) * 4;
-      let lift = (n - 0.5) * 36;
+      let lift = (n - 0.5) * (28 + variant * 8);
+      if (variant === 1) lift += Math.sin(x * 0.11 + y * 0.04) * 6;
+      if (variant === 2) lift += (n2 - 0.5) * 14;
+      if (variant === 3) lift -= n > 0.62 ? 10 : 0;
       if (kind === "desert") lift = (n - 0.45) * 22 + Math.sin(y * 0.22 + n2 * 4) * 8;
       if (kind === "ocean" || kind === "coast" || kind === "lake") lift = (n - 0.5) * 16 + Math.sin(x * 0.2 + y * 0.05) * 6;
       if (kind === "snow") lift = (n - 0.5) * 10;

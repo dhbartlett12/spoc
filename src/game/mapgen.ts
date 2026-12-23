@@ -207,6 +207,7 @@ export function generate(seed: number, width = RULES.mapW, height = RULES.mapH, 
   placeResources(tiles, starts, rng);
   placeWonders(tiles, starts, rng);
   placeRuins(tiles, starts, rng);
+  placeVillages(tiles, starts, rng);
   const camps = placeCamps(tiles, starts, rng);
   return { tiles, starts, camps, rng: rng.state() };
 }
@@ -312,6 +313,19 @@ function placeRuins(tiles: Tile[], starts: { q: number; r: number }[], rng: Retu
     const t = opts.splice(i, 1)[0];
     if (placed.some((o) => hexDist(o.q, o.r, t.q, t.r) < 4)) continue;
     t.feature = "ruin";
+    placed.push(t);
+  }
+}
+
+function placeVillages(tiles: Tile[], starts: { q: number; r: number }[], rng: ReturnType<typeof makeRng>) {
+  const opts = tiles.filter((t) => landTile(t) && t.elev === "flat" && t.feature === "none" && !t.resource && !t.natural && starts.every((s) => hexDist(s.q, s.r, t.q, t.r) >= 3));
+  const want = Math.max(6, Math.round(tiles.length / 220));
+  const placed: Tile[] = [];
+  for (let n = 0; n < want && opts.length; n++) {
+    const i = rng.int(opts.length);
+    const t = opts.splice(i, 1)[0];
+    if (placed.some((o) => hexDist(o.q, o.r, t.q, t.r) < 5)) continue;
+    t.feature = "village";
     placed.push(t);
   }
 }

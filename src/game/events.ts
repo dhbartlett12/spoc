@@ -1,0 +1,174 @@
+import { RULES, UNITS } from "./data";
+import { hexDist } from "./hex";
+import { at, availableTechs, citiesOf, human, neighborsOf, note, playerBy, unitsOf } from "./model";
+import type { Game, Player, Tile, Unit } from "./types";
+
+export interface Quest {
+  id: string;
+  kind: "camp";
+  q: number;
+  r: number;
+  reward: number;
+  text: string;
+  done: boolean;
+}
+
+export interface RuinPick {
+  q: number;
+  r: number;
+  a: "gold" | "map" | "science";
+  b: "gold" | "map" | "science";
+}
+
+function reveal(p: Player, g: Game, tile: Tile, radius: number) {
+  for (const t of g.tiles) {
+    if (hexDist(t.q, t.r, tile.q, tile.r) <= radius) p.vis[t.i] = 2;
+  }
+}
+
+function grant(g: Game, p: Player, tile: Tile, kind: "gold" | "map" | "science") {
+  if (kind === "gold") {
+    p.gold += 18;
+    note(g, "Ruin reward: +18 gold.", "gold", p.isHuman);
+  } else if (kind === "map") {
+    reveal(p, g, tile, 3);
+    note(g, "Ruin reward: the nearby map is revealed.", "info", p.isHuman);
+  } else {
+    const tech = availableTechs(p)[0];
+    if (tech) {
+      p.progress[tech.id] = (p.progress[tech.id] ?? 0) + 12;
+      note(g, `Ruin reward: +12 science toward ${tech.name}.`, "info", p.isHuman);
+    } else {
+      p.gold += 12;
+      note(g, "Ruin reward: +12 gold.", "gold", p.isHuman);
+    }
+  }
+}
+
+export function claimSite(g: Game, unit: Unit, tile: Tile) {
+  const p = playerBy(g, unit.ownerId);
+  if (!p) return;
+  if (tile.feature === "ruin") {
+    tile.feature = "none";
+    if (p.isHuman) {
+      g.ruinPick = { q: tile.q, r: tile.r, a: "gold", b: "science" };
+      note(g, "Ruin found. Choose a reward.", "info", true);
+    } else grant(g, p, tile, "gold");
+    return;
+  }
+  if (tile.feature === "village") {
+    tile.feature = "none";
+    p.gold += 15;
+    note(g, "Village found. +15 gold.", "gold", p.isHuman);
+    if (p.isHuman) offerCampQuest(g, p);
+  }
+}
+
+export function chooseRuin(g: Game, p: Player, which: "a" | "b") {
+  const pick = g.ruinPick;
+  if (!pick) return "No ruin reward is waiting.";
+  const tile = g.tiles.find((t) => t.q === pick.q && t.r === pick.r);
+  g.ruinPick = null;
+  if (!tile) return "The ruin is gone.";
+  grant(g, p, tile, which === "a" ? pick.a : pick.b);
+  return "Reward taken.";
+}
+
+export function offerCampQuest(g: Game, p: Player) {
+  if ((g.quests ?? []).some((q) => !q.done)) return;
+  const camp = g.camps
+    .map((c) => ({ c, d: Math.min(...citiesOf(g, p.id).map((city) => hexDist(city.q, city.r, c.q, c.r)), 99) }))
+    .sort((a, b) => a.d - b.d)[0];
+  if (!camp || camp.d > 12) return;
+  const quest: Quest = {
+    id: `q${g.nextId++}`,
+    kind: "camp",
+    q: camp.c.q,
+    r: camp.c.r,
+    reward: 40,
+    text: `Clear the barbarian camp at ${camp.c.q}, ${camp.c.r} for 40 gold.`,
+    done: false,
+  };
+  g.quests = [...(g.quests ?? []), quest];
+  note(g, quest.text, "info", true);
+}
+
+export function finishCampQuest(g: Game, p: Player, q: number, r: number) {
+  const quest = (g.quests ?? []).find((item) => !item.done && item.q === q && item.r === r);
+  if (!quest) return;
+  quest.done = true;
+  p.gold += quest.reward;
+  note(g, `Quest complete. +${quest.reward} gold.`, "good", p.isHuman);
+}
+
+export function spawnNearCamp(g: Game) {
+  if (g.turn !== 10) return;
+  const you = human(g);
+  const home = citiesOf(g, you.id)[0];
+  if (!home) return;
+  if (g.camps.some((c) => hexDist(c.q, c.r, home.q, home.r) <= 8)) return;
+  const tile = g.tiles.find((t) => {
+    const d = hexDist(t.q, t.r, home.q, home.r);
+    return d >= 4 && d <= 6 && t.elev !== "mountain" && t.terrain !== "ocean" && t.terrain !== "coast" && t.terrain !== "lake" && !t.ownerId && !g.cities.some((c) => c.q === t.q && c.r === t.r);
+  });
+  if (!tile) return;
+  g.camps.push({ id: `camp${g.nextId++}`, q: tile.q, r: tile.r, spawn: 2 });
+  note(g, `A barbarian camp is near ${home.name}.`, "war", true);
+}
+
+export function autoExplore(g: Game, p: Player) {
+  for (const unit of unitsOf(g, p.id)) {
+    if (unit.kind !== "scout" || !unit.auto || unit.moves <= 0 || unit.sleep) continue;
+    const goal = nearestFog(g, p, unit);
+    if (!goal) {
+      unit.auto = false;
+      continue;
+    }
+    let guard = 0;
+    while (unit.moves > 0 && guard < 4) {
+      guard += 1;
+      const next = nearestFog(g, p, unit);
+      if (!next) break;
+      orderExplore(g, unit, next);
+    }
+  }
+}
+
+function nearestFog(g: Game, p: Player, u: Unit): Tile | null {
+  let best: Tile | null = null;
+  let bestD = 99;
+  for (const t of g.tiles) {
+    if ((p.vis[t.i] ?? 0) > 0) continue;
+    if (t.elev === "mountain" || t.terrain === "ocean") continue;
+    const d = hexDist(u.q, u.r, t.q, t.r);
+    if (d < bestD) {
+      bestD = d;
+      best = t;
+    }
+  }
+  return best;
+}
+
+function orderExplore(g: Game, unit: Unit, goal: Tile) {
+  const step = neighborsOf(g, unit.q, unit.r)
+    .filter((t) => t.elev !== "mountain" && t.terrain !== "ocean")
+    .sort((a, b) => hexDist(a.q, a.r, goal.q, goal.r) - hexDist(b.q, b.r, goal.q, goal.r))[0];
+  if (!step || unit.moves <= 0) return;
+  unit.q = step.q;
+  unit.r = step.r;
+  unit.moves = Math.max(0, unit.moves - 1);
+  const tile = at(g, unit.q, unit.r);
+  if (tile) claimSite(g, unit, tile);
+}
+
+export function marchToWar(g: Game, p: Player, foe: Player) {
+  const target = citiesOf(g, foe.id)[0];
+  if (!target) return;
+  for (const unit of unitsOf(g, p.id)) {
+    if ((UNITS[unit.kind]?.str ?? 0) <= 0) continue;
+    unit.sleep = false;
+    unit.fortify = 0;
+  }
+  note(g, `${foe.stateName || foe.civId}: enemy forces are moving.`, "war", foe.isHuman || p.isHuman);
+  void RULES;
+}

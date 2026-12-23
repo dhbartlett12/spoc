@@ -399,7 +399,7 @@ export function citySprite(look: CityLook, era: string, pop: number, color: stri
       ctx.fillStyle = pal.accent;
       ctx.fillRect(35, 96, 3, 12);
     }
-    const walled = band > 0 || buildings.includes("walls") || buildings.includes("castle") || era === "classical" || era === "medieval" || era === "renaissance";
+    const walled = buildings.includes("walls") || buildings.includes("castle") || buildings.includes("starfort");
     if (era === "medieval" || era === "classical") {
       ctx.fillStyle = pal.trim;
       ctx.fillRect(96, 78, 28, 52);
@@ -734,6 +734,28 @@ export function unitSprite(kind: string, color: string, frame: number, pose: str
     ctx.beginPath();
     ctx.ellipse(24, 52, 11, 3.6, 0, 0, Math.PI * 2);
     ctx.fill();
+    if (kind === "settler" || kind === "worker") {
+      ctx.fillStyle = "#8a6232";
+      ctx.fillRect(14, 36, 20, 10);
+      ctx.fillStyle = kind === "worker" ? "#c4a36a" : "#6b4423";
+      ctx.fillRect(kind === "worker" ? 30 : 12, 28, 6, 14);
+    }
+    if (kind === "galley") {
+      ctx.fillStyle = "#6b4423";
+      ctx.beginPath();
+      ctx.moveTo(8, 46);
+      ctx.lineTo(40, 46);
+      ctx.lineTo(34, 54);
+      ctx.lineTo(14, 54);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#efe6d2";
+      ctx.beginPath();
+      ctx.moveTo(24, 18);
+      ctx.lineTo(36, 40);
+      ctx.lineTo(24, 40);
+      ctx.fill();
+    }
     const horse = kind === "horseman" || kind === "knight";
     if (horse) {
       ctx.fillStyle = "#6b4423";
@@ -760,6 +782,14 @@ export function unitSprite(kind: string, color: string, frame: number, pose: str
     } else if (kind === "spearman" || kind === "knight") {
       ctx.moveTo(32 + lean, top + 6);
       ctx.lineTo(38 + lean, 6);
+    } else if (kind === "swordsman" || kind === "warrior" || kind === "infantry" || kind === "brute") {
+      ctx.moveTo(30 + lean, top + 8);
+      ctx.lineTo(42 + lean, top - 8);
+      ctx.moveTo(36 + lean, top - 2);
+      ctx.lineTo(40 + lean, top + 2);
+    } else if (kind === "scout") {
+      ctx.moveTo(31 + lean, top + 2);
+      ctx.lineTo(40 + lean, top + 8);
     } else if (kind === "catapult" || kind === "cannon") {
       ctx.fillStyle = "#6b4423";
       ctx.fillRect(12, 38, 24, 7);

@@ -81,9 +81,47 @@ function ensureFolkNames() {
   }
 }
 
-function cityNames(name: string): string[] {
-  const stem = /s$/i.test(name) && !/ss$/i.test(name) ? name.slice(0, -1) : name;
-  return [`${stem} Hold`, `${stem} Ford`, `${stem} Wick`, `${stem} Bury`];
+const CITY_NAMES: Record<string, string[]> = {
+  franks: ["Paris", "Tournai", "Reims", "Soissons"],
+  saxons: ["Hamburg", "Bremen", "Verden", "Minden"],
+  norse: ["Nidaros", "Kaupang", "Tunsberg", "Sarpsborg"],
+  goths: ["Tyras", "Olbia", "Noviodunum", "Carsium"],
+  lombards: ["Pavia", "Milan", "Verona", "Benevento"],
+  latins: ["Rome", "Ostia", "Tibur", "Praeneste"],
+  hellenes: ["Athens", "Corinth", "Thebes", "Argos"],
+  iberians: ["Tarraco", "Saguntum", "Gades", "Emerita"],
+  gauls: ["Bibracte", "Gergovia", "Alesia", "Lutetia"],
+  britons: ["Camulodunum", "Eboracum", "Londinium", "Isca"],
+  rus: ["Kyiv", "Chernihiv", "Pereiaslav", "Liubech"],
+  poles: ["Gniezno", "Poznan", "Kruszwica", "Plock"],
+  serbs: ["Ras", "Stari Bar", "Skadar", "Nis"],
+  scythians: ["Kamianka", "Bilsk", "Gelonus", "Tyras"],
+  turks: ["Taraz", "Balasagun", "Suyab", "Otrar"],
+  mongols: ["Avarga", "Karakorum", "Kharkhorin", "Bars"],
+  arabs: ["Mecca", "Medina", "Taif", "Jeddah"],
+  persians: ["Istakhr", "Shiraz", "Firuzabad", "Yazd"],
+  "indo-aryans": ["Pataliputra", "Rajagriha", "Varanasi", "Gaya"],
+  tamils: ["Thanjavur", "Kanchi", "Madurai", "Nagapattinam"],
+  han: ["Luoyang", "Chang'an", "Kaifeng", "Ye"],
+  yamato: ["Nara", "Osaka", "Izumo", "Kyushu"],
+  koreans: ["Pyongyang", "Gyeongju", "Buyeo", "Wirye"],
+  khmer: ["Angkor", "Hariharalaya", "Vyadhapura", "Isanapura"],
+  egyptians: ["Memphis", "Thebes", "Heliopolis", "Abydos"],
+  aksumites: ["Axum", "Adulis", "Yeha", "Matara"],
+  mande: ["Niani", "Kangaba", "Timbuktu", "Djenne"],
+  bantu: ["Mbanza Kongo", "Sonyo", "Mpemba", "Nsundi"],
+  swahili: ["Kilwa", "Mombasa", "Malindi", "Gedi"],
+  hebrews: ["Jerusalem", "Hebron", "Bethlehem", "Shiloh"],
+  phoenicians: ["Tyre", "Sidon", "Byblos", "Berytus"],
+  arameans: ["Damascus", "Hamath", "Arpad", "Zobah"],
+  philistines: ["Gaza", "Ashkelon", "Ashdod", "Ekron"],
+  samaritans: ["Shechem", "Gerizim", "Samaria", "Tirzah"],
+  transjordanians: ["Rabbah", "Heshbon", "Dibon", "Medeba"],
+  nabataeans: ["Petra", "Avdat", "Hegra", "Bosra"],
+};
+
+function cityNames(id: string, name: string): string[] {
+  return CITY_NAMES[id] ?? [`${name} Town`, `${name} Market`, `${name} Crossing`, `${name} Hill`];
 }
 
 function synth(row: RosterRow): TribeDef {
@@ -104,7 +142,7 @@ function synth(row: RosterRow): TribeDef {
     blurb: `${row.people}. ${row.home}. ${row.trait}`,
     challenges: `${row.difficulty}. ${row.terrain}.`,
     kin: ROSTER.filter((o) => o.sphere === row.sphere && o.id !== row.id).map((o) => o.id),
-    cities: cityNames(row.name),
+    cities: cityNames(row.id, row.name),
     leader: `The ${row.name} council`,
     color: "#8a6232",
     personality: row.mil >= 5 ? "aggressive" : row.econ >= 4 ? "mercantile" : "pious",

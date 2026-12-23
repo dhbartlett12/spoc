@@ -78,6 +78,7 @@ export const FEATURES: Record<string, { name: string; food: number; prod: number
   oasis: { name: "Oasis", food: 2, prod: 0, gold: 1 },
   ice: { name: "Ice", food: 0, prod: 0, gold: 0 },
   ruin: { name: "Ruin", food: 0, prod: 0, gold: 0 },
+  village: { name: "Village", food: 0, prod: 0, gold: 0 },
 };
 
 export interface ResDef {

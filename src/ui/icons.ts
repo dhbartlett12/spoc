@@ -36,6 +36,7 @@ const PATHS: Record<string, string> = {
   pillage: `<path d="M12 4c2 3 4 4 4 7a4 4 0 1 1-8 0c0-3 2-4 4-7z" fill="currentColor"/>`,
   embark: `<path d="M3 14c2 2 4 2 6 0s4-2 6 0 4 2 6 0" fill="none" stroke="currentColor" stroke-width="1.6"/>`,
   disband: `<path d="M7 7l10 10M17 7L7 17" stroke="currentColor" stroke-width="1.7"/>`,
+  "auto-explore": `<circle cx="11" cy="11" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M15 15l4 4" stroke="currentColor" stroke-width="1.6"/>`,
   promo: `<path d="M12 4l2 5h5l-4 3 1.5 5L12 14l-4.5 3L9 12 5 9h5z" fill="none" stroke="#e6c56a" stroke-width="1.4"/>`,
   wheat: `<path d="M12 20V6M12 8c-2-1-3-3-3-5 2 1 3 3 3 5zm0 3c2-1 3-3 3-5-2 1-3 3-3 5z" fill="none" stroke="#e6c56a" stroke-width="1.3"/>`,
   horses: `<path d="M5 16c2-6 5-8 9-7l3-3 1 3-2 2c1 3-1 6-4 7H7z" fill="none" stroke="#e6c56a" stroke-width="1.4"/>`,

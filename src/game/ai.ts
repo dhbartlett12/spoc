@@ -29,6 +29,7 @@ import {
   tradeSlots,
   type DealSpec,
 } from "./actions";
+import { marchToWar } from "./events";
 import { BUILD_PREFS, BLDG_BY, CIV_BY, PANTHEONS, POLICIES, RESEARCH_PREFS, RESOURCES, RULES, UNITS } from "./data";
 import { settleAi } from "./incorporation";
 import { tribeOf } from "./peoples";
@@ -139,7 +140,8 @@ function thinkSpend(g: Game, p: Player) {
         return;
       }
     }
-    if (p.warWith.length || p.gold > 140) {
+    const army = unitsOf(g, p.id).filter(isMil).length;
+    if ((p.warWith.length || p.gold > 140) && p.gold > 80 && army < citiesOf(g, p.id).length + 2) {
       const unit = bestUnit(g, p, city);
       if (unit && !queueReason(g, p, city, unit)) {
         buyItem(g, p, city, unit);
@@ -320,7 +322,24 @@ function thinkDiplo(g: Game, p: Player) {
       (personality(p) === "mercantile" && border <= 6 && (p.opinion[other.id] ?? 0) < -8);
     const army = unitsOf(g, p.id).filter(isMil).length;
     if (angry && army >= 3 && citiesOf(g, p.id).length >= 1 && personality(p) !== "scholarly" && personality(p) !== "pious") {
+        if (g.turn < 30) {
+          if (other.isHuman) sendDemand(g, p, other);
+          continue;
+        }
+        if (other.isHuman) {
+          const demand = (g.demands ?? []).find((d) => d.fromId === p.id && d.toId === other.id);
+          if (!demand) {
+            sendDemand(g, p, other);
+            continue;
+          }
+          if (demand.state === "paid") continue;
+          if (demand.state === "open") {
+            if (g.offers.some((o) => o.fromId === p.id && o.toId === other.id)) continue;
+            demand.state = "refused";
+          }
+        }
         declareWar(g, p, other);
+        marchToWar(g, p, other);
         continue;
       }
       offerGoods(g, p, other);
@@ -347,6 +366,13 @@ function offerGoods(g: Game, p: Player, other: Player) {
     if (other.isHuman) pushOffer(g, p, other, spec, `${civName(p)} will sell ${RESOURCES[mine]?.name} for 70 gold.`);
     else proposeDeal(g, p, other, spec);
   }
+}
+
+function sendDemand(g: Game, from: Player, to: Player) {
+  g.demands ??= [];
+  if (g.demands.some((d) => d.fromId === from.id && d.toId === to.id)) return;
+  g.demands.push({ fromId: from.id, toId: to.id, gold: 30, state: "open" });
+  pushOffer(g, from, to, { goldGive: 0, goldAsk: 30, luxGive: null, luxGet: null, peace: false, borders: false }, `${civName(from)} demand 30 gold.`);
 }
 
 function pushOffer(g: Game, from: Player, to: Player, spec: DealSpec, text: string) {
@@ -611,13 +637,15 @@ function nearestFog(g: Game, p: Player, u: Unit): Tile | null {
 
 export function barbAct(g: Game) {
   for (const camp of g.camps) {
+    if (g.turn < 10) continue;
     camp.spawn -= 1;
     if (camp.spawn > 0) continue;
-    if (!unitsAt(g, camp.q, camp.r).length) {
+    const near = g.units.filter((u) => u.ownerId === BARB && hexDist(u.q, u.r, camp.q, camp.r) <= 3).length;
+    if (near < 2 && !unitsAt(g, camp.q, camp.r).length) {
       const u = spawnUnit(g, BARB, "brute", camp.q, camp.r);
       if (u) u.moves = 0;
     }
-    camp.spawn = 7;
+    camp.spawn = 12;
   }
   for (const u of g.units.filter((x) => x.ownerId === BARB)) {
     const def = UNITS[u.kind];
@@ -637,6 +665,7 @@ export function barbAct(g: Game) {
       attackCity(g, u, city);
       continue;
     }
+    const loot = g.tiles.find((t) => t.improvement && !t.pillaged && t.ownerId && t.ownerId !== BARB && hexDist(u.q, u.r, t.q, t.r) <= 6);
     let best: City | null = null;
     let bd = 99;
     for (const c of g.cities) {
@@ -647,7 +676,8 @@ export function barbAct(g: Game) {
         best = c;
       }
     }
-    if (best) orderUnit(g, u.id, best.q, best.r);
+    if (loot) orderUnit(g, u.id, loot.q, loot.r);
+    else if (best) orderUnit(g, u.id, best.q, best.r);
     else {
       const opts = neighborsOf(g, u.q, u.r).filter((t) => t.elev !== "mountain" && t.terrain !== "ocean");
       if (opts.length) {

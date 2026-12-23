@@ -103,6 +103,7 @@ export interface Unit {
   promo: string[];
   embarked: boolean;
   marched: boolean;
+  auto?: boolean;
 }
 
 export interface City {
@@ -425,6 +426,10 @@ export interface Game {
   humanId: string;
   fx: Fx[];
   pending: PendingJoin[];
+  quests?: { id: string; kind: "camp"; q: number; r: number; reward: number; text: string; done: boolean }[];
+  ruinPick?: { q: number; r: number; a: "gold" | "map" | "science"; b: "gold" | "map" | "science" } | null;
+  demands?: { fromId: string; toId: string; gold: number; state: "open" | "paid" | "refused" }[];
+  combats?: number;
   /** Shared international religious bodies. Not owned by any one realm. */
   churches: WorldChurch[];
   index?: Map<number, Tile>;

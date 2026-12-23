@@ -447,7 +447,12 @@ h1 { font-family: Fraunces, Georgia, serif; font-weight: 600; font-size: 30px; m
 }
 .endscreen h2 { font-family: Fraunces, Georgia, serif; margin: 0 0 8px; }
 .clerk, .notice, .mini, .ychip, .goal { font-size: 13px; }
-.goal { position: absolute; top: 98px; left: 50%; transform: translateX(-50%); z-index: 6; background: rgba(244, 234, 215, 0.94); color: #1c1914; border: 1px solid #b08a3e; padding: 4px 10px; }
+.goal { position: absolute; top: 86px; left: 10px; z-index: 6; background: rgba(244, 234, 215, 0.94); color: #1c1914; border: 1px solid #b08a3e; padding: 4px 10px; }
+.ychip small.pos { color: #8fbf6a; }
+.ychip small.neg { color: #e07a62; }
+.creditpanel { display: flex; flex-direction: column; max-height: 84vh; overflow: hidden; padding-bottom: 0; }
+.creditpanel .creditscroll { overflow: auto; flex: 1; min-height: 0; }
+.creditfoot { position: static; margin-top: 8px; }
 .goal.hide, .clerk.hide { display: none; }
 .unlocks { display: inline-flex; gap: 3px; margin-left: 4px; vertical-align: middle; }
 .unlock { display: inline-flex; width: 14px; height: 14px; }

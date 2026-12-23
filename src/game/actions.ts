@@ -26,6 +26,7 @@ import { levantTick, tickRealmSystems } from "./realm";
 import { fortsOf } from "./zoc";
 import { enemyZoc, roadBonusBlocked } from "./zoc";
 import { tribeOf } from "./peoples";
+import { claimSite, finishCampQuest } from "./events";
 import { makeRng } from "./rng";
 import type { City, Game, Player, QueueItem, Stance, Tax, Tile, Unit } from "./types";
 import {
@@ -310,29 +311,7 @@ function astar(g: Game, unit: Unit, gq: number, gr: number): Tile[] | null {
 }
 
 function claimRuin(g: Game, unit: Unit, tile: Tile) {
-  if (tile.feature !== "ruin") return;
-  const p = playerBy(g, unit.ownerId);
-  if (!p) return;
-  tile.feature = "none";
-  const roll = (tile.q * 17 + tile.r * 31 + g.turn) % 3;
-  if (roll === 0) {
-    p.gold += 18;
-    note(g, `Ruin found. +18 gold.`, "gold", p.isHuman);
-  } else if (roll === 1) {
-    for (const t of g.tiles) {
-      if (Math.max(Math.abs(t.q - tile.q), Math.abs(t.r - tile.r), Math.abs(t.q + t.r - tile.q - tile.r)) <= 3) p.vis[t.i] = 2;
-    }
-    note(g, "Ruin found. The nearby map is revealed.", "info", p.isHuman);
-  } else {
-    const tech = availableTechs(p)[0];
-    if (tech) {
-      p.progress[tech.id] = (p.progress[tech.id] ?? 0) + 12;
-      note(g, `Ruin found. +12 science toward ${tech.name}.`, "info", p.isHuman);
-    } else {
-      p.gold += 12;
-      note(g, "Ruin found. +12 gold.", "gold", p.isHuman);
-    }
-  }
+  claimSite(g, unit, tile);
 }
 
 function afterMove(g: Game, unit: Unit) {
@@ -417,6 +396,7 @@ function clearCamp(g: Game, unit: Unit, tile: Tile) {
   p.culture += RULES.campCulture + bonus;
   p.cultureBank += RULES.campCulture + bonus;
   if (p.isHuman) note(g, `Brigand camp cleared. +${RULES.campGold} gold.`, "good", true);
+  finishCampQuest(g, p, tile.q, tile.r);
 }
 
 export function removeUnit(g: Game, unit: Unit) {
@@ -556,6 +536,7 @@ export function attackUnit(g: Game, att: Unit, def: Unit): string {
     if (ad.id === "spearman" && dd.cls === "mounted") as *= 1.45;
     if (ad.cls === "mounted" && dd.id === "spearman") ds *= 1.45;
     const dealt = harm(as, ds, g);
+    g.combats = (g.combats ?? 0) + 1;
     def.hp -= dealt;
     fx(g, def.q, def.r, `−${dealt}`, "#e25b4a");
     att.moves = 0;
@@ -583,6 +564,7 @@ export function attackUnit(g: Game, att: Unit, def: Unit): string {
   if (ad.id === "spearman" && dd.cls === "mounted") as *= 1.45;
   if (ad.cls === "mounted" && dd.id === "spearman") ds *= 1.45;
   const dealt = harm(as, ds, g);
+  g.combats = (g.combats ?? 0) + 1;
   def.hp -= dealt;
   fx(g, def.q, def.r, `−${dealt}`, "#e25b4a");
   if (def.hp <= 0) {
@@ -1298,7 +1280,7 @@ export function setStance(g: Game, p: Player, stance: Stance): string {
   p.order.lawAge.stance = 0;
   p.stanceLock = g.turn + RULES.lockTurns;
   p.reform = Math.max(p.reform, RULES.reformTurns);
-  note(g, `Currency stance is now ${stance}.`, "gold", p.isHuman);
+  note(g, `Currency stance set to ${stance}.`, "info", false);
   return "Done.";
 }
 
@@ -1530,6 +1512,18 @@ export function declareWar(g: Game, a: Player, b: Player): string {
   a.luxDeals = a.luxDeals.filter((d) => d.otherId !== b.id);
   b.luxDeals = b.luxDeals.filter((d) => d.otherId !== a.id);
   note(g, `${civName(a)} declares war on ${civName(b)}.`, "war", true);
+  const humanSide = a.isHuman ? a : b.isHuman ? b : null;
+  const foe = humanSide === a ? b : a;
+  if (humanSide) {
+    const home = citiesOf(g, humanSide.id)[0];
+    const army = unitsOf(g, foe.id).find((u) => (UNITS[u.kind]?.str ?? 0) > 0);
+    if (home && army) {
+      const dx = army.q - home.q;
+      const dir = dx > 1 ? "east" : dx < -1 ? "west" : army.r > home.r ? "south" : "north";
+      note(g, `${civName(foe)} forces are to the ${dir}.`, "war", true);
+      for (const u of unitsOf(g, foe.id)) humanSide.vis[at(g, u.q, u.r)?.i ?? -1] = 2;
+    }
+  }
   return "War.";
 }
 
@@ -1550,6 +1544,8 @@ export function acceptOffer(g: Game, id: string): string {
   if (spec.goldAsk > to.gold) return "You cannot afford their price.";
   if (spec.luxGet && (luxuryCopies(g, to)[spec.luxGet] ?? 0) < 1) return "You no longer have that resource.";
   applyDeal(g, from, to, spec);
+  const demand = (g.demands ?? []).find((d) => d.fromId === o.fromId && d.toId === o.toId && d.state === "open");
+  if (demand) demand.state = "paid";
   g.offers = g.offers.filter((x) => x.id !== id);
   note(g, `You accept ${civName(from)}.`, "gold", true);
   return "Signed.";
@@ -1561,6 +1557,8 @@ export function rejectOffer(g: Game, id: string) {
   const from = playerBy(g, o.fromId);
   const to = playerBy(g, o.toId);
   if (from && to) from.opinion[to.id] = (from.opinion[to.id] ?? 0) - 2;
+  const demand = (g.demands ?? []).find((d) => d.fromId === o.fromId && d.toId === o.toId && d.state === "open");
+  if (demand) demand.state = "refused";
   g.offers = g.offers.filter((x) => x.id !== id);
 }
 

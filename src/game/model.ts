@@ -683,6 +683,7 @@ export function itemCost(g: Game, p: Player, item: QueueItem): number {
     if (!u) return 9999;
     let c = u.cost;
     if (item.id === "settler") c = Math.round(c * (1 + gatherMods(g, p).settlerCostPct) * realmAdjust(p).settler);
+    if (item.id === "settler" && citiesOf(g, p.id).length < 2) c = Math.min(c, 36);
     return Math.max(20, c);
   }
   const b = BLDG_BY[item.id];
@@ -803,18 +804,25 @@ export function forecast(g: Game, p: Player, tax: Tax = p.tax, stance: Stance = 
   const taxRate = (p as Player & { mind?: { tax: number } }).mind?.tax;
   if (typeof taxRate === "number") cityGoldTaxed = Math.round(cityGoldTaxed * (taxRate / 20));
   const vGold = viceGold(p, cities.length) + faithMods(p).gold;
-  let gross = Math.round((cityGoldTaxed + tradeGold + connGold) * goldCut(p) * peopleTaxFactor(p)) + vGold;
+  let gross = Math.round((cityGoldTaxed + tradeGold + connGold) * goldCut(p) * peopleTaxFactor(p)) + vGold + cities.length * 2;
   if (g.turn >= 261) gross += cities.length * 2 + Math.round(cities.reduce((s, c) => s + c.pop, 0) * 0.15);
   else if (g.turn >= 216) gross += cities.length + Math.round(cities.reduce((s, c) => s + c.pop, 0) * 0.1);
   const inflFactor = Math.max(0.48, 1 - p.inflation / 130);
   const afterInflation = Math.round(gross * inflFactor);
 
   let unitRaw = 0;
-  for (const u of unitsOf(g, p.id)) {
+  const freeSlots = Math.max(3, cities.length * 3);
+  let freeUsed = 0;
+  const paidUnits = unitsOf(g, p.id).filter((u) => (UNITS[u.kind]?.maint ?? 0) > 0).sort((a, b) => (UNITS[a.kind]?.maint ?? 0) - (UNITS[b.kind]?.maint ?? 0));
+  for (const u of paidUnits) {
     const d = UNITS[u.kind];
     if (!d || d.maint <= 0) continue;
     const home = g.cities.find((c) => c.ownerId === p.id && c.q === u.q && c.r === u.r);
     if (home && mods.garrisonFree) continue;
+    if (freeUsed < freeSlots) {
+      freeUsed += 1;
+      continue;
+    }
     let m = d.maint * (1 + p.inflation / 160);
     if (stance === "hard") m *= 0.85;
     if (p.order.muster === "elite") m *= 0.72;
@@ -833,9 +841,9 @@ export function forecast(g: Game, p: Player, tax: Tax = p.tax, stance: Stance = 
       if (id === "library" && mods.libraryMaintFree) continue;
       if (id === "mint" && mods.mintMaintFree) continue;
       const late = g.turn >= 216 ? 1.15 : g.turn >= 121 ? 1.05 : 1;
-      let cost = Math.max(0, Math.round(b.maint * late));
+      let cost = Math.max(0, Math.round(b.maint * late * 0.5));
       const essential = id === "granary" || id === "walls" || id === "castle" || id === "starfort";
-      if (p.gold < 10 && !essential) cost = Math.round(cost * 0.5);
+      if (p.gold < 20 && !essential) cost = Math.round(cost * 0.5);
       bldgUpkeep += cost;
     }
   }
@@ -1189,6 +1197,7 @@ export function describeTile(g: Game, p: Player | null, tile: Tile): string[] {
   if (tile.elev === "hill") name += " hill";
   if (tile.elev === "mountain") name = "Mountain";
   if (tile.feature === "ruin") name = `Ruin, ${name}`;
+  else if (tile.feature === "village") name = `Village, ${name}`;
   else if (tile.feature && tile.feature !== "none" && tile.feature !== "ice") name = `${FEATURES[tile.feature]?.name ?? tile.feature}, ${name}`;
   if (tile.feature === "ice") name = "Ice";
   lines.push(name);
