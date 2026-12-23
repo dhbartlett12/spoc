@@ -52,7 +52,7 @@ let last = started?.turn ?? 0;
 let stuck = 0;
 let slowest = 0;
 const eraLog = [];
-const eraEnds = [30, 75, 120, 170, 215, 260, 300];
+const eraEnds = [30, 50, 75, 100, 120, 170, 200, 215, 260, 300];
 for (let i = 0; i < turns; i++) {
   const state = await page.evaluate(() => {
     const api = window.__spoc;

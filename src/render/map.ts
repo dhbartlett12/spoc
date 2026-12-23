@@ -141,15 +141,11 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
       }
     }
     drawImprovement(ctx, t, x, y, r, cam.z);
-    if (vis >= 1 && t.resource && seenRes(you, t)) drawResource(ctx, t.resource, x - r * 0.22, y + r * 0.18, r * 0.42);
+    if (vis >= 1 && t.resource && seenRes(you, t)) drawResource(ctx, t.resource, x - r * 0.18, y + r * 0.12, Math.max(10, r * 0.55));
     if (vis >= 1 && g.camps.some((c) => c.q === t.q && c.r === t.r)) {
-      ctx.fillStyle = "#8a5a32";
-      ctx.beginPath();
-      ctx.moveTo(x - 7 * cam.z, y + 4 * cam.z);
-      ctx.lineTo(x, y - 8 * cam.z);
-      ctx.lineTo(x + 7 * cam.z, y + 4 * cam.z);
-      ctx.closePath();
-      ctx.fill();
+      ctx.strokeStyle = "#6b4423";
+      ctx.lineWidth = Math.max(1.2, 1.6 * cam.z);
+      ctx.strokeRect(x - 10 * cam.z, y - 6 * cam.z, 20 * cam.z, 12 * cam.z);
     }
     if (vis >= 1 && t.feature === "village") {
       ctx.fillStyle = "#c4a36a";
@@ -166,7 +162,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
       drawYields(ctx, yld.food, yld.prod, yld.gold, x, y + r * 0.42, cam.z);
     }
     if (vis === 1) {
-      ctx.fillStyle = "rgba(8, 12, 10, 0.28)";
+      ctx.fillStyle = "rgba(8, 12, 10, 0.16)";
       poly(ctx, x, y, r);
       ctx.fill();
     }
@@ -200,8 +196,8 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
         const edge = ownerColor(owner);
         ctx.save();
         ctx.strokeStyle = edge;
-        ctx.globalAlpha = vis === 2 ? 0.34 : 0.14;
-        ctx.lineWidth = Math.max(6, 8 * cam.z);
+        ctx.globalAlpha = vis === 2 ? 0.28 : 0.12;
+        ctx.lineWidth = Math.max(5, 6 * cam.z);
         ctx.lineCap = "round";
         for (let i = 0; i < 6; i++) {
           const n = step(g, t, i);
@@ -213,8 +209,8 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
           ctx.lineTo(x + r * 0.92 * Math.cos(a1), y + r * 0.92 * Math.sin(a1));
           ctx.stroke();
         }
-        ctx.globalAlpha = vis === 2 ? 0.92 : 0.45;
-        ctx.lineWidth = Math.max(1.6, 2.2 * cam.z);
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = Math.max(2.6, 3.4 * cam.z);
         ctx.setLineDash([]);
         for (let i = 0; i < 6; i++) {
           const n = step(g, t, i);
@@ -266,67 +262,18 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
     const y = (p.y - cam.y) * cam.z + h / 2;
     if (x < -r * 3 || y < -r * 3 || x > w + r * 3 || y > h + r * 3) continue;
     const cityHere = g.cities.some((c) => c.q === t.q && c.r === t.r);
-    if (!cityHere && (t.feature === "forest" || t.feature === "jungle" || t.elev === "hill" || t.elev === "mountain")) {
+    if (!cityHere && (t.elev === "hill" || t.elev === "mountain") && t.feature !== "forest" && t.feature !== "jungle") {
       const seed = (t.q * 13 + t.r * 7) & 15;
       pieces.push({
         y: t.elev === "mountain" ? y + 6 : y,
         draw: () => {
           if (t.elev === "mountain") {
-            let near = 0;
-            for (let i = 0; i < 6; i++) {
-              const n = step(g, t, i);
-              if (n?.elev === "mountain") near++;
-            }
-            ctx.fillStyle = "rgba(70, 74, 82, 0.14)";
-            ctx.beginPath();
-            ctx.ellipse(x + 4 * cam.z, y + 10 * cam.z, r * 1.05, r * 0.34, 0, 0, Math.PI * 2);
-            ctx.fill();
-            if (near >= 5 && featHash(t.q, t.r, 1) < 0.28) return;
-            const img = treeSprite("mountain", seed + (near > 2 ? 2 : 0));
-            const hgt = (near >= 3 ? 98 : 72) * cam.z * (0.7 + featHash(t.q, t.r, 2) * 0.5);
-            const ox = (featHash(t.q, t.r, 4) - 0.5) * r * 1.05;
-            const oy = (featHash(t.q, t.r, 8) - 0.5) * r * 0.48;
-            ctx.drawImage(img, x + ox - hgt * 0.5, y + oy - hgt * 0.92, hgt * 0.96, hgt);
-            if (near < 3 && featHash(t.q, t.r, 6) > 0.45) {
-              const side = treeSprite("mountain", seed + 3);
-              const sh = hgt * 0.62;
-              ctx.drawImage(side, x + ox + hgt * 0.12, y + oy - sh * 0.7, sh * 0.9, sh);
-            }
+            drawRange(ctx, g, t, x, y, r, cam.z, "mountain");
             return;
           }
           if (t.elev === "hill" && t.feature !== "forest" && t.feature !== "jungle") {
-            let near = 0;
-            for (let i = 0; i < 6; i++) {
-              const n = step(g, t, i);
-              if (n?.elev === "hill") near++;
-            }
-            ctx.fillStyle = "rgba(62, 70, 28, 0.1)";
-            ctx.beginPath();
-            ctx.ellipse(x + 6 * cam.z, y + 8 * cam.z, r * 0.9, r * 0.28, 0, 0, Math.PI * 2);
-            ctx.fill();
-            if (near >= 3 && featHash(t.q, t.r, 2) < 0.4) return;
-            const mounds = featHash(t.q, t.r, 5) > 0.55 ? 2 : 1;
-            for (let i = 0; i < mounds; i++) {
-              const img = treeSprite("hill", seed + i);
-              const hgt = 40 * cam.z * (0.78 + featHash(t.q, t.r, i) * 0.36);
-              const ox = (featHash(t.q, t.r, 3 + i) - 0.5) * r * 0.7;
-              const oy = (featHash(t.q, t.r, 7 + i) - 0.45) * r * 0.32;
-              ctx.drawImage(img, x + ox - hgt * 0.55, y + oy - hgt * 0.68, hgt * 1.15, hgt);
-            }
+            drawRange(ctx, g, t, x, y, r, cam.z, "hill");
             return;
-          }
-          const kind = t.feature === "jungle" ? "palm" : t.terrain === "tundra" || t.terrain === "snow" || t.elev === "hill" ? "conifer" : "forest";
-          const count = 8 + (seed % 4);
-          ctx.fillStyle = "rgba(28, 48, 22, 0.16)";
-          ctx.beginPath();
-          ctx.ellipse(x, y + 6 * cam.z, r * 0.7, r * 0.32, 0, 0, Math.PI * 2);
-          ctx.fill();
-          for (let i = 0; i < count; i++) {
-            const img = treeSprite(kind, seed + i);
-            const hgt = (kind === "palm" ? 34 : 32) * cam.z * (0.7 + featHash(t.q, t.r, i) * 0.42);
-            const ox = (featHash(t.q, t.r, 10 + i) - 0.5) * r * 1.05;
-            const oy = (featHash(t.q, t.r, 20 + i) - 0.5) * r * 0.7;
-            ctx.drawImage(img, x + ox - hgt * 0.46, y + oy - hgt * 0.78, hgt * 0.92, hgt);
           }
         },
       });
@@ -363,12 +310,23 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
     later.push({
       y,
       draw: () => {
-        ctx.fillStyle = "#5c4030";
+        ctx.strokeStyle = "#6b4423";
+        ctx.lineWidth = Math.max(1.4, 1.8 * cam.z);
+        for (let i = -2; i <= 2; i++) {
+          ctx.beginPath();
+          ctx.moveTo(x + i * 4 * cam.z, y + 7 * cam.z);
+          ctx.lineTo(x + i * 4 * cam.z, y - 2 * cam.z);
+          ctx.stroke();
+        }
+        ctx.fillStyle = "#8a5a32";
         ctx.beginPath();
-        ctx.moveTo(x, y - 10 * cam.z);
-        ctx.lineTo(x + 9 * cam.z, y + 6 * cam.z);
-        ctx.lineTo(x - 9 * cam.z, y + 6 * cam.z);
+        ctx.moveTo(x - 8 * cam.z, y + 4 * cam.z);
+        ctx.lineTo(x, y - 12 * cam.z);
+        ctx.lineTo(x + 8 * cam.z, y + 4 * cam.z);
+        ctx.closePath();
         ctx.fill();
+        ctx.fillStyle = "#3a2418";
+        ctx.fillRect(x - 2 * cam.z, y - 1 * cam.z, 4 * cam.z, 5 * cam.z);
       },
     });
   }
@@ -443,7 +401,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
     const owner = g.players.find((pl) => pl.id === c.ownerId);
     drawBanner(ctx, g, c, x, y, cam.z, owner ? ownerColor(owner) : "#888");
   }
-  if (settle && opts.labels !== false) drawSettle(ctx, settle, cam, w, h);
+  if (settle && opts.labels !== false) drawSettle(ctx, { ...settle, name: "" }, cam, w, h);
   for (const gh of ghosts(now)) {
     const p = hexToPixel(gh.q, gh.r);
     const x = (p.x - cam.x) * cam.z + w / 2;
@@ -540,7 +498,8 @@ function drawCity(ctx: CanvasRenderingContext2D, g: Game, c: City, x: number, y:
   const img = citySprite(look, era, c.pop, color, c.capital, c.buildings, coastCity(g, c) || c.buildings.includes("harbor"));
   const hexW = HEX_SIZE * Math.sqrt(3) * z;
   const band = c.pop >= 13 ? 3 : c.pop >= 8 ? 2 : c.pop >= 4 ? 1 : 0;
-  const wdt = hexW * (c.capital ? 1.06 : 0.92) * (0.94 + band * 0.02);
+  const tier = [0.48, 0.64, 0.82, 1.25][band];
+  const wdt = hexW * tier * (c.capital ? 1.04 : 1);
   const hgt = wdt * (img.height / img.width);
   const t = Math.max(0, Math.min(1, rise));
   const scale = rise >= 1 ? 1 : 0.38 + 0.62 * t;
@@ -561,7 +520,8 @@ function drawBanner(ctx: CanvasRenderingContext2D, g: Game, c: City, x: number, 
   const owner = g.players.find((pl) => pl.id === c.ownerId);
   const hexW = HEX_SIZE * Math.sqrt(3) * z;
   const band = c.pop >= 13 ? 3 : c.pop >= 8 ? 2 : c.pop >= 4 ? 1 : 0;
-  const wdt = hexW * (c.capital ? 1.06 : 0.92) * (0.94 + band * 0.02);
+  const tier = [0.48, 0.64, 0.82, 1.25][band];
+  const wdt = hexW * tier * (c.capital ? 1.04 : 1);
   const hgt = wdt * (196 / 220);
   const q = c.queue[0];
   ctx.font = "600 14px Fraunces, Georgia, serif";
@@ -570,12 +530,12 @@ function drawBanner(ctx: CanvasRenderingContext2D, g: Game, c: City, x: number, 
   const bh = 32;
   const bx = Math.round(x - bw / 2);
   const by = Math.round(y - hgt * 0.72 - bh);
-  ctx.fillStyle = "rgba(18, 22, 18, 0.9)";
-  ctx.fillRect(bx, by, bw, bh);
   ctx.fillStyle = color;
-  ctx.fillRect(bx, by, 6, bh);
-  ctx.strokeStyle = "rgba(196, 163, 106, 0.85)";
-  ctx.lineWidth = 1;
+  ctx.fillRect(bx, by, bw, bh);
+  ctx.fillStyle = "rgba(18, 16, 12, 0.55)";
+  ctx.fillRect(bx + 28, by, bw - 28, bh);
+  ctx.strokeStyle = "#1a140e";
+  ctx.lineWidth = 2;
   ctx.strokeRect(bx, by, bw, bh);
   const cost = q && owner ? Math.max(1, itemCost(g, owner, q)) : 1;
   const pct = q ? Math.max(0, Math.min(1, c.prodBox / cost)) : 0;
@@ -634,7 +594,7 @@ function drawSettle(ctx: CanvasRenderingContext2D, settle: { q: number; r: numbe
     }
   }
   const unfurl = Math.max(0, Math.min(1, (settle.t - 0.38) / 0.42));
-  if (unfurl > 0) {
+  if (unfurl > 0 && settle.name) {
     const slide = (1 - unfurl) * 18;
     const bw = 156;
     const bh = 34;
@@ -654,13 +614,12 @@ function drawSettle(ctx: CanvasRenderingContext2D, settle: { q: number; r: numbe
 function drawImprovement(ctx: CanvasRenderingContext2D, t: Tile, x: number, y: number, r: number, z: number) {
   if (!t.improvement || t.pillaged) return;
   if (t.improvement === "farm" || t.improvement === "irrigation" || t.improvement === "plantation") {
-    ctx.strokeStyle = t.improvement === "plantation" ? "rgba(90, 120, 40, 0.8)" : "rgba(196, 164, 64, 0.85)";
-    ctx.lineWidth = Math.max(1, 1.2 * z);
-    for (let i = -2; i <= 2; i++) {
-      ctx.beginPath();
-      ctx.moveTo(x - r * 0.35, y + i * 3 * z);
-      ctx.lineTo(x + r * 0.35, y + i * 3 * z - 2);
-      ctx.stroke();
+    const tones = t.improvement === "plantation" ? ["#4e7a32", "#3d6428", "#628a3a"] : ["#c4a24a", "#a88838", "#d4b45a"];
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 3; col++) {
+        ctx.fillStyle = tones[(row + col) % 3];
+        ctx.fillRect(x - r * 0.42 + col * r * 0.28, y - r * 0.28 + row * r * 0.2, r * 0.24, r * 0.16);
+      }
     }
   } else if (t.improvement === "mine" || t.improvement === "quarry") {
     ctx.fillStyle = "#6d6458";
@@ -718,15 +677,18 @@ function drawUnit(ctx: CanvasRenderingContext2D, g: Game, u: Unit, x: number, y:
   const frame = pace === "off" ? 0 : Math.floor(pulse * (pace === "fast" ? 3 : 1.4)) % 2;
   const bob = pace === "off" || hop ? 0 : Math.sin(pulse * 3 + u.q) * 1.6 * z;
   const hexH = 64 * z;
-  const hgt = hexH * 0.6;
-  ctx.fillStyle = "rgba(0,0,0,0.28)";
+  const hgt = hexH * 0.8;
+  ctx.fillStyle = "rgba(0,0,0,0.35)";
   ctx.beginPath();
-  ctx.ellipse(x, y + 5 * z, 8 * z, 3 * z, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, y + 6 * z, 12 * z, 4.2 * z, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = col;
   ctx.beginPath();
-  ctx.ellipse(x, y + 4 * z, 7.2 * z, 2.6 * z, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, y + 5 * z, 11 * z, 3.8 * z, 0, 0, Math.PI * 2);
   ctx.fill();
+  ctx.strokeStyle = "#1a140e";
+  ctx.lineWidth = Math.max(1.4, 1.8 * z);
+  ctx.stroke();
   if (selected) {
     const beat = pace === "off" ? 1 : 1 + 0.12 * Math.sin(pulse * 8);
     ctx.strokeStyle = `rgba(244, 236, 216, ${0.75 + 0.25 * Math.sin(pulse * 8)})`;
@@ -735,20 +697,24 @@ function drawUnit(ctx: CanvasRenderingContext2D, g: Game, u: Unit, x: number, y:
     ctx.ellipse(x, y + 4 * z, 10 * z * beat, 4 * z * beat, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
-  if (img) {
+  const era = eraBand(g.turn).id;
+  const medieval = era === "medieval" || era === "renaissance" || era === "industrial" || era === "modern";
+  ctx.save();
+  ctx.shadowColor = "#120e0a";
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetX = 1.2 * z;
+  ctx.shadowOffsetY = 1.2 * z;
+  if (img && !medieval) {
     const sheet = portraitFrame(img, col, pose, frame, hgt);
-    ctx.drawImage(sheet, x - sheet.width / 2, y - sheet.height + 8 * z + bob);
+    ctx.drawImage(sheet, x - sheet.width / 2, y - sheet.height + 10 * z + bob);
   } else {
-    const sheet = unitSprite(u.kind, col, frame, pose);
-    ctx.drawImage(sheet, x - 16 * z, y - 40 * z, 32 * z, 40 * z);
+    const sheet = unitSprite(u.kind, col, frame, pose, medieval ? "medieval" : "ancient");
+    ctx.drawImage(sheet, x - 22 * z, y - 52 * z, 44 * z, 54 * z);
   }
+  ctx.restore();
   ctx.fillStyle = col;
   ctx.fillRect(x + 6 * z, y - hgt + 2 * z, 2 * z, 8 * z);
   ctx.fillRect(x + 8 * z, y - hgt + 2 * z + (frame % 2), 6 * z, 3.4 * z);
-  if (g.turn >= 61) {
-    ctx.fillStyle = "#c8c2b4";
-    ctx.fillRect(x - 5 * z, y - hgt + 6 * z, 10 * z, 2.2 * z);
-  }
   const hp = Math.max(0, Math.min(1, u.hp / 100));
   const bw = 16 * z;
   ctx.fillStyle = "rgba(20,16,12,0.8)";
@@ -860,6 +826,79 @@ function step(g: Game, t: Tile, i: number) {
   return at(g, t.q + d[0], t.r + d[1]);
 }
 
+function drawRange(ctx: CanvasRenderingContext2D, g: Game, t: Tile, x: number, y: number, r: number, z: number, kind: "mountain" | "hill") {
+  let mask = 0;
+  let linked = 0;
+  for (let i = 0; i < 6; i++) {
+    const n = step(g, t, i);
+    const match = kind === "mountain" ? n?.elev === "mountain" : n?.elev === "hill" || n?.elev === "mountain";
+    if (match) {
+      mask |= 1 << i;
+      linked += 1;
+    }
+  }
+  const tall = kind === "mountain";
+  const base = tall ? "#8d8374" : "#8eaa4e";
+  const lit = tall ? "#d9d0c0" : "#d5e08a";
+  const shade = tall ? "#4e463c" : "#4d6828";
+  ctx.fillStyle = tall ? "#7a7166" : "#86a448";
+  ctx.beginPath();
+  ctx.ellipse(x + 2 * z, y + r * 0.12, r * 0.78, r * 0.42, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = tall ? "#cfc6b6" : "#c5d67a";
+  ctx.beginPath();
+  ctx.ellipse(x - r * 0.16, y - r * 0.08, r * 0.42, r * 0.24, -0.4, 0, Math.PI * 2);
+  ctx.fill();
+  for (let i = 0; i < 6; i++) {
+    if ((mask & (1 << i)) === 0) continue;
+    const a = (Math.PI / 180) * (60 * i);
+    const mx = x + Math.cos(a) * r * 0.7;
+    const my = y + Math.sin(a) * r * 0.7;
+    ctx.fillStyle = tall ? "#6e665c" : "#73943e";
+    ctx.beginPath();
+    ctx.ellipse(mx, my, r * 0.46, r * 0.28, a, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const peaks = linked === 0 ? 3 : 3 + (linked > 3 ? 1 : 0);
+  for (let i = 0; i < peaks; i++) {
+    const h = featHash(t.q, t.r, i + 3);
+    const px = x + (h - 0.5) * r * 0.62;
+    const py = y + (featHash(t.q, t.r, i + 9) - 0.4) * r * 0.38;
+    const ph = (tall ? 22 : 9) * z * (linked >= 3 ? 1.12 : 1) * (0.88 + h * 0.24);
+    const pw = ph * (tall ? 0.9 : 1.2);
+    ctx.fillStyle = shade;
+    ctx.beginPath();
+    ctx.moveTo(px - pw * 0.15, py + ph * 0.15);
+    ctx.lineTo(px + pw * 0.55, py + ph * 0.2);
+    ctx.lineTo(px + pw * 0.2, py - ph);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = base;
+    ctx.beginPath();
+    ctx.moveTo(px - pw * 0.55, py + ph * 0.18);
+    ctx.lineTo(px + pw * 0.15, py + ph * 0.15);
+    ctx.lineTo(px + pw * 0.2, py - ph);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = lit;
+    ctx.beginPath();
+    ctx.moveTo(px - pw * 0.55, py + ph * 0.18);
+    ctx.lineTo(px - pw * 0.1, py - ph * 0.15);
+    ctx.lineTo(px + pw * 0.2, py - ph);
+    ctx.closePath();
+    ctx.fill();
+    if (tall && linked >= 2 && i === 0) {
+      ctx.fillStyle = "#f4f7f8";
+      ctx.beginPath();
+      ctx.moveTo(px - pw * 0.12, py - ph * 0.62);
+      ctx.lineTo(px + pw * 0.2, py - ph);
+      ctx.lineTo(px + pw * 0.32, py - ph * 0.58);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+}
+
 function featHash(q: number, r: number, n: number) {
   const x = Math.sin(q * 127.1 + r * 311.7 + n * 74.7) * 43758.5453;
   return x - Math.floor(x);
@@ -902,8 +941,8 @@ function drawRiver(ctx: CanvasRenderingContext2D, g: Game, t: Tile, mask: number
     ctx.beginPath();
     ctx.moveTo(x0, y0);
     ctx.quadraticCurveTo(cx, cy, x1, y1);
-    ctx.strokeStyle = "rgba(52, 92, 78, 0.45)";
-    ctx.lineWidth = Math.max(2.4, (wide + 1.8) * z);
+    ctx.strokeStyle = "rgba(92, 74, 42, 0.7)";
+    ctx.lineWidth = Math.max(3.2, (wide + 3.2) * z);
     ctx.stroke();
     ctx.strokeStyle = "rgba(58, 128, 162, 0.96)";
     ctx.lineWidth = Math.max(1.8, wide * z);

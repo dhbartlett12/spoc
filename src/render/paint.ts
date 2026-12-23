@@ -400,14 +400,31 @@ export function citySprite(look: CityLook, era: string, pop: number, color: stri
       ctx.fillRect(35, 96, 3, 12);
     }
     const walled = buildings.includes("walls") || buildings.includes("castle") || buildings.includes("starfort");
-    if (era === "medieval" || era === "classical") {
+    if (era === "medieval" || era === "classical" || era === "renaissance") {
       ctx.fillStyle = pal.trim;
-      ctx.fillRect(96, 78, 28, 52);
+      ctx.fillRect(96, 70, 28, 60);
       ctx.fillStyle = pal.roof;
-      ctx.fillRect(92, 70, 36, 10);
+      ctx.fillRect(92, 62, 36, 10);
+      ctx.fillStyle = "#efe6d2";
+      ctx.fillRect(104, 78, 12, 16);
       ctx.fillStyle = color;
-      ctx.fillRect(108, 48, 3, 24);
-      ctx.fillRect(111, 50, 12, 8);
+      ctx.fillRect(108, 36, 3, 28);
+      ctx.fillRect(111, 38, 12, 8);
+      ctx.fillStyle = pal.wall;
+      ctx.fillRect(88, 58, 8, 18);
+      ctx.fillRect(124, 58, 8, 18);
+    } else if (era === "ancient" || era === "tribal") {
+      ctx.fillStyle = era === "tribal" ? "#c4a574" : pal.wall;
+      ctx.fillRect(92, 108, 36, 22);
+      ctx.fillStyle = pal.roof;
+      ctx.beginPath();
+      ctx.moveTo(88, 108);
+      ctx.lineTo(110, 92);
+      ctx.lineTo(132, 108);
+      ctx.fill();
+      ctx.fillStyle = pal.trim;
+      ctx.fillRect(100, 116, 6, 14);
+      ctx.fillRect(114, 116, 6, 14);
     }
     if (walled) {
       ctx.strokeStyle = era === "tribal" ? "#8a6232" : pal.trim;
@@ -517,64 +534,76 @@ export function treeSprite(kind: "forest" | "jungle" | "hill" | "mountain" | "co
   return sheet(`feat:${kind}:${v}`, 64, 72, (ctx) => {
     shadow(ctx, 32, 64, kind === "mountain" ? 22 : 16, 5, kind === "mountain" ? 0.32 : 0.24);
     if (kind === "mountain") {
-      const peakX = 14 + (v % 3) * 11;
-      const peak = 4 + (v % 5) * 5;
-      const left = 1 + (v % 2) * 4;
-      const right = 63 - ((v + 1) % 3) * 3;
-      ctx.fillStyle = v % 2 ? "#7f8794" : "#8b93a0";
+      const peakX = 18 + (v % 4) * 7;
+      const peak = 6 + (v % 3) * 3;
+      const rock = ctx.createLinearGradient(4, 20, 60, 66);
+      rock.addColorStop(0, "#d8cbb4");
+      rock.addColorStop(0.4, "#9a8b74");
+      rock.addColorStop(1, "#5a4e42");
+      ctx.fillStyle = rock;
       ctx.beginPath();
-      ctx.moveTo(left, 64);
-      ctx.lineTo(left + 8, 42 + (v % 3));
-      ctx.lineTo(peakX - 6, 28 + (v % 2) * 5);
+      ctx.moveTo(2, 68);
+      ctx.lineTo(8, 50);
+      ctx.lineTo(16, 36);
+      ctx.lineTo(peakX - 10, 22);
       ctx.lineTo(peakX, peak);
-      ctx.lineTo(peakX + 8, 26 + (v % 3) * 3);
-      ctx.lineTo(right - 10, 38);
-      ctx.lineTo(right, 64);
+      ctx.lineTo(peakX + 8, 18 + (v % 3) * 3);
+      ctx.lineTo(42, 30);
+      ctx.lineTo(54, 42);
+      ctx.lineTo(62, 68);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = "#5c6470";
+      ctx.fillStyle = "rgba(62, 54, 46, 0.55)";
       ctx.beginPath();
       ctx.moveTo(peakX, peak);
-      ctx.lineTo(peakX + 8, 26 + (v % 3) * 3);
-      ctx.lineTo(right - 10, 38);
-      ctx.lineTo(right, 64);
-      ctx.lineTo(peakX + 3, 64);
+      ctx.lineTo(peakX + 10, 24 + (v % 2) * 4);
+      ctx.lineTo(50, 40);
+      ctx.lineTo(60, 66);
+      ctx.lineTo(peakX + 2, 66);
       ctx.fill();
-      ctx.fillStyle = "#6e675c";
+      ctx.fillStyle = "#6f8a45";
       ctx.beginPath();
-      ctx.moveTo(left + 3, 64);
-      ctx.lineTo(peakX - 8, 44);
-      ctx.lineTo(peakX + 1, 64);
+      ctx.moveTo(4, 66);
+      ctx.quadraticCurveTo(18, 52, 28, 58);
+      ctx.quadraticCurveTo(40, 50, 60, 66);
       ctx.fill();
-      if (v !== 2 && v !== 5) {
-        ctx.fillStyle = "#e7eef2";
+      ctx.fillStyle = "#e8eef2";
+      ctx.beginPath();
+      ctx.moveTo(peakX - 7, peak + 11);
+      ctx.lineTo(peakX, peak);
+      ctx.lineTo(peakX + 6, peak + 9);
+      ctx.lineTo(peakX + 1, peak + 13);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "rgba(40, 34, 28, 0.35)";
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 5; i++) {
         ctx.beginPath();
-        ctx.moveTo(peakX - 6, peak + 12);
-        ctx.lineTo(peakX, peak);
-        ctx.lineTo(peakX + 5, peak + 10);
-        ctx.lineTo(peakX + 1, peak + 14);
-        ctx.closePath();
-        ctx.fill();
+        ctx.moveTo(14 + i * 8, 48 + (i % 2) * 4);
+        ctx.lineTo(18 + i * 7, 62);
+        ctx.stroke();
       }
-      ctx.fillStyle = v % 2 ? "#9aa3ae" : "#747c88";
-      ctx.beginPath();
-      ctx.moveTo(left + 2, 64);
-      ctx.lineTo(left + 12, 36 + v);
-      ctx.lineTo(left + 24, 64);
-      ctx.fill();
       return;
     }
     if (kind === "hill") {
       const humps = v % 2 === 0 ? 2 : 1;
-      const mound = ctx.createLinearGradient(16, 28, 48, 58);
-      mound.addColorStop(0, v % 3 === 0 ? "#9bb85c" : "#a4c066");
-      mound.addColorStop(0.55, v % 3 === 0 ? "#6f8f3c" : "#789844");
-      mound.addColorStop(1, "#4e6828");
+      const mound = ctx.createLinearGradient(12, 24, 52, 62);
+      mound.addColorStop(0, "#b7cc6a");
+      mound.addColorStop(0.45, "#7ea046");
+      mound.addColorStop(1, "#4d6828");
       ctx.fillStyle = mound;
       ctx.beginPath();
-      ctx.ellipse(28 + (v % 3) * 3, 46, 24, 13 + (v % 2), -0.15 + v * 0.04, Math.PI, 0);
+      ctx.ellipse(28 + (v % 3) * 3, 46, 26, 15 + (v % 2), -0.12, Math.PI, 0);
       ctx.fill();
+      ctx.strokeStyle = "rgba(70, 96, 36, 0.55)";
+      for (let i = 0; i < 8; i++) {
+        ctx.beginPath();
+        ctx.moveTo(12 + i * 5, 50);
+        ctx.lineTo(14 + i * 5, 44 - (i % 3));
+        ctx.stroke();
+      }
       if (humps === 2) {
+        ctx.fillStyle = mound;
         ctx.beginPath();
         ctx.ellipse(42, 48, 14, 10, 0.2, Math.PI, 0);
         ctx.fill();
@@ -717,8 +746,8 @@ export function terrainSprite(kind: string, variant: number): HTMLCanvasElement 
   });
 }
 
-export function unitSprite(kind: string, color: string, frame: number, pose: string): HTMLCanvasElement {
-  const key = `unit:${kind}:${color}:${frame}:${pose}`;
+export function unitSprite(kind: string, color: string, frame: number, pose: string, era = "ancient"): HTMLCanvasElement {
+  const key = `unit:${kind}:${color}:${frame}:${pose}:${era}`;
   return sheet(key, 48, 60, (ctx) => {
     const bob = pose === "walk" ? (frame % 2 === 0 ? 0 : 2) : pose === "idle" ? frame % 2 : 0;
     const lean = pose === "attack" ? 4 : pose === "hit" ? -3 : 0;
@@ -734,6 +763,11 @@ export function unitSprite(kind: string, color: string, frame: number, pose: str
     ctx.beginPath();
     ctx.ellipse(24, 52, 11, 3.6, 0, 0, Math.PI * 2);
     ctx.fill();
+    if (era === "medieval" || era === "renaissance" || era === "industrial" || era === "modern") {
+      paintMedieval(ctx, kind, color, bob, lean, pose);
+      ctx.restore();
+      return;
+    }
     if (kind === "settler" || kind === "worker") {
       ctx.fillStyle = "#8a6232";
       ctx.fillRect(14, 36, 20, 10);
@@ -823,6 +857,151 @@ export function unitSprite(kind: string, color: string, frame: number, pose: str
     }
     ctx.restore();
   });
+}
+
+function paintMedieval(ctx: CanvasRenderingContext2D, kind: string, color: string, bob: number, lean: number, pose: string) {
+  ctx.lineJoin = "round";
+  if (kind === "galley") {
+    ctx.fillStyle = "#4a301c";
+    ctx.beginPath();
+    ctx.moveTo(5, 42);
+    ctx.quadraticCurveTo(24, 58, 43, 42);
+    ctx.lineTo(36, 50);
+    ctx.quadraticCurveTo(24, 56, 12, 50);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#f3ead6";
+    ctx.beginPath();
+    ctx.moveTo(23, 8);
+    ctx.quadraticCurveTo(40, 24, 34, 40);
+    ctx.lineTo(23, 40);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "#6b4423";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.fillRect(22, 6, 2.2, 36);
+    ctx.fillRect(24, 8, 8, 5);
+    return;
+  }
+  if (kind === "catapult" || kind === "cannon") {
+    ctx.fillStyle = "#5c4030";
+    ctx.fillRect(8, 42, 32, 5);
+    ctx.fillRect(12, 36, 3, 12);
+    ctx.fillRect(33, 36, 3, 12);
+    ctx.strokeStyle = "#3a2a18";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(14, 42);
+    ctx.lineTo(18, 18);
+    ctx.lineTo(36, 40);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(18, 18);
+    ctx.lineTo(40, 12);
+    ctx.stroke();
+    ctx.fillStyle = "#8a7044";
+    ctx.beginPath();
+    ctx.arc(41, 12, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = color;
+    ctx.fillRect(20, 28, 8, 4);
+    return;
+  }
+  const mounted = kind === "horseman" || kind === "knight";
+  if (mounted) {
+    ctx.fillStyle = "#5a3a24";
+    ctx.beginPath();
+    ctx.ellipse(23, 43, 15, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#3a2a18";
+    ctx.fillRect(11, 45, 3, 8);
+    ctx.fillRect(31, 45, 3, 8);
+    ctx.fillStyle = "#6b4423";
+    ctx.beginPath();
+    ctx.ellipse(36, 38, 4, 3, 0.4, 0, Math.PI * 2);
+    ctx.fill();
+    if (kind === "knight") {
+      ctx.fillStyle = "#9aa0a8";
+      ctx.fillRect(12, 38, 20, 7);
+      ctx.fillStyle = color;
+      ctx.fillRect(14, 40, 16, 3);
+    }
+  }
+  const top = (mounted ? 16 : 24) + bob;
+  ctx.fillStyle = "#3a2a18";
+  if (!mounted) {
+    ctx.fillRect(18 + lean, 42 + bob, 4, 10);
+    ctx.fillRect(26 + lean, 42 + (pose === "walk" ? 2 : 0), 4, 10);
+  }
+  ctx.fillStyle = kind === "knight" || kind === "swordsman" ? "#c5c8ce" : "#8d939c";
+  ctx.fillRect(16 + lean, top, 16, 16);
+  ctx.fillStyle = color;
+  ctx.fillRect(16 + lean, top + 11, 16, 4);
+  ctx.fillStyle = "#e0c4a0";
+  ctx.beginPath();
+  ctx.arc(24 + lean, top - 5, 5.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = kind === "knight" ? "#6e747c" : "#4a4036";
+  ctx.beginPath();
+  ctx.moveTo(18 + lean, top - 4);
+  ctx.lineTo(24 + lean, top - 13);
+  ctx.lineTo(30 + lean, top - 4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#1c1612";
+  ctx.fillRect(19 + lean, top - 6, 10, 1.6);
+  if (kind === "spearman" || kind === "knight") {
+    ctx.strokeStyle = "#efe2c4";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(33 + lean, top + 12);
+    ctx.lineTo(41 + lean, 3);
+    ctx.stroke();
+  } else if (kind === "archer") {
+    ctx.strokeStyle = "#5a3a22";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(31 + lean, top + 1);
+    ctx.lineTo(42 + lean, top + 6);
+    ctx.lineTo(31 + lean, top + 12);
+    ctx.stroke();
+    ctx.fillStyle = "#2a2118";
+    ctx.fillRect(38 + lean, top + 5, 7, 2);
+  } else if (kind === "warrior" || kind === "swordsman" || kind === "brute" || kind === "infantry") {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(31 + lean, top + 3);
+    ctx.lineTo(40 + lean, top + 8);
+    ctx.lineTo(31 + lean, top + 16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "#f0e2b0";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(30 + lean, top + 14);
+    ctx.lineTo(42 + lean, top - 4);
+    ctx.stroke();
+  }
+  if (kind === "worker") {
+    ctx.fillStyle = "#c4a36a";
+    ctx.fillRect(34, 28, 3, 18);
+    ctx.fillRect(31, 28, 9, 3);
+  }
+  if (kind === "settler") {
+    ctx.fillStyle = "#8a6232";
+    ctx.fillRect(10, 36, 9, 8);
+    ctx.fillStyle = color;
+    ctx.fillRect(11, 34, 7, 2);
+  }
+  if (kind === "scout") {
+    ctx.strokeStyle = "#d9c7a2";
+    ctx.beginPath();
+    ctx.moveTo(32 + lean, top + 4);
+    ctx.lineTo(40 + lean, top + 10);
+    ctx.stroke();
+  }
 }
 
 const frames = new Map<string, HTMLCanvasElement>();

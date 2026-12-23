@@ -41,6 +41,7 @@ import { canExpand, canLegislate } from "./order";
 import {
   BARB,
   at,
+  canFoundTerrain,
   availableTechs,
   capitalOf,
   citiesOf,
@@ -124,8 +125,8 @@ function thinkMoney(g: Game, p: Player) {
   }
   if (merchants < -25 && p.gold > 60) buyFavor(g, p, "merchants");
 
-  if (p.warWith.length && p.gold < 35 && hasTech(p, "currency") && p.debt + RULES.bond <= RULES.debtCap) borrow(g, p);
-  if (!p.warWith.length && p.gold > 170 && p.debt > 0) repay(g, p);
+  if (p.warWith.length && p.gold < 35 && p.debt < 60 && hasTech(p, "currency") && p.debt + RULES.bond <= RULES.debtCap) borrow(g, p);
+  if (p.gold > 40 && p.debt > 0) repay(g, p);
   if (p.inflation > 30 && p.debt > 0 && p.gold > 90) repay(g, p);
 }
 
@@ -228,6 +229,7 @@ function thinkCities(g: Game, p: Player) {
     }
     if (city.queue.length) continue;
     const item = desired(g, p, city, danger);
+    if (item && item.kind === "bldg" && forecast(g, p).net < 1 && p.gold < 40) continue;
     if (item && !queueReason(g, p, city, item)) enqueue(g, p, city, item);
   }
 }
@@ -443,7 +445,22 @@ function actSettler(g: Game, p: Player, u: Unit) {
   }
   if (best && bestS > 8) {
     if (best.q === u.q && best.r === u.r) foundCity(g, u);
-    else orderUnit(g, u.id, best.q, best.r);
+    else {
+      const before = `${u.q},${u.r}`;
+      orderUnit(g, u.id, best.q, best.r);
+      const live = g.units.find((x) => x.id === u.id);
+      if (live && `${live.q},${live.r}` === before) {
+        live.stuck = (live.stuck ?? 0) + 1;
+        if ((live.stuck ?? 0) >= 3) {
+          live.stuck = 0;
+          if (canFound(g, live)) foundCity(g, live);
+          else {
+            const alt = neighborsOf(g, live.q, live.r).find((t) => canFoundTerrain(t) && cityDistanceOk(g, t.q, t.r));
+            if (alt) orderUnit(g, live.id, alt.q, alt.r);
+          }
+        }
+      } else if (live) live.stuck = 0;
+    }
   } else if (legalHere && here >= 10) foundCity(g, u);
 }
 
@@ -641,11 +658,15 @@ export function barbAct(g: Game) {
     camp.spawn -= 1;
     if (camp.spawn > 0) continue;
     const near = g.units.filter((u) => u.ownerId === BARB && hexDist(u.q, u.r, camp.q, camp.r) <= 3).length;
-    if (near < 2 && !unitsAt(g, camp.q, camp.r).length) {
-      const u = spawnUnit(g, BARB, "brute", camp.q, camp.r);
-      if (u) u.moves = 0;
+    const want = g.turn <= 15 ? 2 : 2;
+    if (near < want) {
+      const spot = unitsAt(g, camp.q, camp.r).length ? neighborsOf(g, camp.q, camp.r).find((t) => t.elev !== "mountain" && t.terrain !== "ocean" && !unitsAt(g, t.q, t.r).length) : at(g, camp.q, camp.r);
+      if (spot) {
+        const u = spawnUnit(g, BARB, "brute", spot.q, spot.r);
+        if (u) u.moves = 0;
+      }
     }
-    camp.spawn = 12;
+    camp.spawn = g.turn <= 15 ? 2 : 8;
   }
   for (const u of g.units.filter((x) => x.ownerId === BARB)) {
     const def = UNITS[u.kind];

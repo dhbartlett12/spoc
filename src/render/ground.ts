@@ -10,7 +10,7 @@ interface Cam {
   z: number;
 }
 
-const SCALE = 0.5;
+const SCALE = 0.8;
 const CHUNK = 8;
 const OVERLAP = 4;
 const textures = new Map<string, { data: Uint8ClampedArray; w: number; h: number }>();
@@ -52,9 +52,9 @@ function groundKind(t: Tile): string {
   if (t.terrain === "coast") return "coast";
   if (t.elev === "mountain" || t.feature === "ice") return "mountain";
   if (t.feature === "marsh") return "marsh";
-  if (t.elev === "hill") return t.terrain === "desert" ? "desert" : t.terrain === "tundra" || t.terrain === "snow" ? "tundra" : "hill";
   if (t.feature === "jungle") return "jungle";
-  if (t.feature === "forest") return t.terrain === "plains" ? "plains" : t.terrain === "tundra" ? "tundra" : "forestfloor";
+  if (t.feature === "forest") return "forestfloor";
+  if (t.elev === "hill") return t.terrain === "desert" ? "desert" : t.terrain === "tundra" || t.terrain === "snow" ? "tundra" : "hill";
   return t.terrain;
 }
 
@@ -64,19 +64,19 @@ function paintTexture(kind: string, variant: number): HTMLCanvasElement {
   c.height = 128;
   const ctx = c.getContext("2d")!;
   const base: Record<string, string> = {
-    grassland: "#6aa344",
-    plains: "#c4a15c",
-    desert: "#d8c08a",
-    tundra: "#b7c0aa",
-    snow: "#e6eef2",
-    coast: "#3e96b8",
-    ocean: "#1a4e78",
-    lake: "#3a86ae",
-    forestfloor: "#4e7a38",
-    jungle: "#2f6a34",
-    hill: "#86a44c",
-    mountain: "#8b9098",
-    marsh: "#5e7e4e",
+    grassland: "#4f9a32",
+    plains: "#d2b15a",
+    desert: "#e4cc86",
+    tundra: "#8f9d86",
+    snow: "#eef4f7",
+    coast: "#3aa0c4",
+    ocean: "#164872",
+    lake: "#2f86b0",
+    forestfloor: "#2a5424",
+    jungle: "#1b4a28",
+    hill: "#7ea03e",
+    mountain: "#8a8174",
+    marsh: "#3a5534",
     fog: "#141c16",
   };
   ctx.fillStyle = base[kind] ?? "#6aa344";
@@ -88,15 +88,17 @@ function paintTexture(kind: string, variant: number): HTMLCanvasElement {
       const n = fbm(x * 0.07 + variant * 3.1, y * 0.07 + variant * 1.7);
       const n2 = fbm(x * 0.18 + 8, y * 0.18 + variant);
       const i = (y * 128 + x) * 4;
-      let lift = (n - 0.5) * (28 + variant * 8);
-      if (variant === 1) lift += Math.sin(x * 0.11 + y * 0.04) * 6;
-      if (variant === 2) lift += (n2 - 0.5) * 14;
-      if (variant === 3) lift -= n > 0.62 ? 10 : 0;
+      let lift = (n - 0.5) * (10 + variant * 3);
+      if (variant === 1) lift += Math.sin(x * 0.11 + y * 0.04) * 3;
+      if (variant === 2) lift += (n2 - 0.5) * 6;
+      if (variant === 3) lift -= n > 0.62 ? 4 : 0;
       if (kind === "desert") lift = (n - 0.45) * 22 + Math.sin(y * 0.22 + n2 * 4) * 8;
       if (kind === "ocean" || kind === "coast" || kind === "lake") lift = (n - 0.5) * 16 + Math.sin(x * 0.2 + y * 0.05) * 6;
       if (kind === "snow") lift = (n - 0.5) * 10;
       if (kind === "mountain") lift = (n2 - 0.5) * 36;
       if (kind === "marsh") lift = (n - 0.5) * 18 - (n2 > 0.62 ? 12 : 0);
+      if (kind === "coast") lift += 18;
+      if (kind === "ocean") lift -= 8;
       d[i] = Math.max(0, Math.min(255, d[i] + lift));
       d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + lift * 0.92));
       d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + lift * 0.7));
@@ -111,16 +113,99 @@ function paintTexture(kind: string, variant: number): HTMLCanvasElement {
     }
   }
   ctx.putImageData(img, 0, 0);
-  if (kind === "desert") {
-    ctx.strokeStyle = "rgba(150, 112, 58, 0.28)";
-    ctx.lineWidth = 2;
-    for (let i = 0; i < 7; i++) {
-      const y = 12 + i * 16 + variant * 3;
+  if (kind === "grassland" || kind === "hill") {
+    ctx.strokeStyle = kind === "hill" ? "rgba(62, 92, 32, 0.4)" : "rgba(46, 92, 34, 0.35)";
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 70; i++) {
+      const x = hash(i * 3 + variant * 11) * 128;
+      const y = hash(i * 7 + variant * 5) * 128;
       ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.quadraticCurveTo(40, y - 8, 80, y + 2);
-      ctx.quadraticCurveTo(110, y + 8, 128, y - 2);
+      ctx.moveTo(x, y + 3);
+      ctx.lineTo(x + (i % 2 ? 1 : -1), y);
       ctx.stroke();
+    }
+  }
+  if (kind === "forestfloor" || kind === "jungle") {
+    const dark = kind === "jungle" ? "#123820" : "#1c3e1a";
+    const mid = kind === "jungle" ? "#2f7a3a" : "#3d6e30";
+    const lit = kind === "jungle" ? "#4c9a48" : "#5a8a3c";
+    for (let i = 0; i < 220; i++) {
+      const x = hash(i * 5 + variant * 17) * 128;
+      const y = hash(i * 9 + variant * 3) * 128;
+      const rad = 1.4 + hash(i + variant) * 1.6;
+      ctx.fillStyle = dark;
+      ctx.beginPath();
+      ctx.arc(x + 0.6, y + 0.7, rad, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = hash(i * 2 + variant) > 0.45 ? lit : mid;
+      ctx.beginPath();
+      ctx.arc(x, y, rad * 0.82, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  if (kind === "hill") {
+    for (let i = 0; i < 18; i++) {
+      const x = 8 + hash(i + variant * 4) * 112;
+      const y = 10 + hash(i * 3 + variant) * 108;
+      ctx.fillStyle = "rgba(48, 70, 24, 0.28)";
+      ctx.beginPath();
+      ctx.ellipse(x + 2, y + 2, 7, 3.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(186, 206, 96, 0.45)";
+      ctx.beginPath();
+      ctx.ellipse(x, y, 6, 2.6, -0.2, Math.PI, 0);
+      ctx.fill();
+    }
+  }
+  if (kind === "plains") {
+    ctx.strokeStyle = "rgba(120, 86, 36, 0.4)";
+    for (let i = 0; i < 36; i++) {
+      const x = hash(i + variant * 4) * 128;
+      const y = hash(i * 5 + variant) * 128;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 3, y - 2);
+      ctx.stroke();
+    }
+  }
+  if (kind === "tundra" || kind === "snow") {
+    ctx.fillStyle = kind === "snow" ? "rgba(255,255,255,0.35)" : "rgba(120, 132, 96, 0.45)";
+    for (let i = 0; i < 22; i++) {
+      ctx.beginPath();
+      ctx.arc(hash(i + variant) * 128, hash(i * 2 + 3) * 128, 2 + (i % 3), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  if (kind === "ocean" || kind === "coast" || kind === "lake") {
+    ctx.strokeStyle = "rgba(210, 232, 240, 0.12)";
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 28; i++) {
+      const x = hash(i + variant * 6) * 128;
+      const y = hash(i * 4 + variant) * 128;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 4, y + 0.4);
+      ctx.stroke();
+    }
+  }
+  if (kind === "desert") {
+    for (let i = 0; i < 26; i++) {
+      const x = hash(i * 2 + variant) * 128;
+      const y = hash(i * 6 + variant * 3) * 128;
+      ctx.fillStyle = "rgba(168, 124, 62, 0.55)";
+      ctx.beginPath();
+      ctx.moveTo(x, y + 3);
+      ctx.lineTo(x + 5, y);
+      ctx.lineTo(x + 10, y + 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "rgba(236, 214, 150, 0.7)";
+      ctx.beginPath();
+      ctx.moveTo(x + 1, y + 2.4);
+      ctx.lineTo(x + 5, y + 0.4);
+      ctx.lineTo(x + 7, y + 2.4);
+      ctx.closePath();
+      ctx.fill();
     }
   }
   if (kind === "marsh") {
@@ -231,7 +316,7 @@ function paintView(g: Game, you: Player, minX: number, minY: number, worldW: num
   const ctx = canvas.getContext("2d")!;
   const img = ctx.createImageData(w, h);
   const out = img.data;
-  const reach = HEX_SIZE * 1.52;
+  const reach = HEX_SIZE * 1.18;
   const prepared = new Map<number, Prep>();
   const edgeN = new Float32Array(w * h);
   for (let py = 0; py < h; py++) {
@@ -364,7 +449,7 @@ export function drawGround(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, vie
   const cq1 = Math.floor((maxQ + 1) / CHUNK);
   const cr0 = Math.floor((minR - 1) / CHUNK);
   const cr1 = Math.floor((maxR + 1) / CHUNK);
-  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingEnabled = false;
   const live = new Set<string>();
   for (let cr = cr0; cr <= cr1; cr++) {
     for (let cq = cq0; cq <= cq1; cq++) {

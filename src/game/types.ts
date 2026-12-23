@@ -104,6 +104,7 @@ export interface Unit {
   embarked: boolean;
   marched: boolean;
   auto?: boolean;
+  stuck?: number;
 }
 
 export interface City {
@@ -230,6 +231,7 @@ export interface Player {
   id: string;
   civId: string;
   isHuman: boolean;
+  goalStep?: number;
   gold: number;
   culture: number;
   cultureBank: number;

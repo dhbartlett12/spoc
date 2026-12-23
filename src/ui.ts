@@ -108,9 +108,9 @@ import { animLabel, animPace, beginSettle, burst, cycleAnim, cycleVolume, flash,
 import { loadMusicPrefs, loadTracks, musicEnabled, musicVolume, onCreditsLoaded, playGameMusic, playMenuMusic, setMusicMaster, setMusicOn, setMusicVolume, trackCredits, unlockMusic } from "./ui/music";
 import { icon, noteKind } from "./ui/icons";
 import { centerOn, drawMap, drawMinimap, forceLook, gridVisible, setGrid, tileAtScreen, type Cam } from "./render/map";
-import { atlasEntries, citySprite, fortSprite, portraitFrame, treeSprite, type CityLook } from "./render/paint";
+import { atlasEntries, citySprite, fortSprite, portraitFrame, treeSprite, unitSprite, type CityLook } from "./render/paint";
 
-type Screen = "none" | "city" | "tech" | "order" | "creed" | "ledger" | "diplo" | "trade" | "record" | "faith" | "institutions" | "regime" | "saves" | "join" | "treasury" | "people" | "pause" | "options" | "credits";
+type Screen = "none" | "city" | "tech" | "order" | "creed" | "ledger" | "diplo" | "trade" | "record" | "faith" | "institutions" | "regime" | "saves" | "join" | "treasury" | "people" | "pause" | "options" | "credits" | "log";
 type MenuPage = "main" | "setup" | "load" | "options" | "credits" | "loading";
 
 interface UI {
@@ -147,6 +147,7 @@ interface UI {
   quickCombat: boolean;
   dismissed: string[];
   noteAt: number;
+  logFilter: "all" | "mine" | "war";
 }
 
 const ui: UI = {
@@ -183,6 +184,7 @@ const ui: UI = {
   quickCombat: false,
   dismissed: [],
   noteAt: 0,
+  logFilter: "all",
 };
 
 export function reportError(text: string) {
@@ -431,6 +433,7 @@ function paint(root: HTMLElement) {
       <button data-act="faith" title="Faiths and the state rite.">${icon("rite")}</button>
       <button data-act="institutions" title="Institutions and their levers.">${icon("institutions")}</button>
       <button data-act="people" title="People. Count, identity, diaspora.">${icon("people")}</button>
+      <button data-act="log" title="Log. Filter events.">Log</button>
       <button data-act="pause" title="Menu. Save, load, options.">${icon("menu")}</button>
     </div>
     <div class="notices ${ui.screen === "city" || g.victory ? "hide" : ""}">${notes.map((line) => `<button class="notice ${fresh ? "open" : ""}" data-act="note" data-id="${esc(`${line.turn}:${line.text}`)}" title="${esc(line.text)}"><span class="noteicon">${icon(noteKind(line.text))}</span><span class="notetext">${esc(line.text)}</span></button>`).join("")}</div>
@@ -609,7 +612,23 @@ function sheet(g: Game, p: Player) {
   if (ui.screen === "treasury") return treasurySheet(g, p);
   if (ui.screen === "people") return peopleSheet(g, p);
   if (ui.screen === "saves") return saveSheet();
+  if (ui.screen === "log") return logSheet(g, p);
   return "";
+}
+
+function logSheet(g: Game, p: Player) {
+  const rows = g.log.filter((line) => {
+    if (ui.logFilter === "war") return line.kind === "war" || /war|camp|declares/.test(line.text);
+    if (ui.logFilter === "mine") return visibleNote(g, p, line.text) && (line.text.includes(civName(p)) || line.toast || line.kind === "war");
+    return true;
+  }).slice(-40);
+  return `<button class="ghost" data-act="close">Close</button><h2>Log</h2>
+    <div class="row">
+      <button data-act="log-filter" data-id="all">All</button>
+      <button data-act="log-filter" data-id="mine">Mine</button>
+      <button data-act="log-filter" data-id="war">Wars</button>
+    </div>
+    ${rows.map((line) => `<p>Turn ${line.turn}. ${esc(line.text)}</p>`).join("") || "<p>No events yet.</p>"}`;
 }
 
 function faithSheet(g: Game, p: Player) {
@@ -1097,24 +1116,39 @@ function tradeSheet(g: Game, p: Player) {
 }
 
 function visibleNote(g: Game, p: Player, text: string) {
+  const mine = civName(p);
+  if (mine && text.includes(mine)) return true;
+  if (/demand|declares war|make peace|camp|Ruin|Village|Quest/.test(text)) return true;
   for (const o of g.players) {
     if (o.id === p.id || o.id === "barb") continue;
     const name = civName(o);
-    if (name && text.includes(name) && !p.met.includes(o.id) && !text.includes("demand") && !text.includes("declares war")) return false;
+    if (!name || !text.includes(name)) continue;
+    if (!p.met.includes(o.id)) return false;
+    if (/defaults|policy|become one realm|stance|tax|muster|Village elders|adopted/.test(text) && !p.warWith.includes(o.id)) return false;
   }
   return true;
 }
 
 function objectiveLine(g: Game, p: Player) {
   const cities = citiesOf(g, p.id);
-  if (!cities.length) return "Found your capital.";
-  if (!(p.met ?? []).length) return "Explore and meet a neighbor.";
-  if (!unitsOf(g, p.id).some((u) => u.kind === "worker")) return "Build a worker.";
-  if (!g.tiles.some((t) => t.ownerId === p.id && t.improvement)) return "Improve a tile.";
-  if (cities.length < 2) return "Found a second city.";
-  if (cities.length < 4) return "Found 4 cities.";
-  if (!p.techs.includes("writing")) return "Research Writing.";
-  if (!cities.some((c) => c.buildings.includes("walls")) && !Object.values(g.wonders).some((id) => cities.some((c) => c.id === id))) return "Build walls or a wonder.";
+  const steps = [
+    { done: cities.length > 0, text: "Found your capital." },
+    { done: (p.met ?? []).length > 0, text: "Explore and meet a neighbor." },
+    { done: unitsOf(g, p.id).some((u) => u.kind === "worker") || cities.some((c) => c.queue.some((q) => q.id === "worker")), text: "Build a worker." },
+    { done: g.tiles.some((t) => t.ownerId === p.id && !!t.improvement), text: "Improve a tile." },
+    { done: cities.length >= 2, text: "Found a second city." },
+    { done: cities.length >= 4, text: "Found 4 cities." },
+    { done: p.techs.includes("writing"), text: "Research Writing." },
+    { done: cities.some((c) => c.buildings.includes("walls")) || Object.values(g.wonders).some((id) => cities.some((c) => c.id === id)), text: "Build walls or a wonder." },
+  ];
+  let reached = 0;
+  for (let i = 0; i < steps.length; i++) {
+    if (!steps[i].done) break;
+    reached = i + 1;
+  }
+  const held = Math.max(p.goalStep ?? 0, reached);
+  p.goalStep = held;
+  if (held < steps.length) return steps[held].text;
   if (!p.research) return "Choose research.";
   const tech = TECH_BY[p.research];
   return tech ? `Research ${tech.name}.` : "Choose research.";
@@ -1457,7 +1491,8 @@ function act(name: string, t: HTMLElement) {
   else if (name === "rename") { toast(g, chooseName(g, p, id, (t.dataset.kind as "keep") || "keep")); maybeAdvance(); }
   else if (name === "craft") { const o = playerBy(g, id); if (o) toast(g, craftOp(g, p, o, t.dataset.kind || "")); }
   else if (name === "defend") toast(g, defend(g, p, id, t.dataset.kind || ""));
-  else if (name === "tech" || name === "order" || name === "creed" || name === "ledger" || name === "record" || name === "diplo" || name === "trade" || name === "faith" || name === "institutions" || name === "regime" || name === "saves" || name === "join" || name === "treasury" || name === "people") ui.screen = name as Screen;
+  else if (name === "tech" || name === "order" || name === "creed" || name === "ledger" || name === "record" || name === "diplo" || name === "trade" || name === "faith" || name === "institutions" || name === "regime" || name === "saves" || name === "join" || name === "treasury" || name === "people" || name === "log") ui.screen = name as Screen;
+  else if (name === "log-filter") ui.logFilter = id === "mine" || id === "war" ? id : "all";
   else if (name === "volume") { cycleVolume(); }
   else if (name === "anim") { cycleAnim(); }
   else if (name === "grid") { setGrid(!gridVisible()); }
@@ -1804,6 +1839,10 @@ void RESOURCES;
       for (let v = 0; v < 6; v++) treeSprite(kind, v);
     }
     for (const kind of ["fort", "castle", "starfort"]) fortSprite(kind, "#c4a36a");
+    for (const kind of ["settler", "worker", "scout", "warrior", "spearman", "archer", "horseman", "swordsman", "catapult", "galley", "knight"]) {
+      unitSprite(kind, "#1d4e89", 0, "idle", "ancient");
+      unitSprite(kind, "#1d4e89", 0, "idle", "medieval");
+    }
     return atlasEntries().map((e) => ({ key: e.key, png: e.canvas.toDataURL("image/png") }));
   },
   open(screen: Screen) {

@@ -842,6 +842,7 @@ export function forecast(g: Game, p: Player, tax: Tax = p.tax, stance: Stance = 
       if (id === "mint" && mods.mintMaintFree) continue;
       const late = g.turn >= 216 ? 1.15 : g.turn >= 121 ? 1.05 : 1;
       let cost = Math.max(0, Math.round(b.maint * late * 0.5));
+      if (p.gold < 8) cost = Math.min(cost, 1);
       const essential = id === "granary" || id === "walls" || id === "castle" || id === "starfort";
       if (p.gold < 20 && !essential) cost = Math.round(cost * 0.5);
       bldgUpkeep += cost;
@@ -851,7 +852,12 @@ export function forecast(g: Game, p: Player, tax: Tax = p.tax, stance: Stance = 
   rate += p.inflation / 350;
   rate += Math.min(0.04, Math.floor(p.debt / 120) * 0.01);
   rate = Math.min(0.12, rate);
-  const interest = p.debt > 0 ? Math.max(1, Math.round(Math.min(p.debt, 480) * rate)) : 0;
+  let interest = p.debt > 0 ? Math.max(1, Math.round(Math.min(p.debt, 480) * rate)) : 0;
+  if (p.gold < 20 && afterInflation > 0) interest = Math.min(interest, Math.max(0, Math.floor(afterInflation * 0.25)));
+  if (p.gold < 15 && afterInflation > unitUpkeep + interest) {
+    const room = Math.max(0, afterInflation - unitUpkeep - interest - 2);
+    if (bldgUpkeep > room) bldgUpkeep = room;
+  }
   const net = afterInflation - unitUpkeep - bldgUpkeep - interest;
 
   const effects: string[] = [];

@@ -112,7 +112,11 @@ export function spawnNearCamp(g: Game) {
     return d >= 4 && d <= 6 && t.elev !== "mountain" && t.terrain !== "ocean" && t.terrain !== "coast" && t.terrain !== "lake" && !t.ownerId && !g.cities.some((c) => c.q === t.q && c.r === t.r);
   });
   if (!tile) return;
-  g.camps.push({ id: `camp${g.nextId++}`, q: tile.q, r: tile.r, spawn: 2 });
+  g.camps.push({ id: `camp${g.nextId++}`, q: tile.q, r: tile.r, spawn: 1 });
+  you.vis[tile.i] = 2;
+  for (const n of g.tiles) {
+    if (Math.max(Math.abs(n.q - tile.q), Math.abs(n.r - tile.r), Math.abs(n.q + n.r - tile.q - tile.r)) <= 1) you.vis[n.i] = Math.max(you.vis[n.i] ?? 0, 1);
+  }
   note(g, `A barbarian camp is near ${home.name}.`, "war", true);
 }
 
