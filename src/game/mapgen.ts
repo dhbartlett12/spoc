@@ -37,9 +37,9 @@ export interface GenResult {
   rng: number;
 }
 
-export function generate(seed: number): GenResult {
-  const W = RULES.mapW;
-  const H = RULES.mapH;
+export function generate(seed: number, width = RULES.mapW, height = RULES.mapH, startCount = 30): GenResult {
+  const W = width;
+  const H = height;
   const rng = makeRng(seed ^ 0x9e3779b9);
   const tiles: Tile[] = [];
   let i = 0;
@@ -195,7 +195,7 @@ export function generate(seed: number): GenResult {
     if ((t.terrain === "ocean" || t.terrain === "coast") && t.temp < 0.3) t.feature = "ice";
   }
 
-  const starts = pickStarts(tiles);
+  const starts = pickStarts(tiles, W, H, startCount);
   for (const s of starts) {
     const home = byKey.get(`${s.q},${s.r}`);
     if (home) {
@@ -221,27 +221,28 @@ function landTile(t: Tile): boolean {
   return !["ocean", "coast", "lake"].includes(t.terrain) && t.elev !== "mountain" && t.feature !== "ice";
 }
 
-function pickStarts(tiles: Tile[]): { q: number; r: number }[] {
+function pickStarts(tiles: Tile[], W: number, H: number, count: number): { q: number; r: number }[] {
   const scored = tiles
-    .filter((t) => landTile(t) && t.terrain !== "snow" && t.terrain !== "desert" && t.terrain !== "tundra")
+    .filter((t) => landTile(t) && t.terrain !== "snow")
     .map((t) => {
       let s = t.terrain === "grassland" ? 6 : 4;
       if (t.riverEdges) s += 5;
       if (t.elev === "hill") s -= 1;
       if (t.feature === "forest") s += 1;
       const col = t.q + (t.r - (t.r & 1)) / 2;
-      if (col < 4 || col > RULES.mapW - 5 || t.r < 3 || t.r > RULES.mapH - 4) s -= 6;
+      if (col < 3 || col > W - 4 || t.r < 2 || t.r > H - 3) s -= 6;
       return { t, s };
     })
     .sort((a, b) => b.s - a.s);
-  for (const min of [11, 9, 7, 6]) {
+  const gap = Math.max(6, Math.floor(Math.min(W, H) / Math.ceil(Math.sqrt(count) + 1)));
+  for (const min of [gap, gap - 2, gap - 3, 5, 4]) {
     const picked: Tile[] = [];
     for (const row of scored) {
       if (picked.every((p) => hexDist(p.q, p.r, row.t.q, row.t.r) >= min)) picked.push(row.t);
-      if (picked.length === 4) return picked.map((t) => ({ q: t.q, r: t.r }));
+      if (picked.length === count) return picked.map((t) => ({ q: t.q, r: t.r }));
     }
   }
-  return scored.slice(0, 4).map((row) => ({ q: row.t.q, r: row.t.r }));
+  return scored.slice(0, count).map((row) => ({ q: row.t.q, r: row.t.r }));
 }
 
 function placeResources(tiles: Tile[], starts: { q: number; r: number }[], rng: ReturnType<typeof makeRng>) {
@@ -283,10 +284,11 @@ function placeResources(tiles: Tile[], starts: { q: number; r: number }[], rng: 
   }
   const bonus = ["wheat", "cattle", "deer", "fish", "sheep", "stone", "bananas"];
   const lux = ["gems", "goldOre", "spices", "silk", "wine", "ivory", "salt", "cotton", "dyes", "furs", "marble", "incense"];
-  for (let n = 0; n < 28; n++) put(tiles, bonus[rng.int(bonus.length)]);
+  const scatter = Math.max(28, Math.round(tiles.length / 80));
+  for (let n = 0; n < scatter; n++) put(tiles, bonus[rng.int(bonus.length)]);
   for (let n = 0; n < 18; n++) {
     const id = lux[rng.int(lux.length)];
-    const opts = tiles.filter((t) => ok(t, id) && tiles.every((o) => o.resource !== id || hexDist(o.q, o.r, t.q, t.r) >= 5));
+    const opts = tiles.filter((t) => ok(t, id) && !tiles.some((o) => o.resource === id && hexDist(o.q, o.r, t.q, t.r) < 5));
     if (opts.length) opts[rng.int(opts.length)].resource = id;
   }
   for (let n = 0; n < 6; n++) put(tiles, rng.next() < 0.5 ? "horses" : "iron");

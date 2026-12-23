@@ -2,8 +2,8 @@ import type { Domain, Mod, Personality, UnitClass } from "./types";
 
 /** Tunable balance. Entity stats live beside these knobs. */
 export const RULES = {
-  mapW: 36,
-  mapH: 24,
+  mapW: 144,
+  mapH: 144,
   startGold: 55,
   baseOrder: 8,
   popUnhappy: 1,
@@ -128,22 +128,27 @@ export interface ImpDef {
 }
 
 export const IMPROVEMENTS: Record<string, ImpDef> = {
-  farm: { id: "farm", name: "Farm", tech: "agriculture", turns: 4, food: 1, prod: 0, gold: 0 },
-  mine: { id: "mine", name: "Mine", tech: "mining", turns: 4, food: 0, prod: 1, gold: 0 },
-  quarry: { id: "quarry", name: "Quarry", tech: "masonry", turns: 5, food: 0, prod: 1, gold: 0 },
-  pasture: { id: "pasture", name: "Pasture", tech: "animalHusbandry", turns: 4, food: 0, prod: 1, gold: 0 },
+  farm: { id: "farm", name: "Farm", tech: "agriculture", turns: 5, food: 1, prod: 0, gold: 0 },
+  irrigation: { id: "irrigation", name: "Irrigation", tech: "agriculture", turns: 6, food: 1, prod: 0, gold: 0 },
+  mine: { id: "mine", name: "Mine", tech: "mining", turns: 7, food: 0, prod: 2, gold: 0 },
+  quarry: { id: "quarry", name: "Quarry", tech: "masonry", turns: 6, food: 0, prod: 1, gold: 0 },
+  pasture: { id: "pasture", name: "Pasture", tech: "animalHusbandry", turns: 5, food: 1, prod: 0, gold: 0 },
   camp: { id: "camp", name: "Camp", tech: "trapping", turns: 4, food: 0, prod: 0, gold: 1 },
-  plantation: { id: "plantation", name: "Plantation", tech: "calendar", turns: 5, food: 0, prod: 0, gold: 1 },
-  boats: { id: "boats", name: "Fishing boats", tech: "sailing", turns: 4, food: 1, prod: 0, gold: 0 },
-  post: { id: "post", name: "Trading post", tech: "trapping", turns: 4, food: 0, prod: 0, gold: 1 },
-  lumber: { id: "lumber", name: "Lumber mill", tech: "construction", turns: 5, food: 0, prod: 1, gold: 0 },
-  fort: { id: "fort", name: "Fort", tech: "engineering", turns: 5, food: 0, prod: 0, gold: 0 },
+  plantation: { id: "plantation", name: "Plantation", tech: "calendar", turns: 6, food: 0, prod: 0, gold: 2 },
+  boats: { id: "boats", name: "Fishing boats", tech: "sailing", turns: 4, food: 1, prod: 0, gold: 1 },
+  post: { id: "post", name: "Trading post", tech: "currency", turns: 5, food: 0, prod: 0, gold: 1 },
+  lumber: { id: "lumber", name: "Lumber camp", tech: "mining", turns: 6, food: 0, prod: 1, gold: 0 },
+  fort: { id: "fort", name: "Fort", tech: "masonry", turns: 5, food: 0, prod: 0, gold: 0 },
+  castle: { id: "castle", name: "Castle", tech: "feudalism", turns: 8, food: 0, prod: 0, gold: 0 },
+  starfort: { id: "starfort", name: "Star fort", tech: "gunpowder", turns: 8, food: 0, prod: 0, gold: 0 },
+  railroad: { id: "railroad", name: "Railroad", tech: "industry", turns: 4, food: 0, prod: 1, gold: 0 },
+  canal: { id: "canal", name: "Canal", tech: "banking", turns: 10, food: 0, prod: 0, gold: 0 },
 };
 
 export interface TechDef {
   id: string;
   name: string;
-  era: "ancient" | "classical" | "thesis";
+  era: "tribal" | "ancient" | "classical" | "medieval" | "renaissance" | "industrial" | "modern" | "thesis";
   cost: number;
   prereqs: string[];
   blurb: string;
@@ -175,7 +180,18 @@ export const TECHS: TechDef[] = [
   { id: "drama", name: "Drama", era: "classical", cost: 155, prereqs: ["philosophy"], blurb: "Amphitheaters. Strangers start to know your songs.", row: 5, col: 1, extras: ["Tourism"] },
   { id: "optics", name: "Optics", era: "classical", cost: 148, prereqs: ["sailing", "mathematics"], blurb: "Lighthouses, and the nerve to embark.", row: 5, col: 0, extras: ["Embarkation"] },
   { id: "metalCasting", name: "Metal Casting", era: "classical", cost: 160, prereqs: ["ironWorking", "engineering"], blurb: "Forges and workshops.", row: 5, col: 4, extras: [] },
-  { id: "continuityThesis", name: "The Continuity Thesis", era: "thesis", cost: 520, prereqs: ["drama", "optics", "metalCasting", "currency", "construction", "horsebackRiding"], blurb: "A theory of the state that can be built in stone and gearwork. Unlocks the Continuity Engine.", row: 6, col: 2, extras: ["Continuity Engine"] },
+  { id: "feudalism", name: "Feudalism", era: "medieval", cost: 190, prereqs: ["metalCasting", "construction"], blurb: "Lords, oaths, and a knight who is also a landlord.", row: 7, col: 2, extras: ["Knights", "Feudal monarchy"] },
+  { id: "theology", name: "Theology", era: "medieval", cost: 185, prereqs: ["philosophy", "drama"], blurb: "Schools argue the faith in public. Universities thicken.", row: 7, col: 0, extras: ["Theocracy"] },
+  { id: "chivalry", name: "Chivalry", era: "medieval", cost: 200, prereqs: ["feudalism", "horsebackRiding"], blurb: "A mounted code. Glory becomes a purpose a court can name.", row: 8, col: 3, extras: [] },
+  { id: "guilds", name: "Guilds", era: "medieval", cost: 195, prereqs: ["currency", "feudalism"], blurb: "Towns bargain. A confederation of cities becomes thinkable.", row: 8, col: 1, extras: ["Confederation"] },
+  { id: "printing", name: "Printing", era: "renaissance", cost: 240, prereqs: ["theology", "guilds"], blurb: "A press. Reform and rumor travel faster than a bishop.", row: 9, col: 0, extras: ["The press"] },
+  { id: "gunpowder", name: "Gunpowder", era: "renaissance", cost: 250, prereqs: ["chivalry", "metalCasting"], blurb: "Muskets and cannon. Walls stop being the whole argument.", row: 9, col: 3, extras: ["Musketeers", "Cannon"] },
+  { id: "banking", name: "Banking", era: "renaissance", cost: 245, prereqs: ["guilds", "printing"], blurb: "Credit across reigns. Absolute courts borrow, and so do republics.", row: 10, col: 1, extras: ["Absolute monarchy", "Constitutional monarchy"] },
+  { id: "steam", name: "Steam", era: "industrial", cost: 300, prereqs: ["banking", "gunpowder"], blurb: "Mills leave the river. The People leave the village.", row: 11, col: 2, extras: ["Factories"] },
+  { id: "industry", name: "Industry", era: "industrial", cost: 320, prereqs: ["steam"], blurb: "Rifles, rails, and a revolutionary habit in the new towns.", row: 12, col: 2, extras: ["Riflemen", "Industrial revolutionaries"] },
+  { id: "electricity", name: "Electricity", era: "modern", cost: 360, prereqs: ["industry"], blurb: "Light, wire, and a state that can watch at night.", row: 13, col: 1, extras: ["Dictatorship"] },
+  { id: "massMedia", name: "Mass media", era: "modern", cost: 370, prereqs: ["electricity", "printing"], blurb: "Radio and the daily sheet. Ideologies speak to the whole People.", row: 14, col: 2, extras: ["Mass media", "Modern ideologies"] },
+  { id: "continuityThesis", name: "The Continuity Thesis", era: "thesis", cost: 520, prereqs: ["massMedia"], blurb: "A theory of the state that can be built in stone and gearwork. Unlocks the Continuity Engine.", row: 15, col: 2, extras: ["Continuity Engine"] },
 ];
 
 export const TECH_BY: Record<string, TechDef> = Object.fromEntries(TECHS.map((t) => [t.id, t]));
@@ -200,7 +216,7 @@ export interface UnitDef {
 
 export const UNITS: Record<string, UnitDef> = {
   settler: { id: "settler", name: "Settler", domain: "land", cls: "civilian", moves: 2, str: 0, ranged: 0, range: 0, cost: 78, maint: 0, sight: 2, tech: "agriculture", notes: "Founds a city. Consumes itself. Costs a citizen to train.", build: true },
-  worker: { id: "worker", name: "Worker", domain: "land", cls: "civilian", moves: 2, str: 0, ranged: 0, range: 0, cost: 48, maint: 0, sight: 2, tech: "agriculture", notes: "Farms, mines, roads, chops.", build: true },
+  worker: { id: "worker", name: "Worker", domain: "land", cls: "civilian", moves: 2, str: 0, ranged: 0, range: 0, cost: 30, maint: 1, sight: 2, tech: "agriculture", notes: "Farms, mines, roads, forts. Costs 30 gold and 1 gold a turn.", build: true },
   scout: { id: "scout", name: "Scout", domain: "land", cls: "melee", moves: 3, str: 5, ranged: 0, range: 0, cost: 28, maint: 0, sight: 3, tech: "agriculture", notes: "Ignores rough terrain. Sees far.", build: true },
   warrior: { id: "warrior", name: "Warrior", domain: "land", cls: "melee", moves: 2, str: 8, ranged: 0, range: 0, cost: 40, maint: 1, sight: 2, tech: "agriculture", notes: "The first line. Cheap, and it stays expensive to replace.", build: true },
   archer: { id: "archer", name: "Archer", domain: "land", cls: "ranged", moves: 2, str: 5, ranged: 7, range: 2, cost: 46, maint: 1, sight: 2, tech: "archery", notes: "Strikes at two hexes. Weak if caught.", build: true },
@@ -209,6 +225,11 @@ export const UNITS: Record<string, UnitDef> = {
   horseman: { id: "horseman", name: "Horseman", domain: "land", cls: "mounted", moves: 4, str: 12, ranged: 0, range: 0, cost: 78, maint: 2, sight: 2, tech: "horsebackRiding", need: "horses", notes: "Needs horses. Punishes open ground and soft flanks.", build: true },
   swordsman: { id: "swordsman", name: "Swordsman", domain: "land", cls: "melee", moves: 2, str: 15, ranged: 0, range: 0, cost: 82, maint: 2, sight: 2, tech: "ironWorking", need: "iron", notes: "Needs iron. The honest way through a wall.", build: true },
   catapult: { id: "catapult", name: "Catapult", domain: "land", cls: "siege", moves: 2, str: 4, ranged: 12, range: 2, cost: 85, maint: 2, sight: 2, tech: "mathematics", notes: "Bonus against cities. Helpless in a melee.", build: true },
+  knight: { id: "knight", name: "Knight", domain: "land", cls: "mounted", moves: 3, str: 18, ranged: 0, range: 0, cost: 110, maint: 3, sight: 2, tech: "feudalism", need: "horses", notes: "A medieval charge. Needs horses. Costly to keep.", build: true },
+  musketeer: { id: "musketeer", name: "Musketeer", domain: "land", cls: "ranged", moves: 2, str: 14, ranged: 18, range: 2, cost: 120, maint: 3, sight: 2, tech: "gunpowder", notes: "Shot from the second hex. The old armor is a liability.", build: true },
+  cannon: { id: "cannon", name: "Cannon", domain: "land", cls: "siege", moves: 2, str: 8, ranged: 22, range: 2, cost: 140, maint: 3, sight: 2, tech: "gunpowder", notes: "Breaks walls. Slow, and poor in a melee.", build: true },
+  rifleman: { id: "rifleman", name: "Rifleman", domain: "land", cls: "ranged", moves: 2, str: 20, ranged: 24, range: 2, cost: 160, maint: 4, sight: 2, tech: "industry", notes: "The industrial line. Draws a levy the village feels.", build: true },
+  infantry: { id: "infantry", name: "Infantry", domain: "land", cls: "melee", moves: 2, str: 28, ranged: 0, range: 0, cost: 190, maint: 4, sight: 2, tech: "massMedia", notes: "A modern cohort. The host is now a national institution.", build: true },
   brute: { id: "brute", name: "Brigand", domain: "land", cls: "melee", moves: 2, str: 7, ranged: 0, range: 0, cost: 0, maint: 0, sight: 2, tech: null, notes: "No flag. A debt the roads pay.", build: false },
 };
 
@@ -247,15 +268,23 @@ export interface BldgDef {
 
 export const BUILDINGS: BldgDef[] = [
   { id: "monument", name: "Monument", cost: 42, maint: 0, tech: "pottery", cul: 2, note: "+2 culture. Borders and policies both eat this." },
-  { id: "granary", name: "Granary", cost: 48, maint: 0, tech: "agriculture", food: 2, resFood: ["wheat", "deer", "bananas"], note: "+2 food, +1 if wheat, deer, or bananas are worked." },
-  { id: "shrine", name: "Shrine", cost: 42, maint: 0, tech: "pottery", faith: 1, note: "+1 faith. The cheapest door into a pantheon." },
-  { id: "library", name: "Library", cost: 72, maint: 1, tech: "writing", sci: 1, sciPer2: 1, note: "+1 science and +1 per 2 citizens. Maintenance is the catch." },
-  { id: "barracks", name: "Barracks", cost: 68, maint: 1, tech: "bronzeWorking", milProd: 0.12, note: "+12% military production. New units start tougher." },
-  { id: "walls", name: "Walls", cost: 62, maint: 0, tech: "masonry", cityStr: 8, note: "+8 city strength." },
+  { id: "granary", name: "Granary", cost: 40, maint: 1, tech: "agriculture", food: 2, resFood: ["wheat", "deer", "bananas"], note: "+2 food, famine protection. Upkeep 1 gold." },
+  { id: "shrine", name: "Shrine", cost: 30, maint: 1, tech: "pottery", faith: 1, note: "+faith health, vice -1. Upkeep 1 gold." },
+  { id: "library", name: "Library", cost: 90, maint: 2, tech: "writing", sci: 2, note: "+2 science. Upkeep 2 gold." },
+  { id: "barracks", name: "Barracks", cost: 60, maint: 2, tech: "bronzeWorking", milProd: 0.15, note: "New units +15 experience. Army loyalty +1. Upkeep 2 gold." },
+  { id: "walls", name: "Walls", cost: 80, maint: 2, tech: "masonry", cityStr: 8, note: "City defense +100%. Upkeep 2 gold." },
   { id: "watermill", name: "Water mill", cost: 58, maint: 0, tech: "wheel", food: 1, prod: 1, river: true, note: "+1 food and production. Requires a river." },
-  { id: "market", name: "Market", cost: 100, maint: 1, tech: "currency", gold: 2, goldPct: 0.25, tradeSlot: true, note: "+2 gold, +25% city gold, +1 trade route for the realm." },
+  { id: "market", name: "Market", cost: 80, maint: 1, tech: "currency", gold: 2, goldPct: 0.25, tradeSlot: true, note: "+25% gold. Merchants loyalty +1. Upkeep 1 gold." },
   { id: "mint", name: "Mint", cost: 90, maint: 1, tech: "currency", gold: 2, inflDrift: -0.22, note: "+2 gold. Slows inflation. Institutions are a kind of money." },
-  { id: "temple", name: "Temple", cost: 90, maint: 1, tech: "philosophy", faith: 2, cul: 1, note: "+2 faith, +1 culture." },
+  { id: "temple", name: "Temple", cost: 80, maint: 2, tech: "philosophy", faith: 2, cul: 1, note: "Vice -2, mood +1. Upkeep 2 gold." },
+  { id: "castle", name: "Castle", cost: 160, maint: 4, tech: "feudalism", cityStr: 12, note: "Zone of control 2. Defense +100%. Holds 2 units. Upkeep 4 gold." },
+  { id: "starfort", name: "Star fort", cost: 220, maint: 6, tech: "gunpowder", cityStr: 14, note: "Zone of control 2. +50% against artillery. Upkeep 6 gold." },
+  { id: "cathedral", name: "Cathedral", cost: 180, maint: 3, tech: "theology", faith: 3, note: "Vice -3, faith health up, pilgrims bring gold. Upkeep 3." },
+  { id: "university", name: "University", cost: 200, maint: 3, tech: "theology", sci: 3, note: "+50% science. Upkeep 3 gold." },
+  { id: "bank", name: "Bank", cost: 200, maint: 2, tech: "banking", goldPct: 0.25, note: "+25% gold. Merchants grow, and so can corruption. Upkeep 2." },
+  { id: "printing", name: "Printing house", cost: 150, maint: 2, tech: "printing", cul: 2, note: "+culture, faster spread of ideas. Upkeep 2." },
+  { id: "factoryb", name: "Factory", cost: 300, maint: 4, tech: "industry", prodPct: 0.5, note: "+50% production. Vitality up, mood -1, revolutionaries up. Upkeep 4." },
+  { id: "hospital", name: "Hospital", cost: 300, maint: 4, tech: "electricity", food: 1, note: "Vitality rises. Upkeep 4 gold." },
   { id: "amphitheater", name: "Amphitheater", cost: 100, maint: 1, tech: "drama", cul: 3, tour: 3, note: "+3 culture, +3 tourism." },
   { id: "colosseum", name: "Colosseum", cost: 100, maint: 1, tech: "construction", happy: 2, note: "Blood sport. Commons cheer and crime eases. Family life and elite restraint both slip." },
   { id: "lighthouse", name: "Lighthouse", cost: 78, maint: 1, tech: "optics", coast: true, seaFood: 1, note: "+1 food on worked water tiles. Coastal cities only." },
@@ -274,7 +303,8 @@ export const WONDERS: BldgDef[] = [
 ];
 
 export const PROJECTS: BldgDef[] = [
-  { id: "continuityEngine", name: "Continuity Engine", cost: 480, maint: 0, tech: "continuityThesis", project: true, onComplete: "engine", note: "Capital only. Completing it wins a science victory." },
+  { id: "factory", name: "Factory", cost: 180, maint: 2, tech: "steam", prod: 4, note: "+4 production. The town fills with people who did not grow the food." },
+  { id: "continuityEngine", name: "Continuity Engine", cost: 480, maint: 0, tech: "continuityThesis", project: true, onComplete: "engine", note: "Capital only. Completing it wins a science victory, and only in the modern age." },
 ];
 
 export const BLDG_BY: Record<string, BldgDef> = Object.fromEntries(
@@ -471,10 +501,10 @@ export function policyCost(index: number): number {
 }
 
 export const RESEARCH_PREFS: Record<Personality, string[]> = {
-  scholarly: ["writing", "calendar", "philosophy", "pottery", "currency", "drama", "mathematics", "optics", "engineering", "mining", "masonry", "construction", "metalCasting", "continuityThesis", "animalHusbandry", "archery", "bronzeWorking", "wheel", "sailing", "trapping", "horsebackRiding", "ironWorking"],
-  aggressive: ["mining", "archery", "bronzeWorking", "animalHusbandry", "wheel", "ironWorking", "horsebackRiding", "masonry", "mathematics", "construction", "metalCasting", "pottery", "trapping", "currency", "engineering", "writing", "calendar", "sailing", "philosophy", "optics", "drama", "continuityThesis"],
-  mercantile: ["pottery", "animalHusbandry", "wheel", "writing", "mining", "masonry", "mathematics", "currency", "sailing", "calendar", "trapping", "optics", "philosophy", "drama", "engineering", "construction", "bronzeWorking", "archery", "horsebackRiding", "ironWorking", "metalCasting", "continuityThesis"],
-  pious: ["pottery", "calendar", "writing", "philosophy", "animalHusbandry", "mining", "masonry", "drama", "sailing", "trapping", "wheel", "currency", "mathematics", "optics", "engineering", "archery", "bronzeWorking", "construction", "horsebackRiding", "ironWorking", "metalCasting", "continuityThesis"],
+  scholarly: ["writing", "calendar", "philosophy", "pottery", "currency", "drama", "mathematics", "optics", "engineering", "mining", "masonry", "construction", "metalCasting", "feudalism", "theology", "chivalry", "guilds", "printing", "gunpowder", "banking", "steam", "industry", "electricity", "massMedia", "continuityThesis", "animalHusbandry", "archery", "bronzeWorking", "wheel", "sailing", "trapping", "horsebackRiding", "ironWorking", "feudalism", "chivalry", "gunpowder", "steam", "industry", "electricity", "massMedia"],
+  aggressive: ["mining", "archery", "bronzeWorking", "animalHusbandry", "wheel", "ironWorking", "horsebackRiding", "masonry", "mathematics", "construction", "metalCasting", "pottery", "trapping", "currency", "engineering", "writing", "calendar", "sailing", "philosophy", "optics", "drama", "feudalism", "theology", "chivalry", "guilds", "printing", "gunpowder", "banking", "steam", "industry", "electricity", "massMedia", "continuityThesis"],
+  mercantile: ["pottery", "animalHusbandry", "wheel", "writing", "mining", "masonry", "mathematics", "currency", "sailing", "calendar", "trapping", "optics", "philosophy", "drama", "engineering", "construction", "bronzeWorking", "archery", "horsebackRiding", "ironWorking", "metalCasting", "feudalism", "guilds", "printing", "banking", "steam", "industry", "electricity", "massMedia", "continuityThesis"],
+  pious: ["pottery", "calendar", "writing", "philosophy", "animalHusbandry", "mining", "masonry", "drama", "sailing", "trapping", "wheel", "currency", "mathematics", "optics", "engineering", "archery", "bronzeWorking", "construction", "horsebackRiding", "ironWorking", "metalCasting", "theology", "feudalism", "printing", "banking", "steam", "industry", "electricity", "massMedia", "continuityThesis"],
 };
 
 export const BUILD_PREFS: Record<Personality, string[]> = {

@@ -44,8 +44,8 @@ import { nextDecision, type Decision } from "./game/guide";
 import { chooseCharter, chooseName } from "./game/incorporation";
 import { folkLabel, SPHERES, TRIBES, tribeOf } from "./game/peoples";
 import { craftOp, defend } from "./game/statecraft";
-import { FAITH_BY, easeHierarchy, nameHeir, patronizeSecondRite, paySteppe, setSerfdom } from "./game/faiths";
-import { edgesFor, pathOutline, resolveIndicReform, resolveReformation, takeFaithStep } from "./game/faithpath";
+import { FAITH_BY, easeHierarchy, isFolkFaith, nameHeir, patronizeSecondRite, paySteppe, setSerfdom } from "./game/faiths";
+import { FOLK_THRESHOLD, edgesFor, ensureFolk, pathOutline, propFolk, resolveIndicReform, resolveReformation, takeFaithStep } from "./game/faithpath";
 import { churchIdFor, membersOf, pushChurch } from "./game/worldchurch";
 import { hexKey } from "./game/hex";
 import { cohortMen, formatMen, hostOf } from "./game/host";
@@ -94,9 +94,12 @@ import { newGame } from "./game/setup";
 import { endHumanTurn } from "./game/turn";
 import type { City, Game, Player, QueueItem, Tile, Unit } from "./game/types";
 import { artCulture, unitArtUrl } from "./render/art";
+import { ROSTER, ROSTER_BY } from "./game/roster";
+import { chooseSide, lever, mindOf, peopleCount, proclaim, proclamationCost, setTax as setNationTax, statelessAct, toggleAuto, trend, type InstId, type Lever } from "./game/nation";
+import { burst, cycleVolume, flash, ghost, loadVolume, lunge, play, ripple, showToast, skip, slide, volumeLabel } from "./ui/juice";
 import { centerOn, drawMap, drawMinimap, tileAtScreen, type Cam } from "./render/map";
 
-type Screen = "none" | "city" | "tech" | "order" | "creed" | "ledger" | "diplo" | "trade" | "record" | "faith" | "institutions" | "regime" | "saves" | "join";
+type Screen = "none" | "city" | "tech" | "order" | "creed" | "ledger" | "diplo" | "trade" | "record" | "faith" | "institutions" | "regime" | "saves" | "join" | "treasury" | "people";
 
 interface UI {
   g: Game | null;
@@ -115,6 +118,8 @@ interface UI {
   note: string;
   skip: string[];
   ack: string;
+  size: "small" | "normal" | "large";
+  war: { ownerId: string; q: number; r: number } | null;
 }
 
 const ui: UI = {
@@ -124,7 +129,7 @@ const ui: UI = {
   sel: null,
   city: null,
   hover: null,
-  civ: "norse",
+  civ: "franks",
   seed: "ledger",
   diplo: null,
   dirty: true,
@@ -134,6 +139,8 @@ const ui: UI = {
   note: "",
   skip: [],
   ack: "",
+  size: "normal",
+  war: null,
 };
 
 export function reportError(text: string) {
@@ -180,7 +187,9 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
     if (!ui.drag) {
       const r = canvas.getBoundingClientRect();
       const t = ui.g && tileAtScreen(ui.g, ui.cam, canvas.width, canvas.height, e.clientX - r.left, e.clientY - r.top);
-      ui.hover = t ? { q: t.q, r: t.r } : null;
+      const next = t ? { q: t.q, r: t.r } : null;
+      if (ui.hover?.q !== next?.q || ui.hover?.r !== next?.r) ui.dirty = true;
+      ui.hover = next;
       return;
     }
     const dx = e.clientX - ui.drag.x;
@@ -204,6 +213,7 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
     if (e.key === "o") ui.screen = "order";
     ui.dirty = true;
   });
+  loadVolume();
   paint(root);
 }
 
@@ -266,20 +276,30 @@ function paint(root: HTMLElement) {
     <div class="top">
       <div class="brand">SPOC</div>
       <div class="turnchip"><span>Turn</span><b>${g.turn}</b></div>
-      <button class="stat" data-act="ledger" title="Treasury ${p.gold}. This turn ${led.net >= 0 ? "+" : ""}${led.net}. Inflation ${p.inflation.toFixed(1)}%.">${svg("gold")}<b>${p.gold}</b><small>${led.net >= 0 ? "+" : ""}${led.net}</small></button>
-      <button class="stat" data-act="tech" title="${tech ? `${tech.name}, ${turns ?? "?"} turns` : "Choose a technology"}.">${svg("science")}<b>${led.science}</b></button>
-      <button class="stat" data-act="faith" title="${faithName}. Faith in the treasury.">${svg("faith")}<b>${p.faith}</b></button>
-      <button class="stat" data-act="creed" title="Culture per turn${policyReady(p) ? ". A creed is waiting." : "."}">${svg("culture")}<b>${led.culture}</b></button>
+      <button class="stat" data-act="ledger" title="Treasury ${p.gold}. This turn ${led.net >= 0 ? "+" : ""}${led.net}. Inflation ${p.inflation.toFixed(1)}%.">${svg("gold")}<b>${Math.round(p.gold)}</b><small>${led.net >= 0 ? "+" : ""}${Math.round(led.net)}</small></button>
+      <button class="stat" data-act="tech" title="${tech ? `${tech.name}, ${turns ?? "?"} turns` : "Choose a technology"}.">${svg("science")}<b>${Math.round(led.science)}</b></button>
+      <button class="stat" data-act="faith" title="${faithName}. Faith in the treasury.">${svg("faith")}<b>${Math.round(p.faith)}</b></button>
+      <button class="stat" data-act="creed" title="Culture per turn${policyReady(p) ? ". A creed is waiting." : "."}">${svg("culture")}<b>${Math.round(led.culture)}</b></button>
       <button class="stat" data-act="order" title="Cohesion ${Math.round(p.order.cohesion)}. Unrest ${p.order.unrest}. Host ${formatMen(host.fielded)} of ${formatMen(host.cap)}.">${svg("order")}<b>${Math.round(p.order.cohesion)}</b></button>
       <button class="stat" data-act="order" title="True legitimacy ${Math.round(p.order.legitimacy)}. Consent ${Math.round(p.order.consent)}.">${svg("law")}<b>${Math.round(p.order.legitimacy)}</b></button>
       <div class="spacer"></div>
       <div class="topnav">
+        <button class="end soft" data-act="treasury" title="Tax, budget, and control.">Treasury</button>
+        <button class="end soft" data-act="people" title="Mood, loyalty, trust, virtue, vitality.">People</button>
         <button class="end soft" data-act="institutions">Institutions</button>
+        <button class="end soft" data-act="regime">Regime</button>
+        <button class="end soft" data-act="diplo">Diplomacy</button>
+        <button class="end soft" data-act="trade">Trade</button>
+        <button class="end soft" data-act="faith">Faiths</button>
+        <button class="end soft" data-act="tech">Tech</button>
         <button class="end soft" data-act="saves">Saves</button>
         <button class="end soft" data-act="record">Record</button>
+        <button class="end soft" data-act="volume">${volumeLabel()}</button>
       </div>
     </div>
+    <div class="peoplehud" title="${esc(meterTip(p))}">${meterHud(g, p)}</div>
     <div class="clerk" title="${esc(decision?.advice ?? "")}">${esc(g.victory ? g.victory.text : decision ? `${decision.prompt} ${decision.advice}` : clerk(g, p))}</div>
+    ${ui.war ? `<div class="warask"><b>Declare war?</b><p>True legitimacy −8. Consent −6. The attack resolves on the same confirm.</p><button data-act="war-yes">Declare and attack</button> <button data-act="war-no">Stand down</button></div>` : ""}
     <div class="dock">
       <canvas id="minimap" width="188" height="128"></canvas>
       <div class="log">${g.log.slice(-3).map((l) => `<div>${esc(l.text)}</div>`).join("")}</div>
@@ -408,7 +428,9 @@ function sheet(g: Game, p: Player) {
   if (ui.screen === "faith") return faithSheet(g, p);
   if (ui.screen === "institutions") return institutionSheet(g, p);
   if (ui.screen === "join") return joinSheet(g, p);
-  if (ui.screen === "regime") return regimeSheet(p);
+  if (ui.screen === "regime") return regimeSheet(g, p);
+  if (ui.screen === "treasury") return treasurySheet(p);
+  if (ui.screen === "people") return peopleSheet(g, p);
   if (ui.screen === "saves") return saveSheet();
   return "";
 }
@@ -434,6 +456,7 @@ function faithSheet(g: Game, p: Player) {
       ${mech(p, "steppe") && p.gold >= 35 ? `<button data-act="tribute">Steppe tribute</button>` : ""}
       ${mech(p, "serfdom") ? `<button data-act="serf" data-id="${p.nation.serfdom ? "off" : "on"}">${p.nation.serfdom ? "Lift serfdom" : "Restore serfdom"}</button>` : ""}
     </div>
+    ${folkMeter(p)}
     <h3>The path</h3>
     <p class="mini" title="Households stay on the old rite. A rotten shared institution opens a reform. A neighbor's conversion does not.">Each stage is a choice. Households keep the old rite.</p>
     <ol class="path">
@@ -444,6 +467,17 @@ function faithSheet(g: Game, p: Player) {
     <h3>Open now</h3>
     ${edgesFor(g, p).filter((row) => row.open).map((row) => `<div class="panel" title="${esc(row.why)}"><h3>${esc(row.edge.title)}</h3><p>Faith ${row.edge.faithCost}${row.edge.goldCost ? ` · gold ${row.edge.goldCost}` : ""}</p><button data-act="faith-step" data-id="${row.edge.id}">Take this stage</button></div>`).join("") || `<p class="mini">Nothing further is open from ${esc(faith?.name ?? p.stateFaith)}.</p>`}
     ${churchBlock(g, p)}`;
+}
+
+function folkMeter(p: Player) {
+  if (!isFolkFaith(p.stateFaith)) return "";
+  const folk = ensureFolk(p);
+  const canProp = p.faith >= 12 || p.gold >= 30;
+  return `<h3>${esc(folk.name)}</h3>
+    <p class="mini">${esc(folk.office)} · health ${Math.round(folk.health)} · belief ${Math.round(folk.belief)}${folk.pressure ? ` · pressing: ${esc(folk.pressure)}` : ""}${folk.omens ? ` · failed omens ${folk.omens}` : ""}${folk.propped ? ` · propped ${folk.propped}t` : ""}</p>
+    <div class="bar folkbar" title="Decay ${Math.round(folk.corruption)}. The next faith opens at ${FOLK_THRESHOLD}."><i style="width:${Math.max(0, Math.min(100, folk.corruption))}%"></i><em class="mark" style="left:${FOLK_THRESHOLD}%"></em></div>
+    <p class="mini">Decay ${Math.round(folk.corruption)} / ${FOLK_THRESHOLD}. The mark is the threshold. Urban life, foreign faiths, wealth, war, failed omens, spoiled elders, and thin legitimacy push it. A missionary speeds the rot and names what would replace it. Paying faith does not open the door by itself.</p>
+    ${canProp ? `<button data-act="prop-folk" title="12 faith or 30 gold. Decay falls. Growth and science are thinner for 6 turns.">Prop up the rite</button>` : `<p class="mini">Propping the rite up costs 12 faith or 30 gold.</p>`}`;
 }
 
 function churchPushes(p: Player) {
@@ -571,6 +605,7 @@ function institutionSheet(g: Game, p: Player) {
   };
   return `<button class="ghost" data-act="close">Close</button>
     <h2>Institutions</h2>
+    <p class="mini">Church, Universities, Army, Nobility, Merchants, and Press. Loyalty and independence, with Fund, Control, Honor, and Leave free on the Treasury.</p>
     <p>These are not buildings you own. They have an agenda, a competence, and a view of you. Funding makes them healthier and less obedient. Appointment buys a speech and breeds corruption. Pressure works once and costs the seal. A privilege buys their blessing and their independence.</p>
     <div class="grid3">${card("church")}${card("university")}</div>
     <h3>International churches</h3>
@@ -603,7 +638,37 @@ function institutionSheet(g: Game, p: Player) {
     <p class="mini">Guilds, banks, and courts are later bodies. Patronage and purge are how you answer a foreign patron now.</p>`;
 }
 
-function regimeSheet(p: Player) {
+function meterHud(g: Game, p: Player) {
+  const m = mindOf(p).meters;
+  const prev = mindOf(p).prev;
+  const bit = (label: string, key: keyof typeof m) => `<span title="${label} ${Math.round(m[key])}. Was ${Math.round(prev[key])}.">${label} <b>${Math.round(m[key])}</b>${trend(m[key], prev[key])}</span>`;
+  return `${bit("Mood", "mood")}${bit("Loyalty", "loyalty")}${bit("Trust", "trust")}${bit("Virtue", "virtue")}${bit("Vitality", "vitality")}<span title="People of your starting nation across the world, and average identity.">People <b>${peopleCount(g, p)}</b> · identity <b>${Math.round(mindOf(p).identity)}</b></span><span>Crisis ${mindOf(p).crisis}</span>`;
+}
+
+function meterTip(p: Player) {
+  const m = mindOf(p).meters;
+  return `Mood ${m.mood.toFixed(1)}, loyalty ${m.loyalty.toFixed(1)}, trust ${m.trust.toFixed(1)}, virtue ${m.virtue.toFixed(1)}, vitality ${m.vitality.toFixed(1)}. Tax ${mindOf(p).tax}%. Gold is what you spend. The People are never spent.`;
+}
+
+function treasurySheet(p: Player) {
+  const mind = mindOf(p);
+  return `<button class="ghost" data-act="close">Close</button><h2>Treasury</h2>
+    <p>Gold ${Math.round(p.gold)}. Tax ${mind.tax}%. Each 10% above 30 costs mood. Gold is the only currency.</p>
+    <div class="row">${[0, 10, 20, 30, 40, 50, 60].map((n) => `<button data-act="taxrate" data-id="${n}">${n}%</button>`).join("")}</div>
+    <p class="mini">Budget shares: army ${mind.budget.army}, church ${mind.budget.church}, universities ${mind.budget.universities}, intelligence ${mind.budget.intelligence}, works ${mind.budget.works}, court ${mind.budget.court}.</p>
+    ${mind.bodies.map((b) => `<div class="panel"><h3>${b.id}</h3><p>Loyalty ${Math.round(b.loyalty)} · independence ${Math.round(b.independence)} · health ${Math.round(b.health)} · corruption ${Math.round(b.corruption)} · ${b.control}${b.auto ? " · auto" : ""}</p>
+      <p class="mini" title="Fund: 20 gold, loyalty +3, independence -1, corruption +2. Control lowers loyalty. Honor costs legitimacy. Leave free lets it recover and follow its own agenda.">The trap: control breeds disloyalty, gold buys loyalty, gold breeds corruption, corruption costs trust.</p>
+      <div class="row"><button data-act="lever" data-kind="${b.id}" data-id="fund">Fund</button><button data-act="lever" data-kind="${b.id}" data-id="control">Control</button><button data-act="lever" data-kind="${b.id}" data-id="honor">Honor</button><button data-act="lever" data-kind="${b.id}" data-id="free">Leave free</button><button data-act="auto" data-id="${b.id}">${b.auto ? "Auto on" : "Auto-manage"}</button></div></div>`).join("")}`;
+}
+
+function peopleSheet(g: Game, p: Player) {
+  const mind = mindOf(p);
+  return `<button class="ghost" data-act="close">Close</button><h2>The People</h2><p>${esc(meterTip(p))}</p><p>Count ${peopleCount(g, p)}. Identity ${Math.round(mind.identity)}. ${mind.stateless ? "Stateless. The people continue." : "A state still holds."}</p>
+    ${mind.stateless ? `<div class="row"><button data-act="stateless" data-id="preserve">Preserve</button><button data-act="stateless" data-id="petition">Petition</button><button data-act="stateless" data-id="migrate">Migrate</button><button data-act="stateless" data-id="rise">Rise</button><button data-act="stateless" data-id="return">Return</button></div>` : ""}
+    ${mind.collapseNote ? `<p>${esc(mind.collapseNote)}</p>` : ""}`;
+}
+
+function regimeSheet(g: Game, p: Player) {
   const r = p.regime;
   if (!r) return `<button class="ghost" data-act="close">Close</button><p>The founding regime still holds the seal.</p>`;
   return `<button class="ghost" data-act="close">Close</button>
@@ -612,6 +677,11 @@ function regimeSheet(p: Player) {
     <p><b>${esc(r.basis)}</b></p>
     <p>${esc(r.notice || "The same regime still holds.")}</p>
     <p class="mini">Locked creeds: ${r.locked.length ? r.locked.join(", ") : "none"}. Counter-revolution ${r.resistance} turns, led by ${esc(r.faces[r.resist]?.name ?? r.resist)}.</p>
+    <h3>Telos compass</h3>
+    <p class="mini">The purpose emerges from what the nation does. A proclamation costs ${proclamationCost(p, g.turn)} legitimacy.</p>
+    ${Object.entries(mindOf(p).telosPoints).map(([id, n]) => `<p>${esc(id)} <b>${n.toFixed(1)}</b> ${p.telos === id ? "· leading" : ""} <button data-act="proclaim" data-id="${id}">Proclaim</button></p>`).join("")}
+    <p>Structure ${esc(p.structure || "chiefdom")}. Telos ${esc(p.telos || "survival")}.</p>
+    ${(p as Player & { revolt?: boolean }).revolt ? `<div class="row"><button data-act="side" data-id="old">Back the old regime</button><button data-act="side" data-id="rebels">Back the revolutionaries</button></div>` : ""}
     <div class="grid4">
       ${(["nobles", "clergy", "merchants", "commons"] as const).map((id) => `<div class="panel"><h3>${esc(r.faces[id].name)}</h3><p class="mini">${esc(r.faces[id].blurb)}</p></div>`).join("")}
     </div>`;
@@ -698,7 +768,10 @@ function rowBuild(g: Game, p: Player, _cityId: string, item: QueueItem, label: s
   const city = g.cities.find((c) => c.id === _cityId)!;
   if (queueReason(g, p, city, item)) return "";
   const buy = canPurchase(g, p, city, item);
-  return `<p>${esc(label)} <button data-act="enqueue" data-kind="${item.kind}" data-id="${item.id}">Queue</button>${buy ? ` <button data-act="buy" data-kind="${item.kind}" data-id="${item.id}" title="${goldCost(g, p, item)} gold">Buy</button>` : ""}</p>`;
+  const why = queueReason(g, p, city, item);
+  const spec = item.kind === "unit" ? `${UNITS[item.id]?.notes ?? ""} Cost ${UNITS[item.id]?.cost ?? "?"} hammers. Upkeep ${UNITS[item.id]?.maint ?? 0} gold.` : `${BLDG_BY[item.id]?.note ?? ""} Cost ${BLDG_BY[item.id]?.cost ?? "?"} . Upkeep ${BLDG_BY[item.id]?.maint ?? 0} gold.`;
+  if (why) return `<p class="hasspec" title="${esc(spec)}">${esc(label)} <span class="mini">${esc(why)}</span></p>`;
+  return `<p class="hasspec" title="${esc(spec)}">${esc(label)} <button data-act="enqueue" data-kind="${item.kind}" data-id="${item.id}">Queue</button>${buy ? ` <button data-act="buy" data-kind="${item.kind}" data-id="${item.id}" title="${goldCost(g, p, item)} gold. ${esc(spec)}">Buy</button>` : ""}</p>`;
 }
 
 function canPurchase(g: Game, p: Player, city: City, item: QueueItem) {
@@ -794,7 +867,8 @@ function titleScreen() {
     <p class="mono">SPOC</p>
     <h1>Security, Prosperity, Order, and Continuity</h1>
     <p class="lede">Found a realm, then try to keep it. Coin, creed, and the host all spend the same legitimacy. Nothing you raise is free of rot.</p>
-    <div class="tribes">${SPHERES.map((s) => `<h3>${esc(s.name)}</h3><p class="mini">${esc(s.blurb)}</p><div class="civs">${TRIBES.filter((t) => t.sphere === s.id).map((t) => `<button class="civ ${ui.civ === t.id ? "on" : ""}" data-act="pick" data-id="${t.id}" title="${esc(t.challenges)}">${emblem(t.id, t.color)}<b>${esc(t.name)}</b><span class="tags"><i>${esc(t.dialect)}</i><i>${esc(folkLabel(t))}</i></span><span class="clamp">${esc(t.blurb)}</span></button>`).join("")}</div>`).join("")}</div>
+    <div class="tribes">${[...new Set(ROSTER.map((r) => r.sphere))].map((sphere) => `<h3>${esc(sphere)}</h3><div class="civs">${ROSTER.filter((r) => r.sphere === sphere).map((r) => `<button class="civ ${ui.civ === r.id ? "on" : ""}" data-act="pick" data-id="${r.id}" title="${esc(r.trait)}"><b>${esc(r.name)}</b><span class="tags"><i>${esc(r.people)}</i><i>${esc(r.folk)}</i><i>${esc(r.difficulty)}</i></span><span class="clamp">${esc(r.home)}. Pop ${r.pop} · Mil ${r.mil} · Econ ${r.econ}. ${esc(r.terrain)}. ${esc(r.trait)}</span></button>`).join("")}</div>`).join("")}</div>
+    <div class="row"><button data-act="size" data-id="small">Small 112</button><button data-act="size" data-id="normal">Normal 144</button><button data-act="size" data-id="large">Large 176</button><span class="mini">Map: ${ui.size}. ${ui.size === "small" ? "20" : ui.size === "large" ? "36" : "30"} tribes.</span></div>
     <div class="startbar">
       <div>Selected: <b>${esc(TRIBES.find((t) => t.id === ui.civ)?.name ?? ui.civ)}</b><br><span class="mini">${esc(folkLabel(TRIBES.find((t) => t.id === ui.civ) ?? TRIBES[0]))}. Organized churches and law-schools come later.</span></div>
       <label>Seed <input id="seed" value="${esc(ui.seed)}" /></label>
@@ -835,10 +909,11 @@ function onClick(ev: Event, canvas: HTMLCanvasElement) {
 function titleAct(t: HTMLElement) {
   const id = t.dataset.id || "";
   if (t.dataset.act === "pick") ui.civ = id;
+  if (t.dataset.act === "size") ui.size = (id as "small" | "normal" | "large") || "normal";
   if (t.dataset.act === "begin") {
     const seed = (document.getElementById("seed") as HTMLInputElement | null)?.value || ui.seed;
     try {
-      start(newGame(seed, ui.civ));
+      start(newGame(seed, ui.civ, ui.size));
     } catch (err) {
       reportError(err instanceof Error ? `${err.message}\n${err.stack ?? ""}` : String(err));
     }
@@ -866,7 +941,17 @@ function clickTile(tile: Tile) {
   const u = selectedUnit();
   const stack = g.units.filter((x) => x.q === tile.q && x.r === tile.r && x.ownerId === p.id);
   if (u && u.ownerId === p.id && u.moves > 0 && !(stack[0] && stack[0].id === u.id && stack.length === 1)) {
+    const foreign = g.units.find((o) => o.q === tile.q && o.r === tile.r && o.ownerId !== p.id) || g.cities.find((c) => c.q === tile.q && c.r === tile.r && c.ownerId !== p.id);
+    if (foreign && isMil(u) && !p.warWith.includes(foreign.ownerId) && foreign.ownerId !== "barb") {
+      ui.war = { ownerId: foreign.ownerId, q: tile.q, r: tile.r };
+      return;
+    }
+    ripple(tile.q, tile.r);
+    play("click");
+    const before = { q: u.q, r: u.r };
     const msg = orderUnit(g, u.id, tile.q, tile.r);
+    if (u.q !== before.q || u.r !== before.r) { slide(u.id, [before, { q: u.q, r: u.r }]); play("move"); }
+    if (msg && (msg.startsWith("Attack") || msg.includes("damage") || msg === "Struck." || msg === "Shot fired.")) { lunge(u.id, tile.q, tile.r); play("clash"); }
     if (msg && msg !== "Moved." && msg !== "On the way." && msg !== "Struck." && msg !== "Shot fired.") toast(g, msg);
     maybeAdvance();
     const city = g.cities.find((c) => c.q === tile.q && c.r === tile.r && c.ownerId === p.id);
@@ -905,7 +990,27 @@ function act(name: string, t: HTMLElement) {
   else if (name === "rename") { toast(g, chooseName(g, p, id, (t.dataset.kind as "keep") || "keep")); maybeAdvance(); }
   else if (name === "craft") { const o = playerBy(g, id); if (o) toast(g, craftOp(g, p, o, t.dataset.kind || "")); }
   else if (name === "defend") toast(g, defend(g, p, id, t.dataset.kind || ""));
-  else if (name === "tech" || name === "order" || name === "creed" || name === "ledger" || name === "record" || name === "diplo" || name === "trade" || name === "faith" || name === "institutions" || name === "regime" || name === "saves" || name === "join") ui.screen = name as Screen;
+  else if (name === "tech" || name === "order" || name === "creed" || name === "ledger" || name === "record" || name === "diplo" || name === "trade" || name === "faith" || name === "institutions" || name === "regime" || name === "saves" || name === "join" || name === "treasury" || name === "people") ui.screen = name as Screen;
+  else if (name === "volume") { cycleVolume(); }
+  else if (name === "taxrate") toast(g, setNationTax(p, Number(id)));
+  else if (name === "lever") toast(g, lever(p, (t.dataset.kind as InstId) || "church", (id as Lever) || "fund"));
+  else if (name === "auto") toast(g, toggleAuto(p, (id as InstId) || "church"));
+  else if (name === "proclaim") toast(g, proclaim(g, p, id));
+  else if (name === "side") toast(g, chooseSide(g, p, id === "rebels" ? "rebels" : "old"));
+  else if (name === "stateless") toast(g, statelessAct(g, p, id, ui.city || ""));
+  else if (name === "war-no") ui.war = null;
+  else if (name === "war-yes" && ui.war) {
+    const foe = playerBy(g, ui.war.ownerId);
+    const tile = g.tiles.find((t) => t.q === ui.war!.q && t.r === ui.war!.r);
+    const u = selectedUnit();
+    if (foe) toast(g, declareWar(g, p, foe));
+    ui.war = null;
+    if (u && tile) {
+      const msg = orderUnit(g, u.id, tile.q, tile.r);
+      if (msg) toast(g, msg);
+      flash(tile.q, tile.r);
+    }
+  }
   else if (name === "city") ui.screen = "city";
   else if (name === "found" && selectedUnit()) { toast(g, foundCity(g, selectedUnit()!)); maybeAdvance(); }
   else if (name === "fortify" && selectedUnit()) { doFortify(selectedUnit()!); maybeAdvance(); }
@@ -924,6 +1029,7 @@ function act(name: string, t: HTMLElement) {
   else if (name === "proclaim") toast(g, proclaimLaws(p));
   else if (name === "influence") toast(g, influenceInstitution(p, (t.dataset.kind as "church") || "church", id));
   else if (name === "faith-step") toast(g, takeFaithStep(g, p, id));
+  else if (name === "prop-folk") toast(g, propFolk(g, p));
   else if (name === "church-push") toast(g, pushChurch(g, p, (id as "donate") || "donate"));
   else if (name === "reform") toast(g, resolveReformation(g, p, (id as "reform") || "compromise"));
   else if (name === "indic-reform") toast(g, resolveIndicReform(g, p, id === "jain" ? "jain" : "buddhist"));
@@ -1041,6 +1147,9 @@ function archiveAct(name: string, t: HTMLElement) {
 function toast(g: Game, text: string) {
   if (!text || text === "Done." || text === "Moved." || text === "Queued.") return;
   g.log.push({ turn: g.turn, text, kind: "info", toast: false });
+  const bad = /cannot|costs|No |not |failed|short/i.test(text);
+  showToast(text, bad);
+  if (bad) play("error");
 }
 
 function end() {
@@ -1116,8 +1225,8 @@ void playerBy;
 void RESOURCES;
 
 (window as unknown as { __spoc: unknown }).__spoc = {
-  begin(civ: string, seed: string) {
-    start(newGame(seed || "shot", civ || "hindustan"));
+  begin(civ: string, seed: string, size?: "small" | "normal" | "large") {
+    start(newGame(seed || "shot", civ || "franks", size || "small"));
   },
   game() {
     return ui.g;

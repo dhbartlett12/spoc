@@ -18,6 +18,8 @@ import {
   policyCost,
 } from "./data";
 import { faithMods, realmAdjust } from "./faiths";
+import { governmentMods } from "./government";
+import { peopleTaxFactor } from "./people";
 import { goldCut, growthFactor, milFactor, prodFactor, sciFactor, tradeFactor, viceGold } from "./order";
 import type {
   City,
@@ -191,6 +193,14 @@ export function gatherMods(g: Game, p: Player): Mods {
     const pan = PANTHEONS.find((x) => x.id === p.pantheon);
     if (pan) for (const mod of pan.mods) addMod(m, mod);
   }
+  if ((p.folk?.propped ?? 0) > 0) {
+    m.growthPct -= 0.08;
+    m.sciencePct -= 0.08;
+  }
+  const gov = governmentMods(p);
+  m.sciencePct += gov.sciencePct;
+  m.prodPct += gov.prodPct;
+  m.growthPct += gov.growthPct;
   for (const c of citiesOf(g, p.id)) {
     for (const id of c.buildings) {
       const b = BLDG_BY[id];
@@ -779,6 +789,10 @@ export function forecast(g: Game, p: Player, tax: Tax = p.tax, stance: Stance = 
   const uni = p.order.institutions.find((i) => i.id === "university");
   if (uni?.founded && uni.attitude < -35 && uni.power > 30) science = Math.round(science * 0.82);
   if (uni?.founded && uni.attitude > 18 && uni.health > 45) science = Math.round(science * 1.06);
+  if (p.uniGrade === "hotbed") science = Math.round(science * 0.25);
+  else if (p.uniGrade === "radical") science = Math.round(science * 0.7);
+  else if (p.uniGrade === "politicized") science = Math.round(science * 0.88);
+  else if (p.uniGrade === "academic") science = Math.round(science * 1.08);
   if (p.austerity > 0) science = Math.round(science * 0.85);
   if (p.order.legitimacy > 70 && p.order.cohesion > 62 && p.order.unrest < 25) culture = Math.round(culture * 1.08);
 
@@ -786,7 +800,7 @@ export function forecast(g: Game, p: Player, tax: Tax = p.tax, stance: Stance = 
   if (tax === "tithe") cityGoldTaxed = Math.round(cityGold * 0.7);
   if (tax === "levy") cityGoldTaxed = Math.round(cityGold * 1.4);
   const vGold = viceGold(p, cities.length) + faithMods(p).gold;
-  let gross = Math.round((cityGoldTaxed + tradeGold + connGold) * goldCut(p)) + vGold;
+  let gross = Math.round((cityGoldTaxed + tradeGold + connGold) * goldCut(p) * peopleTaxFactor(p)) + vGold;
   const inflFactor = Math.max(0.48, 1 - p.inflation / 130);
   const afterInflation = Math.round(gross * inflFactor);
 
@@ -1021,7 +1035,12 @@ export function legalJobs(g: Game, p: Player, tile: Tile): JobOpt[] {
   const water = isWater(tile);
   if (!water && (tile.feature === "forest" || tile.feature === "jungle")) push("chop", "Chop", 3);
   if (!water && hasTech(p, "wheel") && !tile.road) push("road", "Road", 2);
-  if (!water && hasTech(p, "engineering")) push("fort", "Fort", IMPROVEMENTS.fort.turns);
+  if (!water && hasTech(p, "masonry")) push("fort", "Fort", IMPROVEMENTS.fort.turns);
+  if (!water && hasTech(p, "feudalism")) push("castle", "Castle", IMPROVEMENTS.castle.turns);
+  if (!water && hasTech(p, "gunpowder")) push("starfort", "Star fort", IMPROVEMENTS.starfort.turns);
+  if (!water && tile.riverEdges && hasTech(p, "agriculture")) push("irrigation", "Irrigation", IMPROVEMENTS.irrigation.turns);
+  if (!water && hasTech(p, "industry") && tile.road) push("railroad", "Railroad", IMPROVEMENTS.railroad.turns);
+  if (!water && hasTech(p, "banking")) push("canal", "Canal", IMPROVEMENTS.canal.turns);
   const res = tile.resource && revealed(p, tile.resource) ? RESOURCES[tile.resource] : null;
   if (res) {
     const imp = IMPROVEMENTS[res.imp];
@@ -1034,10 +1053,10 @@ export function legalJobs(g: Game, p: Player, tile: Tile): JobOpt[] {
   }
   const flat = tile.elev === "flat";
   const open = tile.feature === "none" || tile.feature === "floodplains" || tile.feature === "oasis";
-  if (flat && open && hasTech(p, "agriculture") && tile.terrain !== "snow") push("farm", "Farm", 4);
-  if (tile.elev === "hill" && hasTech(p, "mining")) push("mine", "Mine", 4);
-  if (hasTech(p, "trapping") && tile.feature !== "marsh") push("post", "Trading post", 4);
-  if (tile.feature === "forest" && hasTech(p, "construction")) push("lumber", "Lumber mill", 5);
+  if (flat && open && hasTech(p, "agriculture") && tile.terrain !== "snow") push("farm", "Farm", 5);
+  if (tile.elev === "hill" && hasTech(p, "mining")) push("mine", "Mine", 7);
+  if (hasTech(p, "currency") && tile.feature !== "marsh") push("post", "Trading post", 5);
+  if (tile.feature === "forest" && hasTech(p, "mining")) push("lumber", "Lumber camp", 6);
   return out;
 }
 
@@ -1065,7 +1084,9 @@ export function clerk(g: Game, p: Player): string {
   if (p.order.unrest > 60) return "Unrest is the sound of a faction you stopped listening to. Read who is angry before you pass another law.";
   const worst = [...p.order.factions].sort((a, b) => a.mood - b.mood)[0];
   if (worst && worst.mood < -20) return `${worst.id === "nobles" ? "Nobles" : worst.id === "clergy" ? "Clergy" : worst.id === "merchants" ? "Merchants" : "Commons"} are sour. A favor is cheaper than a coup, and dirtier.`;
-  if (p.order.decadence > 40 && p.warWith.length === 0) return "A long peace is feeding elite decadence. Plenty is how realms get soft.";
+  if (p.order.decadence > 40 && p.warWith.length === 0) return "Hard times taught thrift. Comfort is spending it. The houses at the top spoil first.";
+  if ((p.anarchy ?? 0) > 0) return `Anarchy for ${p.anarchy} more turns. A new purpose is not a new habit.`;
+  if ((p.people ?? 50) < 30) return "The People are thin. A realm that will not hear them pays in tax, levy, and the seal.";
   if (p.inflation > 22) return "Debasement is feeding unrest. Hard coin will anger the workshops and quiet the street.";
   if (p.order.fertility < 42) return "Births are thinning. Tradition can hold a household. Liberty will not pretend to.";
   if (!p.pantheon && p.faith >= RULES.pantheonFaith) return "There is enough faith for a pantheon. The clergy are already counting.";

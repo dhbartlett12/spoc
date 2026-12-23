@@ -1,0 +1,464 @@
+import { eraBand } from "./eras";
+import { citiesOf, human } from "./model";
+import type { Game, Player } from "./types";
+
+export type InstId = "church" | "university" | "army" | "nobility" | "merchants" | "press" | "watch";
+export type Lever = "fund" | "control" | "honor" | "free";
+export type ControlLevel = "free" | "guided" | "controlled" | "absorbed";
+
+export interface Body {
+  id: InstId;
+  loyalty: number;
+  independence: number;
+  health: number;
+  corruption: number;
+  control: ControlLevel;
+  auto: boolean;
+  funded: number;
+}
+
+export interface Meters {
+  mood: number;
+  loyalty: number;
+  trust: number;
+  virtue: number;
+  vitality: number;
+}
+
+export interface NationMind {
+  meters: Meters;
+  prev: Meters;
+  tax: number;
+  budget: { army: number; church: number; universities: number; intelligence: number; works: number; court: number };
+  bodies: Body[];
+  telosPoints: Record<string, number>;
+  proclamations: number[];
+  telosLead: number;
+  crisis: "calm" | "strain" | "crisis" | "collapse";
+  crisisTurns: number;
+  bankrupt: number;
+  heretics: number;
+  revolutionaries: number;
+  stateLine: boolean;
+  telosHeld: number;
+  peopleId: string;
+  identity: number;
+  stateless: boolean;
+  communities: { cityId: string; hostId: string; size: number; identity: number; status: string; stance: "loyal" | "quiet" | "disloyal" }[];
+  collapseNote: string;
+}
+
+const TELOS = ["survival", "glory-god", "liberation", "equality", "excellence", "empire", "harmony"];
+
+function clamp(n: number, a = 0, b = 100) {
+  return Math.max(a, Math.min(b, n));
+}
+
+function freshBodies(): Body[] {
+  const ids: InstId[] = ["church", "university", "army", "nobility", "merchants", "press", "watch"];
+  return ids.map((id) => ({ id, loyalty: 55, independence: 40, health: 55, corruption: 10, control: "guided", auto: false, funded: 0 }));
+}
+
+export function mindOf(p: Player): NationMind {
+  const bag = p as Player & { mind?: NationMind };
+  if (!bag.mind) {
+    bag.mind = {
+      meters: { mood: 58, loyalty: 56, trust: 54, virtue: 60, vitality: 57 },
+      prev: { mood: 58, loyalty: 56, trust: 54, virtue: 60, vitality: 57 },
+      tax: 20,
+      budget: { army: 20, church: 15, universities: 10, intelligence: 5, works: 30, court: 20 },
+      bodies: freshBodies(),
+      telosPoints: Object.fromEntries(TELOS.map((id) => [id, id === "survival" ? 20 : 4])),
+      proclamations: [],
+      telosLead: 0,
+      crisis: "calm",
+      crisisTurns: 0,
+      bankrupt: 0,
+      heretics: 0,
+      revolutionaries: 0,
+      stateLine: true,
+      telosHeld: 0,
+      peopleId: p.tribeId,
+      identity: 80,
+      stateless: false,
+      communities: [],
+      collapseNote: "",
+    };
+  }
+  return bag.mind;
+}
+
+export function peopleCount(g: Game, p: Player): number {
+  const id = mindOf(p).peopleId || p.tribeId;
+  let n = 0;
+  for (const c of g.cities) {
+    const mix = (c as CityMix).mix;
+    if (mix?.[id]) n += mix[id];
+    else if (c.ownerId === p.id) n += c.pop;
+  }
+  for (const com of mindOf(p).communities) n += com.size;
+  return Math.round(n * 10) / 10;
+}
+
+interface CityMix {
+  mix?: Record<string, number>;
+  peopleId?: string;
+  loyalty?: number;
+}
+
+export function ensureCityPeople(g: Game) {
+  for (const c of g.cities) {
+    const city = c as typeof c & CityMix;
+    const owner = g.players.find((p) => p.id === c.ownerId);
+    const pid = owner ? mindOf(owner).peopleId || owner.tribeId : "unknown";
+    city.peopleId ??= pid;
+    city.mix ??= { [city.peopleId]: c.pop };
+    city.loyalty ??= 60;
+  }
+}
+
+export function trend(now: number, prev: number): string {
+  if (now > prev + 0.4) return "↑";
+  if (now < prev - 0.4) return "↓";
+  return "→";
+}
+
+export function proclamationCost(p: Player, turn: number): number {
+  const recent = mindOf(p).proclamations.filter((t) => turn - t < 20).length;
+  return 10 + recent * 5;
+}
+
+export function proclaim(g: Game, p: Player, telos: string): string {
+  const mind = mindOf(p);
+  const cost = proclamationCost(p, g.turn);
+  if (p.order.legitimacy < cost) return `A proclamation costs ${cost} legitimacy.`;
+  if (!TELOS.includes(telos)) return "No such purpose.";
+  p.order.legitimacy -= cost;
+  mind.telosPoints[telos] = (mind.telosPoints[telos] ?? 0) + 18;
+  mind.proclamations.push(g.turn);
+  return `Proclaimed. ${telos} gains 18. The cost was ${cost} legitimacy.`;
+}
+
+export function setTax(p: Player, rate: number): string {
+  mindOf(p).tax = clamp(Math.round(rate), 0, 60);
+  return `Tax is ${mindOf(p).tax}%.`;
+}
+
+export function lever(p: Player, id: InstId, act: Lever): string {
+  const body = mindOf(p).bodies.find((b) => b.id === id);
+  if (!body) return "No such institution.";
+  if (act === "fund") {
+    if (p.gold < 20) return "Funding costs 20 gold.";
+    p.gold -= 20;
+    body.loyalty = clamp(body.loyalty + 3);
+    body.independence = clamp(body.independence - 1);
+    body.corruption = clamp(body.corruption + 2);
+    body.funded += 20;
+    return `${id} funded. Loyalty +3, independence -1, corruption +2.`;
+  }
+  if (act === "control") {
+    body.control = body.control === "free" ? "guided" : body.control === "guided" ? "controlled" : "absorbed";
+    const drop = body.control === "guided" ? 2 : body.control === "controlled" ? 4 : 6;
+    body.loyalty = clamp(body.loyalty - drop);
+    body.independence = clamp(body.independence - 8);
+    return `${id} is ${body.control}. Loyalty -${drop}.`;
+  }
+  if (act === "honor") {
+    if (p.order.legitimacy < 4) return "Honor costs 4 legitimacy.";
+    p.order.legitimacy -= 4;
+    body.loyalty = clamp(body.loyalty + 2);
+    body.independence = clamp(body.independence + 1);
+    return `${id} honored. Loyalty +2, independence +1.`;
+  }
+  body.control = "free";
+  body.independence = clamp(body.independence + 2);
+  body.health = clamp(body.health + 1);
+  return `${id} left free. It will follow its own agenda.`;
+}
+
+export function toggleAuto(p: Player, id: InstId): string {
+  const body = mindOf(p).bodies.find((b) => b.id === id);
+  if (!body) return "No such institution.";
+  body.auto = !body.auto;
+  return body.auto ? `${id} is auto-managed. The standing budget is shown on the card.` : `${id} is in your hands.`;
+}
+
+function addTelos(mind: NationMind, id: string, n: number) {
+  mind.telosPoints[id] = (mind.telosPoints[id] ?? 0) + n;
+}
+
+export function tickNation(g: Game, p: Player): string[] {
+  const notes: string[] = [];
+  if (p.eliminated) return notes;
+  ensureCityPeople(g);
+  const mind = mindOf(p);
+  mind.prev = { ...mind.meters };
+  const cities = citiesOf(g, p.id);
+  const pop = cities.reduce((s, c) => s + c.pop, 0);
+
+  if (mind.tax > 30) mind.meters.mood = clamp(mind.meters.mood - 2 * Math.floor((mind.tax - 30) / 10 + 1));
+  else mind.meters.mood = clamp(mind.meters.mood + 0.4);
+  const income = Math.round(pop * mind.tax * 0.15);
+  p.gold += income;
+  const roads = g.tiles.filter((t) => t.ownerId === p.id && t.road).length;
+  p.gold -= Math.floor(roads / 4);
+  if (eraBand(g.turn).id !== "tribal") {
+    const strain = mind.crisis === "strain" ? 0.9 : 1;
+    p.gold += Math.round(income * (strain - 1));
+  }
+
+  for (const body of mind.bodies) {
+    if (body.auto) {
+      const cost = 8;
+      if (p.gold >= cost && (body.loyalty < 40 || body.loyalty > 70 || body.health < 45)) {
+        p.gold -= cost;
+        body.loyalty = clamp(body.loyalty + (body.loyalty < 55 ? 2 : -1));
+        body.health = clamp(body.health + 1);
+        body.corruption = clamp(body.corruption + 1);
+      }
+    }
+    if (body.control === "controlled") body.loyalty = clamp(body.loyalty - 4);
+    if (body.control === "absorbed") body.loyalty = clamp(body.loyalty - 6);
+    if (body.control === "guided") body.loyalty = clamp(body.loyalty - 2);
+    if (body.control === "free") {
+      body.independence = clamp(body.independence + 2);
+      body.health = clamp(body.health + 1);
+    }
+    if (body.corruption > 50) mind.meters.trust = clamp(mind.meters.trust - 1);
+    if (body.loyalty < 30) body.independence = clamp(body.independence + 1);
+  }
+
+  const church = mind.bodies.find((b) => b.id === "church")!;
+  const uni = mind.bodies.find((b) => b.id === "university")!;
+  if (church.funded > 0) church.health = clamp(church.health - 0.4);
+  const grade = p.faithGrade;
+  if (grade === "zealous" || grade === "reverent" || grade === "devout") mind.meters.virtue = clamp(mind.meters.virtue + 0.6);
+  if (grade === "hypocritical" || grade === "antithetical") {
+    mind.heretics += 1;
+    mind.meters.virtue = clamp(mind.meters.virtue - 0.5);
+  }
+  if (mind.heretics >= 5 && g.turn % 12 === 0) notes.push("Heretics are numerous enough that a schism can fire.");
+  if (uni.funded > 0) mind.revolutionaries += 0.4;
+  if (p.uniGrade === "hotbed") mind.revolutionaries += 1;
+  mind.meters.virtue = clamp(mind.meters.virtue - (p.gold > 200 ? 0.15 : 0));
+  if (mind.meters.virtue < 8) mind.meters.virtue = 8;
+  mind.meters.vitality = clamp(mind.meters.vitality + (mind.meters.virtue - 50) * 0.02);
+  mind.meters.loyalty = clamp(mind.meters.loyalty + (p.order.legitimacy - 50) * 0.02);
+  mind.meters.trust = clamp(mind.meters.trust + (mind.meters.virtue - mind.meters.trust) * 0.03);
+
+  for (const id of TELOS) mind.telosPoints[id] = (mind.telosPoints[id] ?? 0) * 0.95;
+  if (church.funded) addTelos(mind, "glory-god", 2);
+  if (p.warWith.length) addTelos(mind, "empire", 2);
+  if (uni.funded) addTelos(mind, "excellence", 2);
+  if (mind.tax <= 15) addTelos(mind, "equality", 1);
+  if (mind.bodies.every((b) => b.control === "free")) addTelos(mind, "liberation", 1);
+  if (!p.warWith.length && p.order.unrest < 20) addTelos(mind, "harmony", 1);
+  if (mind.meters.vitality < 35 || mind.crisis !== "calm") addTelos(mind, "survival", 2);
+  const ranked = [...TELOS].sort((a, b) => (mind.telosPoints[b] ?? 0) - (mind.telosPoints[a] ?? 0));
+  const lead = ranked[0];
+  const current = p.telos || "survival";
+  if (lead !== current && (mind.telosPoints[lead] ?? 0) >= (mind.telosPoints[current] ?? 0) * 1.25) {
+    mind.telosLead += 1;
+    if (mind.telosLead >= 10) {
+      p.telos = lead as Player["telos"];
+      mind.telosLead = 0;
+      p.order.legitimacy = clamp(p.order.legitimacy - 3);
+      notes.push(`The nation's purpose has shifted to ${lead}. A historic moment, and a legitimacy wobble.`);
+    }
+  } else mind.telosLead = 0;
+
+  const low = [mind.meters.trust, mind.meters.mood, mind.meters.vitality].filter((n) => n < 35).length;
+  if (p.gold < 0) mind.bankrupt += 1;
+  else mind.bankrupt = 0;
+  if (mind.meters.trust < 15 && mind.meters.vitality < 15) mind.crisisTurns += 1;
+  else mind.crisisTurns = 0;
+  if (mind.crisisTurns >= 3 || mind.bankrupt >= 10) mind.crisis = "collapse";
+  else if ((mind.meters.trust < 25 && mind.meters.vitality < 25) || mind.bankrupt >= 5 || mind.revolutionaries >= 10 || mind.heretics >= 8) mind.crisis = "crisis";
+  else if (low >= 2) mind.crisis = "strain";
+  else mind.crisis = "calm";
+
+  if (mind.crisis === "collapse" && cities.length) {
+    collapse(g, p);
+    notes.push(mind.collapseNote);
+  }
+  if (!citiesOf(g, p.id).length && peopleCount(g, p) > 0) mind.stateless = true;
+  if (mind.stateless) tickStateless(g, p);
+
+  if (mind.revolutionaries >= 10 && mind.meters.mood < 35 && g.turn % 7 === 0) {
+    notes.push("Revolutionaries are past 10 and mood is under 35. A revolution can fire. Choose a side on the Regime screen.");
+    (p as Player & { revolt?: boolean }).revolt = true;
+  }
+
+  p.people = Math.round((mind.meters.mood + mind.meters.loyalty + mind.meters.trust + mind.meters.virtue + mind.meters.vitality) / 5);
+  mind.identity = clamp(mind.identity + (grade === "zealous" || p.stateFaith === "judaism" || p.tribeId === "samaritans" ? 0.1 : -0.05));
+  return notes;
+}
+
+function collapse(g: Game, p: Player) {
+  const mind = mindOf(p);
+  const cities = citiesOf(g, p.id);
+  if (!cities.length) return;
+  const kept = [...cities].sort((a, b) => ((b as CityMix).loyalty ?? 50) - ((a as CityMix).loyalty ?? 50))[0];
+  const lost: string[] = [];
+  for (const city of cities) {
+    if (city.id === kept.id) continue;
+    const loyal = ((city as CityMix).loyalty ?? 50) >= 50;
+    if (loyal) {
+      city.ownerId = `city-${city.id}`;
+      lost.push(`${city.name} stands independent`);
+    } else {
+      const rival = g.players.find((o) => o.id !== p.id && !o.eliminated);
+      city.ownerId = rival?.id ?? `city-${city.id}`;
+      lost.push(`${city.name} defects`);
+    }
+    for (const t of g.tiles) if (t.cityId === city.id) t.ownerId = city.ownerId;
+  }
+  kept.capital = true;
+  p.capitalId = kept.id;
+  for (const body of mind.bodies) {
+    body.loyalty = 30;
+    body.independence = 70;
+    body.health = 50;
+    body.corruption = 8;
+  }
+  mind.meters.mood = 22;
+  mind.meters.trust = 20;
+  mind.stateLine = false;
+  p.telos = "survival";
+  mind.crisis = "crisis";
+  mind.crisisTurns = 0;
+  mind.collapseNote = `The state fell. ${kept.name} stayed, the most loyal city. ${lost.join("; ") || "No other city"}. Institutions reset. The state line of Continuity is broken. Your people continue.`;
+  for (const o of g.players) {
+    if (o.id === p.id) continue;
+    if (o.warWith.includes(p.id)) {
+      o.warWith = o.warWith.filter((id) => id !== p.id);
+      p.warWith = p.warWith.filter((id) => id !== o.id);
+    }
+    o.truceUntil[p.id] = g.turn + 15;
+  }
+}
+
+function tickStateless(g: Game, p: Player) {
+  const mind = mindOf(p);
+  if (!mind.communities.length) {
+    for (const c of g.cities) {
+      const mix = (c as CityMix).mix;
+      const size = mix?.[mind.peopleId] ?? 0;
+      if (size > 0 && c.ownerId !== p.id) mind.communities.push({ cityId: c.id, hostId: c.ownerId, size, identity: mind.identity, status: "subjects", stance: "quiet" });
+    }
+  }
+  p.gold += Math.max(1, mind.communities.length);
+  for (const com of mind.communities) {
+    if (com.status === "full") com.identity = clamp(com.identity - 1.2);
+    else if (com.status === "crushed") com.identity = clamp(com.identity + 0.4);
+    if (p.stateFaith && g.players.find((o) => o.id === com.hostId)?.stateFaith !== p.stateFaith) com.identity = clamp(com.identity + 0.2);
+  }
+}
+
+export function statelessAct(g: Game, p: Player, act: string, cityId: string): string {
+  const mind = mindOf(p);
+  const com = mind.communities.find((c) => c.cityId === cityId) ?? mind.communities[0];
+  if (!mind.stateless) return "Your people still hold a city.";
+  if (!com) return "No community remains.";
+  if (act === "preserve") {
+    if (p.gold < 15) return "Preserve costs 15 gold.";
+    p.gold -= 15;
+    com.identity = clamp(com.identity + 6);
+    return "Schools and worship hold. Identity rises.";
+  }
+  if (act === "petition") {
+    com.status = com.status === "crushed" ? "subjects" : com.status === "subjects" ? "partial" : "full";
+    return `The host hears the petition. Status is now ${com.status}. Full rights are safer, and identity fades faster.`;
+  }
+  if (act === "migrate") {
+    com.size += 0.4;
+    return "People gather toward this community.";
+  }
+  if (act === "rise") {
+    const city = g.cities.find((c) => c.id === com.cityId);
+    const host = city ? mindOf(g.players.find((o) => o.id === city.ownerId) ?? p) : null;
+    if (!city || com.size < city.pop * 0.4) return "Rise needs your people at 40% or more of the city.";
+    if (host && host.crisis === "calm") return "The host is not in Strain or Crisis.";
+    city.ownerId = p.id;
+    mind.stateless = false;
+    p.capitalId = city.id;
+    p.telos = "survival";
+    return `${city.name} rises. A state again, under Survival.`;
+  }
+  if (act === "return") {
+    if (p.gold < 80) return "Return costs 80 gold.";
+    const tile = g.tiles.find((t) => !t.ownerId && t.elev !== "mountain" && !["ocean", "coast", "lake"].includes(t.terrain));
+    if (!tile) return "No open land.";
+    p.gold -= 80;
+    return "A return needs a settler on open land. The gold is set aside; send the people.";
+  }
+  return "That is not a stateless act.";
+}
+
+export function chooseSide(g: Game, p: Player, side: "old" | "rebels"): string {
+  const mind = mindOf(p);
+  const liberal = p.structure === "republic" || p.structure === "constitutional";
+  if (side === "rebels") {
+    if (liberal) p.structure = mind.meters.mood < 25 && p.telos === "equality" ? "communist" : "nationalist";
+    else if (p.structure === "theocracy") p.structure = "republic";
+    else if (p.structure === "communist") p.structure = "republic";
+    else p.structure = p.faithGrade === "zealous" ? "theocracy" : "republic";
+    for (const body of mind.bodies) body.loyalty = clamp(body.loyalty + 8);
+    p.order.legitimacy = clamp(p.order.legitimacy + 6);
+  } else {
+    mind.meters.trust = clamp(mind.meters.trust - 8);
+    for (const body of mind.bodies) body.loyalty = 30;
+    p.order.legitimacy = clamp(p.order.legitimacy - 6);
+  }
+  (p as Player & { revolt?: boolean }).revolt = false;
+  mind.revolutionaries = 2;
+  p.anarchy = 3;
+  void g;
+  return side === "rebels" ? "You stood with the rising. The new regime starts with their loyalty." : "You stood with the old order. If it holds, the losers are purged. You still play as your people.";
+}
+
+export function checkEnd(g: Game) {
+  const you = human(g);
+  const mind = mindOf(you);
+  const count = peopleCount(g, you);
+  if (count <= 0 || mind.identity <= 0) {
+    g.victory = { kind: "defeat", winnerId: "", text: "Your starting people are gone, by destruction or by full assimilation. The record closes." };
+    return;
+  }
+  const telos = you.telos;
+  if (telos && telos !== "survival" && telosMet(g, you, telos)) mind.telosHeld += 1;
+  else mind.telosHeld = 0;
+  if (mind.telosHeld >= 20 && !mind.stateless) {
+    g.victory = { kind: "score", winnerId: you.id, text: `The ${telos} purpose was held for 20 turns. The game ends.` };
+    return;
+  }
+  if (g.turn > 300 && !g.victory) {
+    const peopleLine = count > 0 && mind.identity >= 50;
+    const stateLine = mind.stateLine;
+    g.victory = {
+      kind: "score",
+      winnerId: you.id,
+      text: stateLine && peopleLine
+        ? "Continuity: the state line and the people line both held to turn 300."
+        : `Turn 300. State line ${stateLine ? "held" : "broken"}. People line ${peopleLine ? "held" : "broken"}. The score is years sovereign plus your people's count and identity.`,
+    };
+  }
+}
+
+function telosMet(g: Game, p: Player, telos: string): boolean {
+  const mind = mindOf(p);
+  if (telos === "harmony") {
+    const m = mind.meters;
+    return m.mood >= 90 && m.loyalty >= 90 && m.trust >= 90 && m.virtue >= 90 && m.vitality >= 90 && !p.warWith.length && mind.crisis === "calm";
+  }
+  if (telos === "empire") {
+    const caps = g.cities.filter((c) => c.capital).length || 1;
+    const mine = g.cities.filter((c) => c.capital && c.ownerId === p.id).length;
+    return mine / caps >= 2 / 3;
+  }
+  if (telos === "glory-god") return (p.faithGrade === "reverent" || p.faithGrade === "zealous") && mind.meters.virtue > 80;
+  if (telos === "excellence") return p.techs.includes("massMedia") && (p.uniGrade === "academic" || p.uniGrade === "scholastic");
+  if (telos === "equality") return mind.meters.trust >= 70 && mind.tax <= 25;
+  if (telos === "liberation") return mind.bodies.every((b) => b.independence >= 40);
+  return false;
+}

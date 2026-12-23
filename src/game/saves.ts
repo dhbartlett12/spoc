@@ -2,6 +2,7 @@ import { CIV_BY, TECH_BY } from "./data";
 import { startingCommunities, freshNation } from "./faiths";
 import { tribeOf } from "./peoples";
 import { freshChurches } from "./worldchurch";
+import { freshFolk } from "./faithpath";
 import { freshOrder } from "./order";
 import { crownRegime } from "./regime";
 import type { Game, Player } from "./types";
@@ -47,9 +48,13 @@ export function browserStore(): Store | null {
 
 export function eraOf(p: Player): string {
   const ids = p.techs ?? [];
-  if (ids.includes("continuityThesis")) return "Continuity";
+  if (ids.includes("massMedia")) return "Modern";
+  if (ids.includes("steam") || ids.includes("industry")) return "Industrial";
+  if (ids.includes("printing") || ids.includes("gunpowder")) return "Renaissance";
+  if (ids.includes("feudalism") || ids.includes("theology")) return "Medieval";
   if (ids.some((id) => TECH_BY[id]?.era === "classical")) return "Classical";
-  return "Ancient";
+  if (ids.some((id) => TECH_BY[id]?.era === "ancient" && id !== "agriculture")) return "Ancient";
+  return "Tribal";
 }
 
 export function stateLabel(p: Player): string {
@@ -133,7 +138,10 @@ function upgradePlayer(p: Player, turn: number) {
         inst.corruption ??= 10;
         inst.attitude ??= 0;
         inst.shock ??= 0;
+        inst.loyalty ??= 50;
       }
+      if (!p.order.institutions.some((i) => i.id === "watch")) p.order.institutions.push({ id: "watch", founded: true, agenda: "austere", power: 12, independence: 18, loyalty: 64, health: 50, corruption: 6, attitude: 8, shock: 0 });
+      if (!p.order.institutions.some((i) => i.id === "press")) p.order.institutions.push({ id: "press", founded: false, agenda: "civic", power: 6, independence: 40, loyalty: 50, health: 44, corruption: 8, attitude: 0, shock: 0 });
       if (!p.order.institutions.some((i) => i.id === "church")) p.order.institutions.unshift(order.institutions[0]);
       if (!p.order.institutions.some((i) => i.id === "university")) p.order.institutions.push(order.institutions[1]);
     }
@@ -169,6 +177,24 @@ function upgradePlayer(p: Player, turn: number) {
   p.craft.loyalty ??= 0;
   p.faithRoot ??= p.stateFaith || tribe?.faith || "folk";
   p.faithCrisis ??= "";
+  if (!p.folk || typeof p.folk.corruption !== "number") p.folk = freshFolk(p.faithRoot);
+  p.folk.health ??= 74;
+  p.folk.belief ??= 80;
+  p.folk.pressure ??= "";
+  p.folk.omens ??= 0;
+  p.folk.propped ??= 0;
+  p.folk.noted ??= false;
+  p.folk.office ??= "elders";
+  p.folk.name ??= "Household rites";
+  p.people ??= 58;
+  p.peopleMood ??= 55;
+  p.telos ??= "survival";
+  p.structure ??= "chiefdom";
+  p.anarchy ??= 0;
+  p.faithGrade ??= "orthodox";
+  p.uniGrade ??= "scholastic";
+  p.revBelief ??= "nationalist";
+  p.schism ??= "";
   if (!p.stateFaith || !Array.isArray(p.communities) || p.communities.length === 0) {
     const faith = startingCommunities(civId);
     p.stateFaith ??= faith.state;

@@ -1,30 +1,34 @@
 import { RULES, UNITS } from "./data";
 import { hexDist } from "./hex";
 import { generate } from "./mapgen";
-import { companyOf, resolveTribe, TRIBE_BY } from "./peoples";
+import { resolveTribe, TRIBE_BY } from "./peoples";
+import { mapSpec, pickRoster, ROSTER_BY, rosterId } from "./roster";
 import { freshCraft } from "./statecraft";
 import { freshChurches } from "./worldchurch";
 import { boot, neighborsOf, note, recomputeVision, uid, updateContacts } from "./model";
 import { freshNation, shapeChurch } from "./faiths";
+import { freshFolk } from "./faithpath";
 import { freshOrder } from "./order";
 import { crownRegime } from "./regime";
 import { hashSeed, makeRng } from "./rng";
 import type { Game, Player, Unit } from "./types";
 import { SAVE_VERSION } from "./types";
 
-export function newGame(seedText: string, civId: string): Game {
+export function newGame(seedText: string, civId: string, size: "small" | "normal" | "large" = "normal"): Game {
   const seed = hashSeed(seedText || "spoc");
-  const gen = generate(seed);
+  const spec = mapSpec(size);
+  const ids = pickRoster(civId, spec.tribes);
+  const gen = generate(seed, spec.w, spec.h, ids.length);
   const rng = makeRng(gen.rng || seed);
   void rng;
-  const order = companyOf(civId);
+  const order = [rosterId(civId), ...ids.filter((id) => id !== rosterId(civId))];
   const players: Player[] = order.map((id, i) => makePlayer(id, i === 0, gen.tiles.length));
   const g: Game = {
     version: SAVE_VERSION,
     seed,
     turn: 1,
-    w: RULES.mapW,
-    h: RULES.mapH,
+    w: spec.w,
+    h: spec.h,
     tiles: gen.tiles,
     units: [],
     cities: [],
@@ -52,12 +56,16 @@ export function newGame(seedText: string, civId: string): Game {
   });
   const taken = new Set<number>();
   for (const p of players) {
+    const row = ROSTER_BY[p.tribeId];
     const bias = TRIBE_BY[p.tribeId]?.bias ?? "plains";
     let pick = -1;
     let best = -999;
     gen.starts.forEach((s, i) => {
       if (taken.has(i)) return;
-      const score = startScore(g, s, bias);
+      const col = s.q + Math.floor(s.r / 2);
+      const dx = row ? col / spec.w - row.region.x : 0;
+      const dy = row ? s.r / spec.h - row.region.y : 0;
+      const score = startScore(g, s, bias) - (dx * dx + dy * dy) * 80;
       if (score > best) {
         best = score;
         pick = i;
@@ -94,6 +102,14 @@ function makePlayer(tribeId: string, isHuman: boolean, nTiles: number): Player {
   const tribe = TRIBE_BY[resolveTribe(tribeId)];
   const civId = tribe.package;
   const faith = { state: tribe.faith, communities: tribe.communities.map((c) => ({ ...c })) };
+  if (tribe.id === "hebrews") {
+    faith.state = "judaism";
+    faith.communities = [{ id: "judaism", share: 100 }];
+  }
+  if (tribe.id === "samaritans") {
+    faith.state = "samaritan";
+    faith.communities = [{ id: "samaritan", share: 100 }];
+  }
   const player: Player = {
     id: civId,
     civId,
@@ -137,12 +153,22 @@ function makePlayer(tribeId: string, isHuman: boolean, nTiles: number): Player {
     nation: freshNation(tribe.mechanics.includes("hierarchy") ? "hindustan" : tribe.mechanics.includes("serfdom") ? "muscovy" : tribe.mechanics.includes("steppe") || tribe.mechanics.includes("mandate") ? "zhongyuan" : tribe.mechanics.includes("primogeniture") ? "francia" : "other"),
     stateFaith: faith.state,
     faithRoot: faith.state,
+    folk: freshFolk(faith.state),
     faithCrisis: "",
     communities: faith.communities,
     tribeId: tribe.id,
     stateName: tribe.name,
     nameHistory: [{ turn: 1, name: tribe.name, why: "The name carried onto the map." }],
     craft: freshCraft(),
+    people: 58,
+    peopleMood: 55,
+    telos: "survival",
+    structure: "chiefdom",
+    anarchy: 0,
+    faithGrade: "devout",
+    uniGrade: "scholastic",
+    revBelief: "nationalist",
+    schism: "",
   };
   shapeChurch(player);
   return player;

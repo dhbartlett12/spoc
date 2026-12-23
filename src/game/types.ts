@@ -1,4 +1,9 @@
-export type Era = "ancient" | "classical";
+export type Era = "tribal" | "ancient" | "classical" | "medieval" | "renaissance" | "industrial" | "modern";
+export type TelosId = "survival" | "glory-god" | "liberation" | "equality" | "excellence" | "empire" | "harmony";
+export type StructureId = "chiefdom" | "monarchy" | "aristocracy" | "republic" | "theocracy" | "imperial" | "feudal" | "absolute" | "confederation" | "constitutional" | "dictatorship" | "nationalist" | "communist";
+export type FaithGrade = "antithetical" | "hypocritical" | "orthodox" | "devout" | "reverent" | "zealous";
+export type UniGrade = "academic" | "scholastic" | "politicized" | "radical" | "hotbed";
+export type RevBelief = "nationalist" | "communist";
 export type Tax = "tithe" | "assessment" | "levy";
 export type Stance = "hard" | "sound" | "open";
 export type ViceLaw = "suppress" | "tolerate" | "indulge";
@@ -145,11 +150,13 @@ export interface Crisis {
 export type Agenda = "pastoral" | "austere" | "worldly" | "scholastic" | "civic" | "radical";
 
 export interface Institution {
-  id: "church" | "university";
+  id: "church" | "university" | "watch" | "press";
   founded: boolean;
   agenda: Agenda;
   power: number;
   independence: number;
+  /** Loyalty to the regime. Tight control lowers it. */
+  loyalty?: number;
   health: number;
   corruption: number;
   attitude: number;
@@ -262,6 +269,8 @@ export interface Player {
   stateFaith: string;
   /** The folk rite this people began with. The path is read from here. */
   faithRoot: string;
+  /** Elders, godi, or household priests. Decay here is what opens the next faith. */
+  folk: FolkRite;
   /** "" | "reformation" | "indic-reform" | "settled" */
   faithCrisis: string;
   communities: FaithCommunity[];
@@ -269,6 +278,18 @@ export interface Player {
   stateName: string;
   nameHistory: { turn: number; name: string; why: string }[];
   craft: CraftState;
+  /** The People as a meter, 0–100. Not a currency. Gold stays what you spend. */
+  people: number;
+  peopleMood: number;
+  telos: TelosId;
+  structure: StructureId;
+  /** Turns of anarchy after a change of telos or structure. */
+  anarchy: number;
+  faithGrade: FaithGrade;
+  uniGrade: UniGrade;
+  /** What a revolutionary crowd believes. Decides a fallen liberal regime. */
+  revBelief: RevBelief;
+  schism: string;
 }
 
 export type CraftTarget = "church" | "university" | "press" | "nobles" | "agents" | "separatists" | "ideology";
@@ -355,6 +376,21 @@ export interface LogLine {
   toast: boolean;
 }
 
+export interface FolkRite {
+  office: string;
+  name: string;
+  health: number;
+  /** 0–100. The next organized faith stays shut until this crosses the threshold. */
+  corruption: number;
+  belief: number;
+  /** Organized faith pressing in from neighbors. Empty if none. */
+  pressure: string;
+  omens: number;
+  /** Turns of slower growth and science after propping the rite up. */
+  propped: number;
+  noted: boolean;
+}
+
 export interface Fx {
   q: number;
   r: number;
@@ -363,7 +399,7 @@ export interface Fx {
 }
 
 export interface Victory {
-  kind: "domination" | "science" | "defeat";
+  kind: "domination" | "science" | "defeat" | "score";
   winnerId: string;
   text: string;
 }

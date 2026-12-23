@@ -32,7 +32,7 @@ import { BUILD_PREFS, BLDG_BY, CIV_BY, PANTHEONS, POLICIES, RESEARCH_PREFS, RESO
 import { settleAi } from "./incorporation";
 import { tribeOf } from "./peoples";
 import { aiCraft } from "./statecraft";
-import { aiFaithStep } from "./faithpath";
+import { aiFaithStep, aiFolk } from "./faithpath";
 import { aiChurchPush } from "./worldchurch";
 import { hexDist, hexKey } from "./hex";
 import { canExpand, canLegislate } from "./order";
@@ -150,6 +150,8 @@ function thinkSpend(g: Game, p: Player) {
 
 function thinkFaith(g: Game, p: Player) {
   const pious = personality(p) === "pious" || personality(p) === "scholarly";
+  const held = aiFolk(g, p, pious);
+  if (held) note(g, `${p.stateName || "A realm"}: ${held}`, "info", false);
   const stepped = aiFaithStep(g, p, pious);
   if (stepped) note(g, `${p.stateName || "A realm"}: ${stepped}`, "info", false);
   const pushed = aiChurchPush(g, p, pious);
@@ -251,7 +253,7 @@ function desired(g: Game, p: Player, city: City, danger: boolean): QueueItem | n
     if (!queueReason(g, p, city, item)) return item;
   }
   if (military < cities.length * 2) return bestUnit(g, p, city);
-  return { kind: "unit", id: "scout" };
+  return null;
 }
 
 function bestUnit(g: Game, p: Player, city: City): QueueItem | null {

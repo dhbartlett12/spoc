@@ -16,6 +16,11 @@ const FILE: Record<string, string> = {
   galley: "galley",
   brute: "brigand",
   missionary: "missionary",
+  knight: "horseman",
+  musketeer: "archer",
+  cannon: "catapult",
+  rifleman: "archer",
+  infantry: "swordsman",
 };
 
 export function artCulture(p: Player | null | undefined): ArtCulture {

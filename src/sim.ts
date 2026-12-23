@@ -6,6 +6,7 @@ import { SAVE_VERSION } from "./game/types";
 import { companyOf, culturalDistance, TRIBE_BY } from "./game/peoples";
 import { SLOT_COUNT, deleteSlot, importLegacy, listSlots, memoryStore, migrateGame, readSlot, writeSlot } from "./game/saves";
 import { autoplay, newGame } from "./game/turn";
+import { FOLK_THRESHOLD } from "./game/faithpath";
 import { unitOrders } from "./game/orders";
 import { membersOf } from "./game/worldchurch";
 
@@ -22,8 +23,8 @@ if (!settler || settlerActs.includes("raid") || settlerActs.includes("fortify") 
 }
 const seeds = ["ledger", "river", "ash", "quill"];
 for (const seed of seeds) {
-  const g = newGame(seed, "hindustan");
-  if (!g.players.every((p) => p.stateFaith.startsWith("folk"))) {
+  const g = newGame(seed, "hindustan", "small");
+  if (!g.players.every((p) => p.stateFaith.startsWith("folk") || p.stateFaith === "judaism" || p.stateFaith === "samaritan")) {
     failed += 1;
     console.error("a realm did not start in folk", g.players.map((p) => p.stateFaith).join(","));
   }
@@ -49,9 +50,16 @@ for (const seed of seeds) {
   const latinMembers = membersOf(g, "latin").map((p) => p.stateName).join(", ") || "-";
   console.log(`  latin rot ${Math.round(latin?.rot ?? 0)} wealth ${Math.round(latin?.wealth ?? 0)} members ${latinMembers}`);
   const moved = g.players.filter((p) => !p.stateFaith.startsWith("folk"));
+  console.log(`  folk decay: ${g.players.map((p) => `${p.stateName} ${p.stateFaith} ${Math.round(p.folk?.corruption ?? 0)}/${FOLK_THRESHOLD}`).join("; ")}`);
   if (moved.length) {
     faithMoves += moved.length;
-    console.log(`  faith moved: ${moved.map((p) => `${p.stateName} ${p.stateFaith}`).join("; ")}`);
+    console.log(`  faith moved: ${moved.map((p) => `${p.stateName} ${p.stateFaith} decay ${Math.round(p.folk?.corruption ?? 0)}`).join("; ")}`);
+    for (const p of moved) {
+      if ((p.folk?.corruption ?? 0) < FOLK_THRESHOLD) {
+        failed += 1;
+        console.error("left a folk rite before it decayed", p.stateName, p.folk?.corruption);
+      }
+    }
   }
   if (!Number.isFinite(g.players[0].gold)) {
     failed += 1;
@@ -196,8 +204,15 @@ for (const seed of seeds) {
   }
   console.log(`distance norse-saxon ${dClose} norse-iberian ${dMid} norse-muscovite ${dFar} mali turn ${mali.turn} mali faith ${mali.players.map((p) => p.stateFaith).join(",")}`);
   const maliMoved = mali.players.filter((p) => !p.stateFaith.startsWith("folk"));
+  console.log(`  sahel folk decay: ${mali.players.map((p) => `${p.stateName} ${p.stateFaith} ${Math.round(p.folk?.corruption ?? 0)}/${FOLK_THRESHOLD}`).join("; ")}`);
   faithMoves += maliMoved.length;
-  if (maliMoved.length) console.log(`  sahel faith moved: ${maliMoved.map((p) => `${p.stateName} ${p.stateFaith}`).join("; ")}`);
+  if (maliMoved.length) console.log(`  sahel faith moved: ${maliMoved.map((p) => `${p.stateName} ${p.stateFaith} decay ${Math.round(p.folk?.corruption ?? 0)}`).join("; ")}`);
+  for (const p of maliMoved) {
+    if ((p.folk?.corruption ?? 0) < FOLK_THRESHOLD) {
+      failed += 1;
+      console.error("sahel left folk before decay", p.stateName, p.folk?.corruption);
+    }
+  }
 }
 {
   const g = newGame("reform", "frankish");
@@ -205,6 +220,7 @@ for (const seed of seeds) {
     autoplay(g, 25);
     const early = g.churches.find((c) => c.id === "latin");
     console.log(`  turn 25 latin rot ${Math.round(early?.rot ?? 0)} members ${membersOf(g, "latin").map((p) => p.stateName).join(", ") || "-"}`);
+    console.log(`  turn 25 folk decay: ${g.players.map((p) => `${p.stateName} ${p.stateFaith} ${Math.round(p.folk?.corruption ?? 0)}/${FOLK_THRESHOLD}`).join("; ")}`);
     autoplay(g, 25);
     const mid = g.churches.find((c) => c.id === "latin");
     console.log(`  turn 50 latin rot ${Math.round(mid?.rot ?? 0)} wave ${mid?.wave ?? false} members ${membersOf(g, "latin").map((p) => p.stateName).join(", ") || "-"}`);

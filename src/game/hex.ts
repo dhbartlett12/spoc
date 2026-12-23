@@ -12,7 +12,7 @@ export const DIRS: ReadonlyArray<readonly [number, number]> = [
 export const HEX_SIZE = 32;
 
 export function hexKey(q: number, r: number): number {
-  return (q + 160) * 400 + (r + 160);
+  return (q + 512) * 1024 + (r + 512);
 }
 
 export function hexDist(q1: number, r1: number, q2: number, r2: number): number {

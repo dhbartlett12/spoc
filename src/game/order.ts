@@ -53,8 +53,10 @@ export function freshOrder(): OrderState {
     lawAge: { tax: 12, vice: 12, stance: 12, muster: 12 },
     proclaim: 0,
     institutions: [
-      { id: "church", founded: true, agenda: "pastoral", power: 24, independence: 42, health: 58, corruption: 12, attitude: 10, shock: 0 },
-      { id: "university", founded: false, agenda: "scholastic", power: 8, independence: 30, health: 40, corruption: 8, attitude: 4, shock: 0 },
+      { id: "church", founded: true, agenda: "pastoral", power: 24, independence: 42, loyalty: 58, health: 58, corruption: 12, attitude: 10, shock: 0 },
+      { id: "university", founded: false, agenda: "scholastic", power: 8, independence: 30, loyalty: 52, health: 40, corruption: 8, attitude: 4, shock: 0 },
+      { id: "watch", founded: true, agenda: "austere", power: 12, independence: 18, loyalty: 64, health: 50, corruption: 6, attitude: 8, shock: 0 },
+      { id: "press", founded: false, agenda: "civic", power: 6, independence: 40, loyalty: 50, health: 44, corruption: 8, attitude: 0, shock: 0 },
     ],
     cohesion: 60,
     fertility: 54,
@@ -335,7 +337,10 @@ export function milFactor(p: Player): number {
 
 export function viceGold(p: Player, cities: number): number {
   if (cities <= 0) return 0;
-  if (p.order.vice === "suppress") return -2 * cities;
+  if (p.order.vice === "suppress") {
+    const devout = p.faithGrade === "zealous" || p.faithGrade === "reverent" || p.faithGrade === "devout";
+    return devout ? -1 * cities : -3 * cities;
+  }
   if (p.order.vice === "indulge") return 4 * cities;
   return cities;
 }
@@ -536,7 +541,13 @@ export function tickOrder(p: Player, ctx: OrderCtx, cities: City[]): OrderEvent[
     o.family += 0.2;
     o.crime -= 0.3;
     o.fertility += 0.08;
-    if (idea === "liberty") o.legitimacy -= 0.35;
+    if (o.crime < 6) {
+      o.crime = 6;
+      p.gold = Math.max(0, p.gold - 1);
+    }
+    const devout = p.faithGrade === "zealous" || p.faithGrade === "reverent" || p.faithGrade === "devout";
+    if (idea === "liberty" && devout) o.cohesion += 0.22;
+    else if (idea === "liberty") o.legitimacy -= 0.35;
   } else if (o.vice === "indulge") {
     o.cohesion -= 0.42;
     o.family -= 0.3;

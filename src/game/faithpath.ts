@@ -1,5 +1,5 @@
 import { FAITH_BY, isFolkFaith, shapeChurch } from "./faiths";
-import type { Game, Player } from "./types";
+import type { FolkRite, Game, Player } from "./types";
 import { churchIdFor, contributeToChurch, worldChurch } from "./worldchurch";
 
 export type FaithFamily = "europe-west" | "europe-east" | "indic" | "chinese" | "arab" | "iran" | "mission";
@@ -33,7 +33,7 @@ export const FAITH_EDGES: FaithEdge[] = [
     to: "christian",
     title: "Early Christianity",
     blurb: "Missionaries, or the ruler's own conversion. The folk faction keeps its shrines. This is not yet a papacy.",
-    from: [...WEST, ...EAST, ...MISSION],
+    from: ["folk", ...WEST, ...EAST, ...MISSION],
     families: ["europe-west", "europe-east", "mission"],
     faithCost: 8,
     goldCost: 0,
@@ -145,7 +145,7 @@ export const FAITH_EDGES: FaithEdge[] = [
     to: "court-rite",
     title: "Formalize the rite",
     blurb: "Homegrown. The spirits get a priesthood and a due. No foreign book is required.",
-    from: ["folk-sahel", "folk-orisa", "folk-akan", "folk-swahili", "folk-bantu", "folk-horn", "folk-arab", "folk-iranian", "folk-norse"],
+    from: ["folk", "folk-sahel", "folk-orisa", "folk-akan", "folk-swahili", "folk-bantu", "folk-horn", "folk-arab", "folk-iranian", "folk-norse"],
     families: ["mission", "arab", "iran", "europe-west"],
     faithCost: 6,
     goldCost: 0,
@@ -159,7 +159,7 @@ export const FAITH_EDGES: FaithEdge[] = [
     to: "sunni",
     title: "Islam",
     blurb: "For Arab folk this is a homegrown formalization. For others it is missionaries and trade, and the old rite stays in the villages.",
-    from: ["folk-arab", "folk-iranian", "folk-sahel", "folk-swahili", "folk-bantu", "folk-orisa", "folk-akan", "court-rite"],
+    from: ["folk", "folk-arab", "folk-iranian", "folk-sahel", "folk-swahili", "folk-bantu", "folk-orisa", "folk-akan", "court-rite"],
     families: ["arab", "iran", "mission"],
     faithCost: 8,
     goldCost: 0,
@@ -182,6 +182,34 @@ export const FAITH_EDGES: FaithEdge[] = [
     contact: [],
     rot: 0,
   },
+  {
+    id: "to-shia",
+    to: "shia",
+    title: "Shia Islam",
+    blurb: "Persian folk, after the fire cult, can formalize toward the household of the Prophet. This is a path of law and memory, not a quarrel staged for sport.",
+    from: ["folk-iranian", "zoroastrian", "sunni"],
+    families: ["iran"],
+    faithCost: 8,
+    goldCost: 0,
+    minTurn: 10,
+    shrine: true,
+    contact: [],
+    rot: 0,
+  },
+  {
+    id: "to-shinto",
+    to: "shinto",
+    title: "Shinto",
+    blurb: "A coastal Chinese realm can formalize island rites. Inland courts keep the scholar road.",
+    from: ["folk-sinitic"],
+    families: ["chinese"],
+    faithCost: 8,
+    goldCost: 0,
+    minTurn: 8,
+    shrine: true,
+    contact: [],
+    rot: 0,
+  },
 ];
 
 export function faithFamily(root: string): FaithFamily {
@@ -198,8 +226,8 @@ export function pathOutline(root: string): { title: string; note: string }[] {
   const family = faithFamily(root);
   if (family === "europe-west") {
     return [
-      { title: "Folk rite", note: "Where you start. Household gods and custom." },
-      { title: "Early Christianity", note: "Missionaries or a ruler's conversion. Not a papacy." },
+      { title: "Folk rite", note: "Godi or household rites. They have to decay before anything replaces them." },
+      { title: "Early Christianity", note: "Opens when that rite's decay crosses the mark. Contact only chooses the road." },
       { title: "Catholic Church", note: "Bishops, tithes, and an institution with its own will." },
       { title: "Reformation", note: "Only if that church rots: wealth, simony, spoiled clergy, thin true legitimacy." },
     ];
@@ -249,6 +277,115 @@ function clamp(n: number, a = 0, b = 100) {
   return Math.max(a, Math.min(b, n));
 }
 
+export const FOLK_THRESHOLD = 58;
+
+export function freshFolk(faith: string): FolkRite {
+  const profile = folkProfile(faith);
+  return { office: profile.office, name: profile.name, health: 74, corruption: 8, belief: 82, pressure: "", omens: 0, propped: 0, noted: false };
+}
+
+export function folkProfile(faith: string): { office: string; name: string } {
+  if (faith === "folk-norse" || faith === "folk") return { office: "godi", name: "Godi and household rites" };
+  if (faith === "folk-germanic") return { office: "elders", name: "Household rites" };
+  if (faith === "folk-iberian" || faith === "folk-italic") return { office: "priests", name: "Household priests" };
+  if (faith === "folk-slavic" || faith === "folk-horn") return { office: "elders", name: "Village elders" };
+  if (faith === "folk-vedic") return { office: "priests", name: "Household fire" };
+  if (faith === "folk-sinitic") return { office: "elders", name: "Village cult" };
+  if (faith === "folk-arab") return { office: "priests", name: "Sanctuary keepers" };
+  if (faith === "folk-iranian") return { office: "priests", name: "Hearth keepers" };
+  return { office: "elders", name: "Elders and priests" };
+}
+
+export function ensureFolk(p: Player): FolkRite {
+  if (!p.folk || typeof p.folk.corruption !== "number") p.folk = freshFolk(p.faithRoot || p.stateFaith);
+  return p.folk;
+}
+
+function pressFaith(g: Game, p: Player): string {
+  const counts = new Map<string, number>();
+  for (const o of g.players) {
+    if (o.id === p.id || o.eliminated || !p.met.includes(o.id) || isFolkFaith(o.stateFaith)) continue;
+    counts.set(o.stateFaith, (counts.get(o.stateFaith) ?? 0) + 1);
+  }
+  let best = "";
+  let n = 0;
+  for (const [id, count] of counts) if (count > n) { best = id; n = count; }
+  return best;
+}
+
+/** Decay the folk institution. Contact speeds it and names the faith that would fill the gap. */
+export function tickFolk(g: Game, p: Player): string[] {
+  const folk = ensureFolk(p);
+  if (folk.propped > 0) folk.propped -= 1;
+  if (!isFolkFaith(p.stateFaith)) return [];
+  const cities = g.cities.filter((c) => c.ownerId === p.id);
+  const pop = cities.reduce((s, c) => s + c.pop, 0);
+  const buildings = cities.reduce((s, c) => s + c.buildings.length, 0);
+  let add = 0.28;
+  if (cities.length >= 2) add += 0.4;
+  if (pop >= 8) add += 0.25;
+  if (buildings > 0) add += Math.min(0.45, buildings * 0.12);
+  const pressure = pressFaith(g, p);
+  if (pressure) {
+    folk.pressure = pressure;
+    add += 0.75;
+  }
+  if (p.gold > 60) add += 0.22;
+  if (p.inflation > 8) add += 0.12;
+  if (p.warWith.length) add += 0.4 + Math.min(0.4, p.warWith.reduce((s, id) => s + (p.warTurns[id] ?? 0), 0) / 20);
+  if (p.order.legitimacy < 52) add += (52 - p.order.legitimacy) / 45;
+  if (folk.corruption > 22 && (p.gold > 70 || (p.order.factions.find((f) => f.id === "clergy")?.mood ?? 0) > 8)) add += 0.22;
+  if (p.order.legitimacy < 50 && (g.turn + p.stateName.length) % 5 === 0) {
+    add += 1.1;
+    folk.omens += 1;
+  }
+  folk.corruption = clamp(folk.corruption + add);
+  folk.health = clamp(folk.health + (78 - folk.corruption - folk.health) * 0.15);
+  folk.belief = clamp(folk.belief + (84 - folk.corruption * 0.7 - (pressure ? 6 : 0) - folk.belief) * 0.12);
+  const notes: string[] = [];
+  if (folk.corruption >= FOLK_THRESHOLD && !folk.noted) {
+    folk.noted = true;
+    notes.push(`${p.stateName || "A realm"}: ${folk.name} has decayed past ${FOLK_THRESHOLD}. Health ${Math.round(folk.health)}, belief ${Math.round(folk.belief)}.${pressure ? ` ${FAITH_BY[pressure]?.name ?? pressure} is what contact offers to fill it.` : " No foreign faith is pressing, so only a homegrown step is open."}`);
+  }
+  return notes;
+}
+
+export function propFolk(g: Game, p: Player): string {
+  void g;
+  if (!isFolkFaith(p.stateFaith)) return "The folk rite is no longer what the court keeps.";
+  const folk = ensureFolk(p);
+  if (p.faith < 12 && p.gold < 30) return "Propping the rite up costs 12 faith or 30 gold. Growth and science pay either way.";
+  if (p.faith >= 12) p.faith -= 12;
+  else p.gold -= 30;
+  folk.corruption = clamp(folk.corruption - 14);
+  folk.health = clamp(folk.health + 12);
+  folk.belief = clamp(folk.belief + 8);
+  folk.propped = Math.max(folk.propped, 6);
+  if (folk.corruption < FOLK_THRESHOLD) folk.noted = false;
+  return `${folk.name} is restored for a while. Decay ${Math.round(folk.corruption)}. For 6 turns, growth and science are thinner.`;
+}
+
+function leavesFolk(edge: FaithEdge, state: string): boolean {
+  if (!isFolkFaith(state)) return false;
+  if (edge.from.includes(state)) return true;
+  return state === "folk" && edge.from.some((id) => isFolkFaith(id));
+}
+
+function vacuumOk(g: Game, p: Player, edge: FaithEdge): boolean {
+  const folk = ensureFolk(p);
+  const family = faithFamily(p.faithRoot || p.stateFaith);
+  const pressed = folk.pressure;
+  if (edge.to === "hindu" || edge.to === "confucian" || edge.to === "taoist" || edge.to === "zoroastrian" || edge.to === "court-rite" || edge.to === "shia" || edge.to === "shinto") return true;
+  if (edge.to === "sunni" && family === "arab") return true;
+  if (edge.to === "christian") {
+    if (family === "europe-west" || family === "europe-east") return true;
+    return pressed === "christian" || pressed === "catholic" || pressed === "orthodox" || hasContact(g, p, ["christian", "catholic", "orthodox"]);
+  }
+  if (edge.to === "sunni") return pressed === "sunni" || pressed === "shia" || hasContact(g, p, ["sunni", "shia"]);
+  if (edge.to === "buddhist") return pressed === "buddhist" || hasContact(g, p, ["buddhist"]) || hasTrade(g, p);
+  return true;
+}
+
 function hasShrine(g: Game, p: Player): boolean {
   return g.cities.some((c) => c.ownerId === p.id && c.buildings.some((b) => b === "shrine" || b === "temple"));
 }
@@ -266,30 +403,41 @@ export function edgeStatus(g: Game, p: Player, edge: FaithEdge): { open: boolean
   const root = p.faithRoot || p.stateFaith;
   const family = faithFamily(root);
   if (!edge.families.includes(family)) return { open: false, why: "Not on this people's path." };
-  if (!edge.from.includes(p.stateFaith)) return { open: false, why: "A later stage. The step before it is still ahead." };
-  if (edge.to === "orthodox" && family !== "europe-east" && !hasContact(g, p, ["orthodox"])) {
-    return { open: false, why: "Orthodoxy is the eastern road. A western court needs contact with an Orthodox realm, not with a reformer next door." };
-  }
-  if (edge.to === "buddhist" && family === "indic" && worldChurch(g, "brahmin").rot < 50) {
-    return { open: false, why: `Buddhism here waits on the shared Brahmin order. Its rot is ${Math.round(worldChurch(g, "brahmin").rot)}. A neighbor's conversion does not open it.` };
-  }
-  if (edge.to === "buddhist" && family === "chinese" && !hasTrade(g, p) && !hasContact(g, p, ["buddhist"]) && g.turn < edge.minTurn + 8) {
-    return { open: false, why: "Buddhism reaches China by trade or a teacher, not by copying a neighbor's reform." };
-  }
-  if (edge.to === "sunni" && family !== "arab" && !hasContact(g, p, ["sunni", "shia"]) && g.turn < edge.minTurn + 10 && !hasTrade(g, p)) {
-    return { open: false, why: "Islam arrives by missionaries or trade, unless this is an Arab formalization." };
-  }
-  if (edge.rot) {
-    const shared = churchIdFor(p.stateFaith) ? worldChurch(g, churchIdFor(p.stateFaith)!).rot : worldChurch(g, "brahmin").rot;
-    if (shared < edge.rot) return { open: false, why: `The shared institution's rot is ${Math.round(shared)}. This reform waits until it passes ${edge.rot}.` };
-  }
-  if (g.turn < edge.minTurn) return { open: false, why: `Too soon. The teachers need until turn ${edge.minTurn}.` };
-  const shrine = hasShrine(g, p);
-  if (edge.shrine && !shrine && g.turn < edge.minTurn + 8 && !hasContact(g, p, edge.contact)) {
-    return { open: false, why: "Build a shrine or temple, or wait for a missionary." };
+  const fromOk = edge.from.includes(p.stateFaith) || (p.stateFaith === "folk" && edge.from.some((id) => isFolkFaith(id)));
+  if (!fromOk) return { open: false, why: "A later stage. The step before it is still ahead." };
+  if (leavesFolk(edge, p.stateFaith)) {
+    const folk = ensureFolk(p);
+    if (folk.corruption < FOLK_THRESHOLD) {
+      return { open: false, why: `${folk.name} still holds. Decay ${Math.round(folk.corruption)} / ${FOLK_THRESHOLD}. Faith, gold, a long wait, or a missionary does not skip this.` };
+    }
+    if (!vacuumOk(g, p, edge)) {
+      return { open: false, why: `The rite has failed, but contact has not pointed the vacuum at ${edge.title}.${folk.pressure ? ` What is pressing is ${FAITH_BY[folk.pressure]?.name ?? folk.pressure}.` : " No foreign faith is pressing."}` };
+    }
+  } else {
+    if (edge.to === "orthodox" && family !== "europe-east" && !hasContact(g, p, ["orthodox"])) {
+      return { open: false, why: "Orthodoxy is the eastern road. A western court needs contact with an Orthodox realm, not with a reformer next door." };
+    }
+    if (edge.to === "buddhist" && family === "indic" && worldChurch(g, "brahmin").rot < 50) {
+      return { open: false, why: `Buddhism here waits on the shared Brahmin order. Its rot is ${Math.round(worldChurch(g, "brahmin").rot)}. A neighbor's conversion does not open it.` };
+    }
+    if (edge.to === "buddhist" && family === "chinese" && !hasTrade(g, p) && !hasContact(g, p, ["buddhist"]) && g.turn < edge.minTurn + 8) {
+      return { open: false, why: "Buddhism reaches China by trade or a teacher, not by copying a neighbor's reform." };
+    }
+    if (edge.to === "sunni" && family !== "arab" && !isFolkFaith(p.stateFaith) && !hasContact(g, p, ["sunni", "shia"]) && g.turn < edge.minTurn + 10 && !hasTrade(g, p)) {
+      return { open: false, why: "Islam arrives by missionaries or trade, unless this is an Arab formalization." };
+    }
+    if (edge.rot) {
+      const shared = churchIdFor(p.stateFaith) ? worldChurch(g, churchIdFor(p.stateFaith)!).rot : worldChurch(g, "brahmin").rot;
+      if (shared < edge.rot) return { open: false, why: `The shared institution's rot is ${Math.round(shared)}. This reform waits until it passes ${edge.rot}.` };
+    }
+    if (g.turn < edge.minTurn) return { open: false, why: `Too soon. The teachers need until turn ${edge.minTurn}.` };
+    const shrine = hasShrine(g, p);
+    if (edge.shrine && !shrine && g.turn < edge.minTurn + 8 && !hasContact(g, p, edge.contact)) {
+      return { open: false, why: "Build a shrine or temple, or wait for a missionary." };
+    }
   }
   if (p.faith < edge.faithCost && p.gold < edge.goldCost + 15) {
-    return { open: false, why: `Needs ${edge.faithCost} faith, or gold if the jar is empty.` };
+    return { open: false, why: `The door is open, but it still costs ${edge.faithCost} faith, or gold if the jar is empty.` };
   }
   return { open: true, why: edge.blurb };
 }
@@ -342,7 +490,7 @@ export function takeFaithStep(g: Game, p: Player, edgeId: string, force = false)
 
 export function tickFaithPath(g: Game, p: Player): string[] {
   if (!p.faithRoot) p.faithRoot = p.stateFaith;
-  return contributeToChurch(g, p);
+  return [...tickFolk(g, p), ...contributeToChurch(g, p)];
 }
 
 export function resolveReformation(g: Game, p: Player, choice: "reform" | "rome" | "compromise"): string {
@@ -413,6 +561,15 @@ export function resolveIndicReform(g: Game, p: Player, choice: "buddhist" | "jai
   return text;
 }
 
+export function aiFolk(g: Game, p: Player, pious: boolean): string | null {
+  if (!isFolkFaith(p.stateFaith)) return null;
+  const folk = ensureFolk(p);
+  if (!pious || folk.corruption < 34 || folk.corruption >= FOLK_THRESHOLD - 6) return null;
+  if (p.faith < 12 && p.gold < 30) return null;
+  if (g.turn % 4 !== 0) return null;
+  return propFolk(g, p);
+}
+
 export function aiFaithStep(g: Game, p: Player, pious: boolean): string | null {
   if (!p.faithCrisis) p.faithCrisis = "";
   if (p.faithCrisis === "reformation") {
@@ -424,9 +581,11 @@ export function aiFaithStep(g: Game, p: Player, pious: boolean): string | null {
   }
   const open = edgesFor(g, p).filter((row) => row.open && row.edge.rot === 0);
   if (!open.length) return null;
-  const prefer = open.find((row) => row.edge.to === "orthodox" && faithFamily(p.faithRoot || p.stateFaith) === "europe-east")
+  const pressed = ensureFolk(p).pressure;
+  const prefer = open.find((row) => row.edge.to === pressed || (pressed === "shia" && row.edge.to === "sunni") || ((pressed === "catholic" || pressed === "orthodox") && row.edge.to === "christian"))
+    ?? open.find((row) => row.edge.to === "orthodox" && faithFamily(p.faithRoot || p.stateFaith) === "europe-east")
     ?? open.find((row) => row.edge.to === "catholic")
-    ?? open.find((row) => row.edge.to === "hindu" || row.edge.to === "confucian" || row.edge.to === "sunni" || row.edge.to === "zoroastrian" || row.edge.to === "christian")
+    ?? open.find((row) => row.edge.to === "hindu" || row.edge.to === "confucian" || row.edge.to === "sunni" || row.edge.to === "zoroastrian" || row.edge.to === "christian" || row.edge.to === "court-rite")
     ?? open[0];
   if (!pious && g.turn % 3 !== 0 && prefer.edge.to !== "christian") return null;
   return takeFaithStep(g, p, prefer.edge.id);

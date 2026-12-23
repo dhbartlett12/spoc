@@ -1,0 +1,86 @@
+import { chromium } from "playwright-core";
+import { createServer } from "node:http";
+import { readFileSync, existsSync, mkdirSync } from "node:fs";
+import { extname, join } from "node:path";
+
+const turns = Number(process.argv[2] || 30);
+const root = new URL("../dist", import.meta.url).pathname;
+const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2" };
+
+function serve() {
+  return new Promise((resolve) => {
+    const server = createServer((req, res) => {
+      const url = (req.url || "/").split("?")[0];
+      const path = join(root, url === "/" ? "index.html" : url.replace(/^\//, ""));
+      if (!existsSync(path)) {
+        res.writeHead(404);
+        res.end("missing");
+        return;
+      }
+      res.writeHead(200, { "content-type": mime[extname(path)] || "application/octet-stream" });
+      res.end(readFileSync(path));
+    });
+    server.listen(4197, "127.0.0.1", () => resolve(server));
+  });
+}
+
+const errors = [];
+const server = await serve();
+const browser = await chromium.launch({ executablePath: "/usr/bin/google-chrome-stable", args: ["--no-sandbox", "--disable-gpu"] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+page.on("pageerror", (err) => errors.push(String(err)));
+page.on("console", (msg) => {
+  if (msg.type() === "error") errors.push(msg.text());
+});
+await page.goto("http://127.0.0.1:4197/", { waitUntil: "networkidle" });
+const title = await page.locator("text=Start Game").count();
+if (!title) errors.push("tribe picker did not render");
+await page.evaluate(() => window.__spoc.begin("franks", "play", "small"));
+await page.waitForTimeout(400);
+await page.evaluate(() => window.__spoc.found());
+await page.waitForTimeout(200);
+const started = await page.evaluate(() => {
+  const g = window.__spoc.game();
+  return g ? { turn: g.turn, players: g.players.length, w: g.w } : null;
+});
+if (!started) errors.push("game did not start");
+mkdirSync("/opt/cursor/artifacts", { recursive: true });
+await page.screenshot({ path: "/opt/cursor/artifacts/spoc-hud.png" });
+let last = started?.turn ?? 0;
+let stuck = 0;
+for (let i = 0; i < turns; i++) {
+  const state = await page.evaluate(() => {
+    const api = window.__spoc;
+    const g = api.game();
+    if (!g || g.victory) return { done: true, turn: g?.turn ?? 0, gold: 0, people: 0 };
+    api.turns(1);
+    const next = api.game();
+    const you = next.players[0];
+    return { done: !!next.victory, turn: next.turn, gold: you.gold, people: you.people, mood: you.mind?.meters?.mood };
+  });
+  if (!Number.isFinite(state.gold) || !Number.isFinite(state.people)) errors.push(`NaN meter at turn ${state.turn}`);
+  if (state.turn === last) stuck += 1;
+  else stuck = 0;
+  last = state.turn;
+  if (stuck > 3) {
+    errors.push(`stuck at turn ${state.turn}`);
+    break;
+  }
+  if (state.done) break;
+}
+await page.screenshot({ path: "/opt/cursor/artifacts/spoc-playtest.png" });
+const blank = await page.evaluate(() => {
+  const canvas = document.querySelector("#map");
+  if (!canvas) return true;
+  const ctx = canvas.getContext("2d");
+  const pix = ctx.getImageData(20, 20, 8, 8).data;
+  return pix.every((v, i) => i % 4 === 3 || v === 0);
+});
+if (blank) errors.push("map canvas looks blank");
+await browser.close();
+server.close();
+if (errors.length) {
+  console.error(errors.join("\n"));
+  process.exit(1);
+}
+console.log(`playtest ok turns ${last}`);

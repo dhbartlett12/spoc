@@ -18,6 +18,10 @@ import { queueJoin } from "./incorporation";
 import { installSuccessor } from "./regime";
 import { tickCraft } from "./statecraft";
 import { tickFaithPath } from "./faithpath";
+import { tickGovernment } from "./government";
+import { tickPeople } from "./people";
+import { checkEnd, tickNation } from "./nation";
+import { enemyZoc, roadBonusBlocked } from "./zoc";
 import { tribeOf } from "./peoples";
 import { makeRng } from "./rng";
 import type { City, Game, Player, QueueItem, Stance, Tax, Tile, Unit } from "./types";
@@ -128,6 +132,19 @@ function embarking(unit: Unit, from: Tile, to: Tile): boolean {
   return !!def && def.domain === "land" && !isWater(from) && isWater(to);
 }
 
+function bordersOpen(g: Game, unit: Unit, ownerId: string): boolean {
+  const owner = playerBy(g, ownerId);
+  const mover = playerBy(g, unit.ownerId);
+  if (!owner || !mover) return false;
+  return (owner.grantsOB[mover.id] ?? 0) > g.turn;
+}
+
+function foreignGround(g: Game, unit: Unit, tile: Tile): boolean {
+  if (!tile.ownerId || tile.ownerId === unit.ownerId || tile.ownerId === BARB) return false;
+  if (isHostile(g, unit.ownerId, tile.ownerId)) return false;
+  return !bordersOpen(g, unit, tile.ownerId);
+}
+
 function blocked(g: Game, unit: Unit, tile: Tile): boolean {
   for (const o of unitsAt(g, tile.q, tile.r)) {
     if (o.id === unit.id) continue;
@@ -136,12 +153,18 @@ function blocked(g: Game, unit: Unit, tile: Tile): boolean {
     return true;
   }
   const city = cityAt(g, tile.q, tile.r);
-  if (city && city.ownerId !== unit.ownerId && isHostile(g, unit.ownerId, city.ownerId)) return true;
+  if (city && city.ownerId !== unit.ownerId && city.ownerId !== BARB) {
+    if (isHostile(g, unit.ownerId, city.ownerId)) return true;
+    if (!bordersOpen(g, unit, city.ownerId)) return true;
+  }
+  if (foreignGround(g, unit, tile)) return true;
   return false;
 }
 
 function canEnd(g: Game, unit: Unit, tile: Tile): boolean {
   if (blocked(g, unit, tile)) return false;
+  const city = cityAt(g, tile.q, tile.r);
+  if (city && city.ownerId !== unit.ownerId && city.ownerId !== BARB && !isHostile(g, unit.ownerId, city.ownerId)) return false;
   const cls = isMil(unit) ? "mil" : "civ";
   for (const o of unitsAt(g, tile.q, tile.r)) {
     if (o.id === unit.id) continue;
@@ -308,8 +331,12 @@ function stepInto(g: Game, unit: Unit, tile: Tile): boolean {
   const from = at(g, unit.q, unit.r);
   if (!from) return false;
   const embark = embarking(unit, from, tile);
-  const cost = embark ? unit.moves : stepCost(unit, tile);
-  const nextLeft = embark ? 0 : unit.moves >= cost ? unit.moves - cost : 0;
+  const zoc = enemyZoc(g, unit, tile);
+  const fromZoc = from ? enemyZoc(g, unit, from) : null;
+  if (fromZoc && zoc && fromZoc.q === zoc.q && fromZoc.r === zoc.r && !(tile.q === zoc.q && tile.r === zoc.r)) return false;
+  let cost = embark ? unit.moves : stepCost(unit, tile);
+  if (tile.road && roadBonusBlocked(g, unit, tile) && cost < 2) cost = 2;
+  const nextLeft = embark || zoc ? 0 : unit.moves >= cost ? unit.moves - cost : 0;
   if (!canEnd(g, unit, tile) && nextLeft === 0) return false;
   unit.q = tile.q;
   unit.r = tile.r;
@@ -677,6 +704,18 @@ export function orderUnit(g: Game, unitId: string, q: number, r: number): string
   const city = cityAt(g, q, r);
   if (city && city.ownerId !== unit.ownerId && isHostile(g, unit.ownerId, city.ownerId)) return attackCity(g, unit, city);
   if (unit.q === q && unit.r === r) return "";
+  const dest = at(g, q, r);
+  if (dest && foreignGround(g, unit, dest)) {
+    const owner = playerBy(g, dest.ownerId!);
+    return `${owner ? civName(owner) : "That realm"} has not opened its borders, and you are not at war.`;
+  }
+  const foreignCity = cityAt(g, q, r);
+  if (foreignCity && foreignCity.ownerId !== unit.ownerId && !isHostile(g, unit.ownerId, foreignCity.ownerId)) {
+    return `${foreignCity.name} is a foreign city. Open borders may let a unit pass through. It may not stop there.`;
+  }
+  if (dest && !canEnd(g, unit, dest) && reachMap(g, unit).end.has(hexKey(q, r)) === false) {
+    /* travel may still step closer */
+  }
   return travel(g, unit, q, r);
 }
 
@@ -990,6 +1029,16 @@ function complete(g: Game, p: Player, city: City, item: QueueItem) {
   if (b.onComplete === "freePolicy") {
     p.freePolicy = true;
     if (p.isHuman) note(g, "The Oracle leaves a policy unspent.", "good", true);
+  }
+  if (b.onComplete === "engine" && g.turn < 266) {
+    city.queue.unshift(item);
+    city.prodBox = Math.max(0, city.prodBox);
+    if (p.isHuman) note(g, "The Continuity Engine waits for the modern age.", "info", true);
+    return;
+  }
+  if (b.onComplete === "engine" && g.turn < 300) {
+    if (p.isHuman) note(g, "The Continuity Engine stands. The arc still runs to turn 300.", "good", true);
+    return;
   }
   if (b.onComplete === "engine") {
     g.victory = {
@@ -1414,6 +1463,8 @@ export function declareWar(g: Game, a: Player, b: Player): string {
   b.warTurns[a.id] = 0;
   a.opinion[b.id] = (a.opinion[b.id] ?? 0) - 35;
   b.opinion[a.id] = (b.opinion[a.id] ?? 0) - 55;
+  a.order.legitimacy = Math.max(0, a.order.legitimacy - 8);
+  a.order.consent = Math.max(0, a.order.consent - 6);
   g.routes = g.routes.filter((r) => {
     const from = g.cities.find((c) => c.id === r.fromId);
     const to = g.cities.find((c) => c.id === r.toId);
@@ -1598,6 +1649,9 @@ export function resolvePlayer(g: Game, p: Player) {
   for (const line of tickInstitutions(g, p)) note(g, line, "info", true);
   for (const line of tickCraft(g, p)) note(g, line, "info", true);
   for (const line of tickFaithPath(g, p)) note(g, line, "war", true);
+  for (const line of tickPeople(g, p)) note(g, line, "info", true);
+  for (const line of tickNation(g, p)) note(g, line, "war", p.isHuman);
+  for (const line of tickGovernment(g, p)) note(g, line, "war", true);
   p.order.unrest = Math.round(p.order.unrest);
   p.order.legitimacy = Math.round(p.order.legitimacy);
   p.order.consent = Math.round(p.order.consent);
@@ -1750,7 +1804,7 @@ export function previewStrike(g: Game, att: Unit, q: number, r: number): string 
     const ds = combatPower(g, enemy, "melee", true);
     const deal = harmMean(as, ds);
     const back = ranged && dist(att.q, att.r, enemy.q, enemy.r) > 1 ? 0 : harmMean(ds, Math.max(1, as));
-    return `About ${deal} damage, ${back ? `about ${Math.round(back * (ranged ? 0.5 : 1))} back` : "no reply"}.`;
+    return `Attack: your str ${Math.round(as)} vs ${Math.round(ds)}, about ${deal} damage${back ? `, about ${Math.round(back * (ranged ? 0.5 : 1))} back` : ", no reply"}.`;
   }
   if (city && isHostile(g, att.ownerId, city.ownerId)) {
     const owner = playerBy(g, city.ownerId);
@@ -1759,7 +1813,7 @@ export function previewStrike(g: Game, att: Unit, q: number, r: number): string 
     const ranged = !!ad && ad.ranged > 0 && (ad.cls === "ranged" || ad.cls === "siege");
     let as = combatPower(g, att, ranged ? "ranged" : "melee", false);
     if (ranged && ad?.cls === "siege") as *= 1.5;
-    return `City strength ${cs}. Your strike about ${harmMean(as, cs)}. Walls at ${city.hp}.`;
+    return `Attack: your str ${Math.round(as)} vs ${cs}, about ${harmMean(as, cs)} damage. Walls at ${city.hp}.`;
   }
   return null;
 }

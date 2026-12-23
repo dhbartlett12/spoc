@@ -1,5 +1,6 @@
 import { UNITS } from "./data";
 import { citiesOf, isMil, supplyOf, unitsOf } from "./model";
+import { peopleLevyFactor } from "./people";
 import { ideology } from "./order";
 import type { Game, Player } from "./types";
 
@@ -14,6 +15,11 @@ const MEN: Record<string, number> = {
   swordsman: 1600,
   catapult: 400,
   brute: 450,
+  knight: 500,
+  musketeer: 1200,
+  cannon: 350,
+  rifleman: 1400,
+  infantry: 1600,
 };
 
 export type HostMode = "imperial" | "levy" | "feudal";
@@ -99,7 +105,7 @@ export function hostOf(g: Game, p: Player): Host {
   if (p.gold < 0) cap *= 0.75;
   const ceiling = imperial ? 180000 : 45000;
   const floor = pop > 0 ? 2200 : 1200;
-  cap = Math.round(Math.max(floor, Math.min(ceiling, cap)));
+  cap = Math.round(Math.max(floor, Math.min(ceiling, cap * peopleLevyFactor(p))));
   const mode: HostMode = imperial && p.order.muster === "mass" ? "imperial" : "levy";
   return {
     cap,

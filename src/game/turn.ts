@@ -2,6 +2,8 @@ import { refreshPlayer, resolvePlayer } from "./actions";
 import { aiAct, barbAct } from "./ai";
 import { human, note, recomputeVision, updateContacts } from "./model";
 import { newGame } from "./setup";
+import { eraBand } from "./eras";
+import { checkEnd } from "./nation";
 import type { Game } from "./types";
 
 export { newGame };
@@ -29,6 +31,9 @@ export function endHumanTurn(g: Game) {
     g.victory = { kind: "defeat", winnerId: "", text: "Your cities are gone and no settler remains. The record closes." };
   }
   if (g.turn === 8 && !you.eliminated) note(g, "The ledger is in the top bar. Inflation is a choice you are already making.", "info", false);
+  const band = eraBand(g.turn);
+  if (!you.eliminated && band.from === g.turn) note(g, `${band.name}. ${band.twist} What a people will not restrain in themselves, the watch must do for them.`, "info", true);
+  checkEnd(g);
 }
 
 export function autoplay(g: Game, turns: number) {
