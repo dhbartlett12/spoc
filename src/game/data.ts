@@ -77,6 +77,7 @@ export const FEATURES: Record<string, { name: string; food: number; prod: number
   floodplains: { name: "Flood plains", food: 2, prod: 0, gold: 0 },
   oasis: { name: "Oasis", food: 2, prod: 0, gold: 1 },
   ice: { name: "Ice", food: 0, prod: 0, gold: 0 },
+  ruin: { name: "Ruin", food: 0, prod: 0, gold: 0 },
 };
 
 export interface ResDef {
@@ -402,8 +403,8 @@ export const CIVS: CivDef[] = [
     leader: "Samrat of the Middle Country",
     color: "#b45309",
     color2: "#f6d48a",
-    blurb: "A dense river civilization. Rank holds the villages together and keeps people in their place.",
-    ua: "Hierarchy, family honor, many rites, and cities that sicken when they grow faster than the drains.",
+    blurb: "A dense river civilization with a legal hierarchy and many rites.",
+    ua: "Hierarchy, family honor, many rites, and sanitation limits on growth.",
     personality: "pious",
     mods: [{ k: "faithPerCity", n: 1 }],
     bias: "river",
@@ -414,7 +415,7 @@ export const CIVS: CivDef[] = [
       { id: "sanitation", name: "The wards", text: "Population itself is a health problem. Aqueducts and granaries are sanitation, not luxuries. Sickness steals growth." },
     ],
     cities: ["Pataliputra", "Kashi", "Ujjain", "Mathura", "Rajagriha", "Vidisha", "Kannauj", "Tamralipti", "Pratishthana", "Sanchi"],
-    play: "Grow carefully. Rank is stable until it is a cage. Do not pretend one shrine speaks for every street.",
+    play: "Growth is limited by sanitation. Rank affects unrest. Privileging one rite raises sectarian tension.",
   },
   {
     id: "francia",
@@ -422,8 +423,8 @@ export const CIVS: CivDef[] = [
     leader: "The King at Paris",
     color: "#1d4e89",
     color2: "#d6c4a1",
-    blurb: "A feudal crown in a forest of lords, with an altar that believes it outranks the palace.",
-    ua: "Fragmented lords, church against crown, and a succession that arrives whether the heir is named or not.",
+    blurb: "A feudal crown with powerful lords and a strong church.",
+    ua: "Fragmented lords, church-crown conflict, and hereditary succession.",
     personality: "mercantile",
     mods: [],
     bias: "forest",
@@ -433,7 +434,7 @@ export const CIVS: CivDef[] = [
       { id: "primogeniture", name: "Primogeniture", text: "The crown is inherited, not elected. Name an heir or the lords will hold a crisis on their own calendar." },
     ],
     cities: ["Paris", "Orleans", "Reims", "Tours", "Lyon", "Toulouse", "Rouen", "Bordeaux", "Amiens", "Poitiers"],
-    play: "Name the heir. Do not pick a fight with the altar and the dukes in the same decade.",
+    play: "Name an heir. Levy and Command policies lower church attitude. Extra cities raise noble power.",
   },
   {
     id: "zhongyuan",
@@ -441,8 +442,8 @@ export const CIVS: CivDef[] = [
     leader: "The Court at Luoyang",
     color: "#9f1239",
     color2: "#f3e6b8",
-    blurb: "An agrarian empire of rivers and registers. The court rules by examination, and the steppe does not care.",
-    ua: "The mandate, a scholar-official elite, and tribute or raid from the grassland frontier.",
+    blurb: "An agrarian empire of rivers and registers, ruled through examinations.",
+    ua: "The mandate, a scholar-official elite, and tribute or raids from the grassland frontier.",
     personality: "scholarly",
     mods: [],
     bias: "plains",
@@ -452,7 +453,7 @@ export const CIVS: CivDef[] = [
       { id: "steppe", name: "Steppe pressure", text: "On a timer, the grassland asks for tribute. Pay, or lose legitimacy and quiet on the frontier." },
     ],
     cities: ["Luoyang", "Chang'an", "Kaifeng", "Chengdu", "Yangzhou", "Taiyuan", "Xiangyang", "Jingzhou", "Hangzhou", "Ye"],
-    play: "Keep the mandate readable. Fund the examinations. Budget for the steppe before it invoices you.",
+    play: "Low legitimacy can fail the mandate. Libraries add science and reduce military production. Steppe tribute is due on a timer.",
   },
   {
     id: "muscovy",
@@ -460,18 +461,18 @@ export const CIVS: CivDef[] = [
     leader: "The Grand Prince",
     color: "#3f6212",
     color2: "#e7e5e4",
-    blurb: "A forest principality stretched over cold distance. The prince, the boyars, and the bound village are three governments.",
-    ua: "Serfdom, boyar power, and frontiers that feed you only when someone stands on them.",
+    blurb: "A forest principality with a prince, boyars, and bound villages.",
+    ua: "Serfdom, boyar power, and frontier cities that need garrisons.",
     personality: "aggressive",
     mods: [],
     bias: "inland",
     traits: [
       { id: "serfdom", name: "Serfdom", text: "Bound labor raises food and production and the cost of settlers. It caps the commons and drains cohesion. Freeing them enrages the boyars." },
-      { id: "boyars", name: "Boyars", text: "The nobility is the other court. A tithe or a mass levy spends extra legitimacy. They are strong even when loyal." },
+      { id: "boyars", name: "Boyars", text: "The boyars are a second power beside the crown. A tithe or a mass levy spends extra legitimacy. They are strong even when loyal." },
       { id: "frontier", name: "The long frontier", text: "Cities far from the capital yield extra food if garrisoned and lose it if empty. Distance is arable and dangerous." },
     ],
     cities: ["Moscow", "Vladimir", "Novgorod", "Tver", "Yaroslavl", "Smolensk", "Ryazan", "Suzdal", "Vologda", "Nizhny"],
-    play: "Serfdom is a harvest and a grudge. Garrison the far towns or they do not pay.",
+    play: "Serfdom raises food and production and raises settler cost. Distant cities yield extra food only while garrisoned.",
   },
 ];
 
@@ -484,13 +485,13 @@ export const NATURALS: Record<string, { name: string; note: string; food: number
 
 export const TAXES: { id: "tithe" | "assessment" | "levy"; name: string; line: string }[] = [
   { id: "tithe", name: "Tithe", line: "City gold −30%. Growth +10%. The commons prefer it. Merchants add +1 gold to each trade route." },
-  { id: "assessment", name: "Assessment", line: "The baseline. No one is grateful. No one is in the street." },
+  { id: "assessment", name: "Assessment", line: "Baseline tax. No extra mood change." },
   { id: "levy", name: "Levy", line: "City gold +40%. Growth −25%. The commons resent a peacetime levy. Military production +15%. Each trade route loses 1 gold." },
 ];
 
 export const STANCES: { id: "hard" | "sound" | "open"; name: string; line: string }[] = [
-  { id: "hard", name: "Hard coin", line: "Inflation falls. Unit upkeep −15%. Production −10%. Trade gold +20%. Borrowing is cheaper and rarer in spirit." },
-  { id: "sound", name: "Sound standard", line: "Inflation drifts toward 6%. No other gift, no other bill." },
+  { id: "hard", name: "Hard coin", line: "Inflation falls. Unit upkeep −15%. Production −10%. Trade gold +20%. Borrowing is cheaper." },
+  { id: "sound", name: "Sound standard", line: "Inflation drifts toward 6%. No other modifiers." },
   { id: "open", name: "Open mint", line: "Production +15% and growth +10% while inflation is under 35. Inflation rises fast. Trade and pay rot with prices. Purchases are 10% cheaper." },
 ];
 

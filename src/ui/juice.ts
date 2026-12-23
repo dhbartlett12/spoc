@@ -2,7 +2,8 @@
 
 export type Sound = "click" | "move" | "clash" | "coin" | "bell" | "error";
 
-const KEY = "spoc-volume";
+const KEY = "spoc-effects";
+const MASTER = "spoc-master";
 const ANIM = "spoc-anim";
 
 interface Pt { q: number; r: number }
@@ -12,6 +13,7 @@ interface Ripple { q: number; r: number; t0: number; kind: "tile" | "burst" | "f
 export interface Ghost { kind: string; culture: string; color: string; q: number; r: number; t0: number }
 
 let volume = 1;
+let masterVol = 1;
 let pace: "normal" | "fast" | "off" = "normal";
 let ac: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -23,9 +25,12 @@ let shakeAt = 0;
 
 export function loadVolume() {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(KEY) ?? localStorage.getItem("spoc-volume");
     const n = raw == null || raw === "" ? NaN : Number(raw);
     if (Number.isFinite(n)) volume = Math.max(0, Math.min(1, n));
+    const mraw = localStorage.getItem(MASTER);
+    const m = mraw == null || mraw === "" ? NaN : Number(mraw);
+    if (Number.isFinite(m)) masterVol = Math.max(0, Math.min(1, m));
     const a = localStorage.getItem(ANIM);
     if (a === "fast" || a === "off" || a === "normal") pace = a;
   } catch { /* private mode */ }
@@ -49,10 +54,25 @@ export function volumeNow() {
   return volume;
 }
 
+export function masterNow() {
+  return masterVol;
+}
+
+export function setMaster(n: number) {
+  masterVol = Math.max(0, Math.min(1, n));
+  try { localStorage.setItem(MASTER, String(masterVol)); } catch { /* ignore */ }
+  if (master) master.gain.value = masterVol;
+  return masterVol;
+}
+
+export function sfxGain() {
+  return volume * masterVol;
+}
+
 export function setVolume(n: number) {
   volume = Math.max(0, Math.min(1, n));
   try { localStorage.setItem(KEY, String(volume)); } catch { /* ignore */ }
-  if (master) master.gain.value = volume;
+  if (master) master.gain.value = masterVol;
   return volume;
 }
 
@@ -71,12 +91,12 @@ export function volumeLabel() {
 export function cycleVolume() {
   volume = volume > 0.7 ? 0.4 : volume > 0.05 ? 0 : 1;
   try { localStorage.setItem(KEY, String(volume)); } catch { /* ignore */ }
-  if (master) master.gain.value = volume;
+  if (master) master.gain.value = masterVol;
   return volume;
 }
 
 function audio(): { ctx: AudioContext; master: GainNode } | null {
-  if (volume <= 0) return null;
+  if (volume <= 0 || masterVol <= 0) return null;
   const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctor) return null;
   if (!ac) {
@@ -84,7 +104,7 @@ function audio(): { ctx: AudioContext; master: GainNode } | null {
     master = ac.createGain();
     master.connect(ac.destination);
   }
-  master!.gain.value = volume;
+  master!.gain.value = masterVol;
   if (ac.state === "suspended") void ac.resume();
   return { ctx: ac, master: master! };
 }
@@ -97,7 +117,7 @@ function tone(freq: number, dur: number, type: OscillatorType, gain = 0.2) {
   const g = a.ctx.createGain();
   o.type = type;
   o.frequency.setValueAtTime(freq, t);
-  g.gain.setValueAtTime(gain * volume, t);
+  g.gain.setValueAtTime(gain * volume * masterVol, t);
   g.gain.exponentialRampToValueAtTime(0.001, t + dur);
   o.connect(g);
   g.connect(a.master);
@@ -118,7 +138,7 @@ function noise(dur: number, gain = 0.15) {
   const filter = a.ctx.createBiquadFilter();
   filter.type = "lowpass";
   filter.frequency.value = 900;
-  g.gain.value = gain * volume;
+  g.gain.value = gain * volume * masterVol;
   src.connect(filter);
   filter.connect(g);
   g.connect(a.master);

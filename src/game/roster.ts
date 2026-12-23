@@ -81,6 +81,11 @@ function ensureFolkNames() {
   }
 }
 
+function cityNames(name: string): string[] {
+  const stem = /s$/i.test(name) && !/ss$/i.test(name) ? name.slice(0, -1) : name;
+  return [`${stem} Hold`, `${stem} Ford`, `${stem} Wick`, `${stem} Bury`];
+}
+
 function synth(row: RosterRow): TribeDef {
   const faith = folkId(row);
   return {
@@ -99,7 +104,7 @@ function synth(row: RosterRow): TribeDef {
     blurb: `${row.people}. ${row.home}. ${row.trait}`,
     challenges: `${row.difficulty}. ${row.terrain}.`,
     kin: ROSTER.filter((o) => o.sphere === row.sphere && o.id !== row.id).map((o) => o.id),
-    cities: [`${row.name}hold`, `${row.name}ford`, `${row.name}wick`, `${row.name}bury`],
+    cities: cityNames(row.name),
     leader: `The ${row.name} council`,
     color: "#8a6232",
     personality: row.mil >= 5 ? "aggressive" : row.econ >= 4 ? "mercantile" : "pious",

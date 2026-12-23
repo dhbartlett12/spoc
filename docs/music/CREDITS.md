@@ -1,3 +1,8 @@
+# SPOC credits
+
+## Original art
+- Main menu backdrop, nation crests, interface icons, map sprites, and interface sounds are original work for SPOC.
+
 # SPOC music credits
 
 All tracks are OGG Vorbis at about 96 kbps, 44.1 kHz stereo, loudness-normalized to about -19 LUFS, with short fade-in and fade-out. Long pieces were trimmed.

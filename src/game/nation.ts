@@ -381,7 +381,7 @@ function collapse(g: Game, p: Player) {
   p.telos = "survival";
   mind.crisis = "crisis";
   mind.crisisTurns = 0;
-  mind.collapseNote = `The state fell. ${kept.name} stayed, the most loyal city. ${lost.join("; ") || "No other city"}. Institutions reset. Your people continue without a state.`;
+  mind.collapseNote = `No cities remain under your control. Last city: ${kept.name}. Other cities: ${lost.join("; ") || "none"}. Institutions reset. The people continue without a state.`;
   for (const o of g.players) {
     if (o.id === p.id) continue;
     if (o.warWith.includes(p.id)) {

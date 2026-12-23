@@ -12,7 +12,7 @@ export interface EraBand {
 
 /** Turn bands for a tribe-to-modern arc. Later bands are playable and thinner. */
 export const ERAS: EraBand[] = [
-  { id: "tribal", name: "Tribal", from: 1, thin: false, twist: "One tribe among related tribes. Folk religion. Survival is the telos." },
+  { id: "tribal", name: "Tribal", from: 1, thin: false, twist: "One tribe among related tribes. Folk religion. Survival is the starting purpose." },
   { id: "ancient", name: "Ancient", from: 31, thin: false, twist: "First cities. Chiefdoms become monarchies. A folk faith can grow into a world faith." },
   { id: "classical", name: "Classical", from: 76, thin: false, twist: "Empires, republics, philosophy. About ten nations should hold the map." },
   { id: "medieval", name: "Medieval", from: 121, thin: true, twist: "Church and crown, feudal monarchy, town criers, the first schisms." },

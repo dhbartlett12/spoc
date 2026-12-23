@@ -39,7 +39,7 @@ import {
   startJob,
   tradeSlots,
 } from "./game/actions";
-import { BLDG_BY, BUILDINGS, CIV_BY, PANTHEONS, POLICIES, POLICY_BY, PROJECTS, RESOURCES, RULES, TECHS, TECH_BY, TREES, UNITS, WONDERS, policyCost } from "./game/data";
+import { BLDG_BY, BUILDINGS, CIV_BY, FEATURES, PANTHEONS, POLICIES, POLICY_BY, PROJECTS, RESOURCES, RULES, TECHS, TECH_BY, TERRAIN, TREES, UNITS, WONDERS, policyCost } from "./game/data";
 import { nextDecision, type Decision } from "./game/guide";
 import { chooseCharter, chooseName } from "./game/incorporation";
 import { folkLabel, SPHERES, TRIBES, tribeOf } from "./game/peoples";
@@ -101,8 +101,9 @@ import { ROSTER, ROSTER_BY } from "./game/roster";
 import { chooseSide, lever, mindOf, peopleCount, proclaim, proclamationCost, setTax as setNationTax, statelessAct, toggleAuto, trend, type InstId, type Lever } from "./game/nation";
 import { offerMarriage, offerVassal, peacefulUnion, unifyDistance } from "./game/unify";
 import { appealOf, crushPolicy, mixLine, resistanceOf, setStance as setDiaspora, setStatus, setTenure, spawnExile, statelessExtra, subjectLine } from "./game/realm";
-import { animLabel, animPace, beginSettle, burst, cycleAnim, cycleVolume, flash, ghost, loadVolume, lunge, play, ripple, setAnim, setVolume, settleTarget, showToast, skip, slide, volumeLabel, volumeNow } from "./ui/juice";
-import { loadMusicPrefs, loadTracks, musicEnabled, musicVolume, onCreditsLoaded, playGameMusic, playMenuMusic, setMusicOn, setMusicVolume, trackCredits, unlockMusic } from "./ui/music";
+import { animLabel, animPace, beginSettle, burst, cycleAnim, cycleVolume, flash, ghost, loadVolume, lunge, masterNow, play, ripple, setAnim, setMaster, setVolume, settleTarget, showToast, skip, slide, volumeLabel, volumeNow } from "./ui/juice";
+import { loadMusicPrefs, loadTracks, musicEnabled, musicVolume, onCreditsLoaded, playGameMusic, playMenuMusic, setMusicMaster, setMusicOn, setMusicVolume, trackCredits, unlockMusic } from "./ui/music";
+import { icon, noteKind } from "./ui/icons";
 import { centerOn, drawMap, drawMinimap, forceLook, gridVisible, setGrid, tileAtScreen, type Cam } from "./render/map";
 import { atlasEntries, citySprite, fortSprite, portraitFrame, treeSprite, type CityLook } from "./render/paint";
 
@@ -136,6 +137,13 @@ interface UI {
   autoEnd: boolean;
   loadPct: number;
   musicTurn: number;
+  techGoal: string | null;
+  techZoom: number;
+  techPan: { x: number; y: number };
+  unmetOpen: boolean;
+  quickCombat: boolean;
+  dismissed: string[];
+  noteAt: number;
 }
 
 const ui: UI = {
@@ -165,6 +173,13 @@ const ui: UI = {
   autoEnd: false,
   loadPct: 0,
   musicTurn: 0,
+  techGoal: null,
+  techZoom: 1,
+  techPan: { x: 0, y: 0 },
+  unmetOpen: false,
+  quickCombat: false,
+  dismissed: [],
+  noteAt: 0,
 };
 
 export function reportError(text: string) {
@@ -200,7 +215,7 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
         }
         const city = ui.screen === "city" ? ui.g.cities.find((c) => c.id === (ui.city ?? human(ui.g!).capitalId)) : null;
         const drawT = performance.now();
-        drawMap(ctx, ui.g, ui.cam, { hover: ui.hover, reach: reach(), attack: attacks(), pulse: t / 400, selected: ui.sel, worked: city ? new Set(city.worked) : undefined });
+        drawMap(ctx, ui.g, ui.cam, { hover: ui.hover, reach: reach(), attack: attacks(), pulse: t / 400, selected: ui.sel, worked: city ? new Set(city.worked) : undefined, yields: ui.yieldsOn });
         (window as unknown as { __spocDraw?: number }).__spocDraw = performance.now() - drawT;
       }
       if (ui.dirty) {
@@ -223,6 +238,30 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
   };
   requestAnimationFrame(loop);
   root.addEventListener("click", (ev) => onClick(ev, canvas));
+  root.addEventListener("contextmenu", (ev) => {
+    const note = (ev.target as HTMLElement).closest(".notice") as HTMLElement | null;
+    if (!note) return;
+    ev.preventDefault();
+    ui.dismissed.push(note.dataset.id || "");
+    ui.dirty = true;
+  });
+  root.addEventListener("wheel", (ev) => {
+    if (ui.screen !== "tech") return;
+    ev.preventDefault();
+    ui.techZoom = Math.max(0.6, Math.min(1.6, ui.techZoom * (ev.deltaY > 0 ? 0.92 : 1.08)));
+    ui.dirty = true;
+  }, { passive: false });
+  let techDrag: { x: number; y: number; px: number; py: number } | null = null;
+  root.addEventListener("pointerdown", (ev) => {
+    if (ui.screen !== "tech" || !(ev.target as HTMLElement).closest("#techwrap")) return;
+    techDrag = { x: ev.clientX, y: ev.clientY, px: ui.techPan.x, py: ui.techPan.y };
+  });
+  root.addEventListener("pointermove", (ev) => {
+    if (!techDrag) return;
+    ui.techPan = { x: techDrag.px + ev.clientX - techDrag.x, y: techDrag.py + ev.clientY - techDrag.y };
+    ui.dirty = true;
+  });
+  root.addEventListener("pointerup", () => { techDrag = null; });
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   canvas.addEventListener("pointerdown", (e) => {
     if (e.button === 2 || e.button === 1) ui.drag = { x: e.clientX, y: e.clientY, cx: ui.cam.x, cy: ui.cam.y, moved: false };
@@ -270,13 +309,18 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
   });
   loadVolume();
   loadMusicPrefs();
+  setMusicMaster(masterNow());
+  try { ui.quickCombat = localStorage.getItem("spoc-quick") === "1"; } catch { /* ignore */ }
   onCreditsLoaded(() => { ui.dirty = true; });
   playMenuMusic();
   root.addEventListener("input", (ev) => {
     const el = ev.target as HTMLInputElement;
     if (el.id === "mapsize") ui.size = (el.value as UI["size"]) || "normal";
-    if (el.dataset.opt === "master" || el.dataset.opt === "effects") setVolume(Number(el.value) / 100);
+    if (el.id === "seed") ui.seed = el.value;
+    if (el.dataset.opt === "master") { setMaster(Number(el.value) / 100); setMusicMaster(Number(el.value) / 100); }
+    if (el.dataset.opt === "effects") setVolume(Number(el.value) / 100);
     if (el.dataset.opt === "music") setMusicVolume(Number(el.value) / 100);
+    if (el.dataset.act === "anim-pick") setAnim((el.value as "normal" | "fast" | "off") || "normal");
   });
   paint(root);
 }
@@ -336,37 +380,50 @@ function paint(root: HTMLElement) {
   const turns = researchTurns(g, p);
   const decision = nextDecision(g, p, { defer: ui.skip, crisis: ui.ack });
   const faithName = FAITH_BY[p.stateFaith]?.name ?? "Faith";
-  const noted = g.log.filter((line) => line.toast || line.kind === "war" || line.kind === "bad");
+  const noted = g.log.filter((line) => (line.toast || line.kind === "war" || line.kind === "bad") && !ui.dismissed.includes(`${line.turn}:${line.text}`));
   const notes: typeof noted = [];
-  for (const line of noted) if (notes[notes.length - 1]?.text !== line.text) notes.push(line);
-  notes.splice(0, Math.max(0, notes.length - 3));
+  const seenNote = new Set<string>();
+  for (const line of noted) {
+    const key = `${line.turn}:${line.text}`;
+    if (seenNote.has(key)) continue;
+    seenNote.add(key);
+    notes.push(line);
+  }
+  notes.splice(0, Math.max(0, notes.length - 5));
+  const noteKey = notes.map((line) => line.text).join("|");
+  if (noteKey !== ui.note) {
+    ui.note = noteKey;
+    ui.noteAt = performance.now();
+  }
+  const fresh = performance.now() - ui.noteAt < 4000;
   hud.innerHTML = `
     <div class="topbar ${ui.screen === "none" ? "" : "hide"}">
-      <span class="ychip" title="Gold ${Math.round(p.gold)}. ${led.net >= 0 ? "+" : ""}${Math.round(led.net)} per turn.">${svg("gold")}<b>${Math.round(p.gold)}</b><small>${led.net >= 0 ? "+" : ""}${Math.round(led.net)}</small></span>
-      <span class="ychip" title="Science ${Math.round(led.science)} per turn.${tech ? ` Researching ${tech.name}, ${turns} turns.` : " No research selected."}">${svg("science")}<b>${Math.round(led.science)}</b></span>
-      <span class="ychip" title="Culture ${Math.round(p.culture)}. ${Math.round(led.culture)} per turn.">${svg("culture")}<b>${Math.round(led.culture)}</b></span>
-      <span class="ychip" title="Faith ${Math.round(p.faith)}. ${Math.round(led.faith)} per turn. State rite: ${esc(faithName)}.">${svg("faith")}<b>${Math.round(led.faith)}</b></span>
-      <span class="ychip" title="${esc(meterTip(p))}">${svg("mood")}<b>${Math.round(mindOf(p).meters.mood)}</b></span>
-      <span class="ychip" title="Legitimacy ${Math.round(led.legitimacy)}.">${svg("law")}<b>${Math.round(led.legitimacy)}</b></span>
-      <span class="ychip" title="${esc(eraName(g.turn, p))} era. Turn ${g.turn}.">${esc(eraName(g.turn, p))} · <b>${g.turn}</b></span>
+      <span class="ychip" title="Gold ${Math.round(p.gold)}. ${led.net >= 0 ? "+" : ""}${Math.round(led.net)} per turn.">${icon("gold")}<b>${Math.round(p.gold)}</b><small>${led.net >= 0 ? "+" : ""}${Math.round(led.net)}</small></span>
+      <span class="ychip" title="Science ${Math.round(led.science)} per turn.${tech ? ` Researching ${tech.name}, ${turns} turns.` : " No research selected."}">${icon("science")}<b>${Math.round(led.science)}</b></span>
+      <span class="ychip" title="Culture ${Math.round(p.culture)}. ${Math.round(led.culture)} per turn.">${icon("culture")}<b>${Math.round(led.culture)}</b></span>
+      <span class="ychip" title="Faith ${Math.round(p.faith)}. ${Math.round(led.faith)} per turn. State rite: ${esc(faithName)}.">${icon("faith")}<b>${Math.round(led.faith)}</b></span>
+      <span class="ychip" title="${esc(meterTip(p))}">${icon("mood")}<b>${Math.round(mindOf(p).meters.mood)}</b></span>
+      <span class="ychip" title="Legitimacy ${Math.round(led.legitimacy)}.">${icon("law")}<b>${Math.round(led.legitimacy)}</b></span>
+      <button class="ychip" data-act="record" title="Victory progress. Turn ${g.turn}, ${esc(eraName(g.turn, p))} era.">${esc(eraName(g.turn, p))} · <b>${g.turn}</b></button>
     </div>
-    ${(() => { const clerkText = g.victory ? g.victory.text : decision ? `${decision.prompt}${decision.advice ? " " + decision.advice : ""}` : clerk(g, p); return clerkText ? `<div class="clerk ${ui.screen === "none" ? "" : "hide"}" title="${esc(decision?.advice ?? "")}">${esc(clerkText)}</div>` : ""; })()}
+    ${(() => { const goal = g.turn <= 20 ? objectiveLine(g, p) : ""; const clerkText = g.victory ? "" : decision ? decision.prompt : clerk(g, p); const hide = ui.screen === "none" ? "" : "hide"; return `${clerkText ? `<div class="clerk ${hide}">${esc(clerkText)}</div>` : ""}${goal && !g.victory ? `<div class="goal ${hide}">${esc(goal)}</div>` : ""}`; })()}
+    ${g.victory ? endScreen(g, p) : ""}
     ${ui.war ? `<div class="warask"><b>Declare war?</b><p>True legitimacy −8. Consent −6. The attack happens when you confirm.</p><button data-act="war-yes">Declare and attack</button> <button data-act="war-no">Stand down</button></div>` : ""}
     <div class="advisors ${ui.screen === "city" ? "hide" : ""}">
-      <button data-act="treasury" title="Domestic. Tax, budget, and the treasury.">${svg("order")}</button>
-      <button data-act="trade" title="Trade. Routes and gold.">${svg("gold")}</button>
-      <button data-act="order" title="Military. Host, legitimacy, unrest.">${svg("fortify")}</button>
-      <button data-act="diplo" title="Foreign. Met nations, union, war.">${svg("culture")}</button>
-      <button data-act="creed" title="Culture. Creeds and policies.">${svg("faith")}</button>
-      <button data-act="tech" title="Science. Research.">${svg("science")}</button>
-      <button data-act="faith" title="Faiths and the state rite.">${svg("faith")}</button>
-      <button data-act="institutions" title="Institutions and their levers.">${svg("law")}</button>
-      <button data-act="people" title="People. Count, identity, diaspora.">${svg("mood")}</button>
-      <button data-act="pause" title="Menu. Save, load, options.">${svg("menu")}</button>
+      <button data-act="treasury" title="Domestic. Tax, budget, and the treasury.">${icon("domestic")}</button>
+      <button data-act="trade" title="Trade. Routes and gold.">${icon("trade")}</button>
+      <button data-act="order" title="Military. Host, legitimacy, unrest.">${icon("military")}</button>
+      <button data-act="diplo" title="Foreign. Met nations, union, war.">${icon("foreign")}</button>
+      <button data-act="creed" title="Culture. Creeds and policies.">${icon("creed")}</button>
+      <button data-act="tech" title="Science. Research.">${icon("research")}</button>
+      <button data-act="faith" title="Faiths and the state rite.">${icon("rite")}</button>
+      <button data-act="institutions" title="Institutions and their levers.">${icon("institutions")}</button>
+      <button data-act="people" title="People. Count, identity, diaspora.">${icon("people")}</button>
+      <button data-act="pause" title="Menu. Save, load, options.">${icon("menu")}</button>
     </div>
-    <div class="notices ${ui.screen === "city" ? "hide" : ""}">${notes.map((line) => `<button class="notice" data-act="note" title="${esc(line.text)}">${esc(line.text)}</button>`).join("")}</div>
-    <div class="unitdock ${ui.screen === "city" ? "hide" : ""}"><div class="unitpanel">${dockCard(g, p)}</div></div>
-    <div class="corner ${ui.screen === "city" ? "hide" : ""}">
+    <div class="notices ${ui.screen === "city" || g.victory ? "hide" : ""}">${notes.map((line) => `<button class="notice ${fresh ? "open" : ""}" data-act="note" data-id="${esc(`${line.turn}:${line.text}`)}" title="${esc(line.text)}"><span class="noteicon">${icon(noteKind(line.text))}</span><span class="notetext">${esc(line.text)}</span></button>`).join("")}</div>
+    <div class="unitdock ${ui.screen === "city" || g.victory ? "hide" : ""}"><div class="unitpanel">${dockCard(g, p)}</div></div>
+    <div class="corner ${ui.screen === "city" || g.victory ? "hide" : ""}">
       <button class="enter" data-act="end" title="${esc(decision?.advice ?? "End the turn.")}">${decision ? esc(decision.button) : "Next Turn"}</button>
       <div class="miniframe">
         <canvas id="minimap" width="220" height="140" title="Minimap. Terrain, borders, and cities."></canvas>
@@ -422,7 +479,8 @@ function dockCard(g: Game, p: Player) {
         <div class="mini ustatline"><span>${u.hp} health</span><span>${u.moves} moves</span>${u.fortify ? "<span>fortified</span>" : ""}${cohortMen(u.kind) ? `<span>${formatMen(cohortMen(u.kind))}</span>` : ""}</div>
         ${strike ? `<div class="mini">${esc(strike)}</div>` : ""}
       </div>
-      <div class="uacts">${orders.map((o) => `<button class="ubtn" data-act="${o.act}" ${o.id ? `data-id="${esc(o.id)}"` : ""} title="${esc(o.hint)}">${svg(o.act)}</button>`).join("")}</div>
+      <div class="uacts">${orders.map((o) => `<button class="ubtn" data-act="${o.act}" ${o.id ? `data-id="${esc(o.id)}"` : ""} title="${esc(o.hint)}">${icon(o.act)}</button>`).join("")}</div>
+      <div class="promos" title="Promotions">${u.promo.length ? u.promo.map((id) => `<span class="promo">${icon("promo")}${esc(id)}</span>`).join("") : `<span class="promo empty">${icon("promo")}No promotion</span>`}</div>
     </div>`;
   }
   if (city && city.ownerId === p.id) {
@@ -434,7 +492,7 @@ function dockCard(g: Game, p: Player) {
       <div class="row"><button data-act="city">City screen</button>${focuses.map((id) => `<button data-act="focus" data-id="${id}" title="Work the city for ${id}">${id === "prod" ? "Hammers" : id[0].toUpperCase() + id.slice(1)}</button>`).join("")}</div></div>`;
   }
   if (tile) return `<div class="card"><h3>Tile</h3><div class="mini">${describeTile(g, p, tile).map(esc).join(" · ")}</div></div>`;
-  return `<div class="card"><h3>${esc(tribeOf(p)?.name ?? CIV_BY[p.civId]?.name ?? "")}</h3><div class="mini">Select a unit. Right-drag to pan. The wheel zooms.</div></div>`;
+  return `<div class="card"><h3>${esc(tribeOf(p)?.name ?? CIV_BY[p.civId]?.name ?? "")}</h3><div class="mini">No unit selected.</div></div>`;
 }
 
 function canTakePolicy(p: Player, pol: { id: string; opener?: boolean; tree: string; finisher?: boolean }) {
@@ -486,38 +544,41 @@ function diploActs(g: Game, p: Player, o: Player) {
 function emblem(id: string, color: string) {
   let h = 0;
   for (const c of id) h = (h * 33 + c.charCodeAt(0)) >>> 0;
-  const mark = [
-    `<path d="M24 10l5 12h-10z" fill="#f4ead7"/>`,
-    `<circle cx="24" cy="22" r="8" fill="none" stroke="#f4ead7" stroke-width="2.4"/>`,
-    `<path d="M15 30V16h18v14M20 16v-4h8v4" fill="none" stroke="#f4ead7" stroke-width="2.2"/>`,
-    `<path d="M14 28l10-16 10 16z" fill="none" stroke="#f4ead7" stroke-width="2.2"/>`,
-  ][h % 4];
-  return `<svg class="emblem" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="10" fill="${color}"/>${mark}</svg>`;
+  const field = color || "#6a5434";
+  const charge = ["#f4ead7", "#e6c56a", "#d7c4a2", "#f0d48a"][h % 4];
+  const marks = [
+    `<path d="M24 8l4 10h-8z" fill="${charge}"/><path d="M16 34V20h16v14" fill="none" stroke="${charge}" stroke-width="2"/>`,
+    `<circle cx="24" cy="22" r="8" fill="none" stroke="${charge}" stroke-width="2.4"/><circle cx="24" cy="22" r="3" fill="${charge}"/>`,
+    `<path d="M14 30l10-18 10 18z" fill="none" stroke="${charge}" stroke-width="2.2"/><path d="M24 16v14" stroke="${charge}" stroke-width="1.6"/>`,
+    `<path d="M15 16h18v4H15zm3 4h12v12H18z" fill="none" stroke="${charge}" stroke-width="2"/>`,
+    `<path d="M24 10v26M14 22h20" stroke="${charge}" stroke-width="2.4"/>`,
+    `<path d="M16 32c2-10 6-16 8-16s6 6 8 16" fill="none" stroke="${charge}" stroke-width="2.2"/>`,
+  ];
+  const mark = marks[h % marks.length];
+  const band = h % 2 ? `<path d="M8 8h32v8H8z" fill="${charge}" opacity="0.35"/>` : `<path d="M8 32h32v8H8z" fill="${charge}" opacity="0.28"/>`;
+  return `<svg class="emblem" viewBox="0 0 48 48" aria-hidden="true"><path d="M8 6h32v22c0 10-8 16-16 18C16 44 8 38 8 28z" fill="${field}" stroke="#f0e2b0" stroke-width="1.6"/>${band}${mark}</svg>`;
 }
 
-function svg(name: string) {
-  const paths: Record<string, string> = {
-    gold: `<circle cx="12" cy="12" r="7" fill="#e6c56a" stroke="#6b4e16" stroke-width="1.4"/>`,
-    mood: `<circle cx="12" cy="12" r="7" fill="none" stroke="#e6c56a" stroke-width="1.5"/><path d="M8.5 13.5c1.2 1.6 5.8 1.6 7 0" fill="none" stroke="#e6c56a" stroke-width="1.4"/><circle cx="9.2" cy="10" r="0.9" fill="#e6c56a"/><circle cx="14.8" cy="10" r="0.9" fill="#e6c56a"/>`,
-    menu: `<path d="M5 7h14M5 12h14M5 17h14" stroke="#f0e2b0" stroke-width="1.7"/>`,
-    science: `<path d="M9 4h6v3a4 4 0 0 1-2 3.4V14h2v2H9v-2h2v-3.6A4 4 0 0 1 9 7V4z" fill="#9fd0ff"/>`,
-    faith: `<path d="M12 3l2 6h6l-5 4 2 6-5-3.5L7 19l2-6-5-4h6z" fill="#f0e2b0"/>`,
-    culture: `<path d="M6 16c2-6 4-8 6-8s4 2 6 8" fill="none" stroke="#e7c2d4" stroke-width="1.6"/><circle cx="12" cy="8" r="2" fill="#e7c2d4"/>`,
-    order: `<path d="M5 7h14v3H5zM8 10v7h3v-7M13 10v7h3v-7" fill="none" stroke="#d7c4a2" stroke-width="1.5"/>`,
-    law: `<path d="M12 4v14M6 8h12M8 8l-2 6h4L8 8zm8 0l-2 6h4l-2-6z" fill="none" stroke="#f0e2b0" stroke-width="1.4"/>`,
-    found: `<path d="M4 18V9l8-5 8 5v9H4z" fill="none" stroke="currentColor" stroke-width="1.6"/>`,
-    job: `<path d="M4 16l6-6 2 2-6 6H4v-2zm8-8l2-2 3 3-2 2" fill="none" stroke="currentColor" stroke-width="1.6"/>`,
-    fortify: `<path d="M12 3l7 3v6c0 4-3 6-7 8-4-2-7-4-7-8V6z" fill="none" stroke="currentColor" stroke-width="1.6"/>`,
-    sleep: `<path d="M16 6a6 6 0 1 1-8 8 5 5 0 0 0 8-8z" fill="currentColor"/>`,
-    skip: `<path d="M7 6v12l8-6z" fill="currentColor"/>`,
-    wake: `<circle cx="12" cy="12" r="3.2" fill="currentColor"/><path d="M12 4v2M12 18v2M4 12h2M18 12h2M6 6l1.5 1.5M16.5 16.5L18 18M18 6l-1.5 1.5M7.5 16.5L6 18" stroke="currentColor"/>`,
-    raid: `<circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 8l8 8" stroke="currentColor"/>`,
-    pillage: `<path d="M12 4c2 3 4 4 4 7a4 4 0 1 1-8 0c0-3 2-4 4-7z" fill="currentColor"/>`,
-    embark: `<path d="M3 14c2 2 4 2 6 0s4-2 6 0 4 2 6 0" fill="none" stroke="currentColor" stroke-width="1.6"/>`,
-    disband: `<path d="M7 7l10 10M17 7L7 17" stroke="currentColor" stroke-width="1.7"/>`,
-  };
-  const body = paths[name] ?? paths.job;
-  return `<svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
+function techMark(id: string) {
+  let h = 0;
+  for (const c of id) h = (h * 33 + c.charCodeAt(0)) >>> 0;
+  const marks = [
+    `<circle cx="12" cy="12" r="6" fill="none" stroke="#6b4e16" stroke-width="1.6"/>`,
+    `<path d="M6 16l6-10 6 10z" fill="none" stroke="#6b4e16" stroke-width="1.6"/>`,
+    `<path d="M7 7h10v10H7z" fill="none" stroke="#6b4e16" stroke-width="1.6"/>`,
+    `<path d="M12 5v14M5 12h14" stroke="#6b4e16" stroke-width="1.6"/>`,
+    `<path d="M6 17c2-8 4-10 6-10s4 2 6 10" fill="none" stroke="#6b4e16" stroke-width="1.6"/>`,
+    `<path d="M8 8h8v3H8zm2 3v6h4v-6" fill="none" stroke="#6b4e16" stroke-width="1.5"/>`,
+  ];
+  return `<svg viewBox="0 0 24 24" aria-hidden="true">${marks[h % marks.length]}<circle cx="${6 + (h % 12)}" cy="${6 + ((h >> 3) % 12)}" r="1.4" fill="#6b4e16"/></svg>`;
+}
+
+function unlockIcons(extras: string[]) {
+  return extras.slice(0, 3).map((extra) => {
+    const t = extra.toLowerCase();
+    const name = /horse/.test(t) ? "horses" : /iron/.test(t) ? "iron" : /farm|wheat|granary/.test(t) ? "wheat" : /fish|harbor|naval/.test(t) ? "fish" : /archer|warrior|spear|unit|sword/.test(t) ? "military" : /trade|route/.test(t) ? "trade" : /faith|temple|shrine/.test(t) ? "faith" : "built";
+    return `<span class="unlock" title="${esc(extra)}">${icon(name)}</span>`;
+  }).join("");
 }
 
 function sheet(g: Game, p: Player) {
@@ -649,7 +710,7 @@ function orderSheet(g: Game, p: Player) {
       ${g.turn >= o.musterLock && o.muster !== "elite" ? `<button data-act="muster" data-id="elite">Household warriors</button>` : ""}
       ${o.feudal && p.gold >= 90 && o.legitimacy >= 40 ? `<button data-act="writ">Restore the writ (90g)</button>` : ""}
     </div>
-    <h3>The laws, and who believes them</h3>
+    <h3>Laws and faction consent</h3>
     <p class="mini">Proclaiming laws (25 gold) changes consent for a few turns. Merit does not change.</p>
     ${p.gold >= 25 ? `<button data-act="proclaim">Proclaim the laws (25g)</button>` : ""}
     <div class="grid4" style="margin-top:12px">
@@ -825,22 +886,62 @@ function creedSheet(g: Game, p: Player) {
     </div>`;
 }
 
+function techPath(p: Player, id: string) {
+  const out: string[] = [];
+  const walk = (tid: string) => {
+    if (p.techs.includes(tid) || out.includes(tid)) return;
+    for (const pre of TECH_BY[tid]?.prereqs ?? []) walk(pre);
+    out.push(tid);
+  };
+  walk(id);
+  return out;
+}
+
 function techSheet(g: Game, p: Player) {
   const avail = new Set(availableTechs(p).map((t) => t.id));
   const eras = ["ancient", "classical", "medieval", "renaissance", "industrial", "modern", "thesis"];
-  const maxCol = Math.max(...TECHS.map((t) => t.col), 1);
-  const maxRow = Math.max(...TECHS.map((t) => t.row), 1);
-  return `<div class="sheethead"><h2>Technology</h2><button data-act="close">Close</button></div>
-    <p class="mini">Ancient, Classical, Medieval, Early Modern, Industrial, Modern.</p>
-    <div class="techwrap"><div class="techs" style="width:${(maxCol + 2) * 168}px;height:${(maxRow + 2) * 92}px">
-    <svg width="${(maxCol + 2) * 168}" height="${(maxRow + 2) * 92}" style="position:absolute;inset:0">${TECHS.flatMap((t) => t.prereqs.map((pre) => { const a = TECH_BY[pre]; if (!a) return ""; const lit = p.techs.includes(t.id) || p.research === t.id; return `<line x1="${a.col * 168 + 150}" y1="${a.row * 92 + 36}" x2="${t.col * 168}" y2="${t.row * 92 + 36}" stroke="${lit ? "#b08a3e" : "#c4b48a"}" stroke-width="2"/>`; })).join("")}</svg>
+  const colW = 210;
+  const cardW = 168;
+  const cardH = 86;
+  const placed = new Map<string, { x: number; y: number }>();
+  eras.forEach((era, ei) => {
+    const list = TECHS.filter((t) => t.era === era);
+    list.forEach((t, i) => placed.set(t.id, { x: 18 + ei * colW, y: 42 + i * (cardH + 16) }));
+  });
+  const width = eras.length * colW + 24;
+  const height = Math.max(...eras.map((era) => TECHS.filter((t) => t.era === era).length)) * (cardH + 16) + 56;
+  const lines = TECHS.flatMap((t) => t.prereqs.map((pre) => {
+    const a = placed.get(pre);
+    const b = placed.get(t.id);
+    if (!a || !b) return "";
+    const y1 = a.y + cardH / 2;
+    const y2 = b.y + cardH / 2;
+    const lit = p.techs.includes(t.id) || p.research === t.id || ui.techGoal === t.id;
+    const stroke = lit ? "#b08a3e" : "#c4b48a";
+    if (Math.abs(a.x - b.x) < 8) {
+      const gutter = a.x + cardW + 14;
+      return `<path d="M${a.x + cardW} ${y1} H${gutter} V${y2} H${b.x + cardW}" fill="none" stroke="${stroke}" stroke-width="2"/>`;
+    }
+    if (b.x > a.x) {
+      const gutter = Math.round((a.x + cardW + b.x) / 2);
+      return `<path d="M${a.x + cardW} ${y1} H${gutter} V${y2} H${b.x}" fill="none" stroke="${stroke}" stroke-width="2"/>`;
+    }
+    const gutter = Math.round((b.x + cardW + a.x) / 2);
+    return `<path d="M${a.x} ${y1} H${gutter} V${y2} H${b.x + cardW}" fill="none" stroke="${stroke}" stroke-width="2"/>`;
+  })).join("");
+  const turns = researchTurns(g, p);
+  return `<div class="sheethead"><h2>${icon("research")} Technology</h2><button data-act="close">Close</button></div>
+    <p class="mini">Click a tech to research it. A later tech queues the missing prerequisites. Wheel zooms. Drag pans.</p>
+    <div class="techwrap" id="techwrap"><div class="techs" style="width:${width}px;height:${height}px;transform:translate(${ui.techPan.x}px,${ui.techPan.y}px) scale(${ui.techZoom})">
+    <svg width="${width}" height="${height}" style="position:absolute;inset:0">${lines}</svg>
+    ${eras.map((era, ei) => `<div class="eraband" style="left:${12 + ei * colW}px">${era === "renaissance" ? "Early Modern" : era === "thesis" ? "Thesis" : era[0].toUpperCase() + era.slice(1)}</div>`).join("")}
     ${TECHS.map((t) => {
+      const pos = placed.get(t.id)!;
       const on = p.techs.includes(t.id);
       const now = p.research === t.id;
       const lock = !on && !avail.has(t.id) && t.cost > 0;
-      const open = avail.has(t.id) && !on && !now;
-      const tag = open ? "button" : "div";
-      return `<${tag} class="tech ${on ? "on" : ""} ${now ? "now" : ""} ${lock ? "lock" : ""}" style="left:${t.col * 168}px;top:${28 + t.row * 92}px" ${open ? `data-act="research" data-id="${t.id}"` : ""} title="${esc(t.blurb)} ${t.extras.join(", ")}"><b>${esc(t.name)}</b><br>${on ? "known" : now ? "researching" : t.cost + " beakers"}</${tag}>`;
+      const state = on ? "known" : now ? `${turns ?? "?"} turns` : lock ? "locked" : `${t.cost} beakers`;
+      return `<button class="tech ${on ? "on" : ""} ${now ? "now" : ""} ${lock ? "lock" : ""}" style="left:${pos.x}px;top:${pos.y}px;width:${cardW}px;height:${cardH}px" data-act="research" data-id="${t.id}" title="${esc(t.blurb)} ${esc(t.extras.join(", "))}"><span class="techicon">${techMark(t.id)}</span><b>${esc(t.name)}</b><br>${state}<span class="unlocks">${unlockIcons(t.extras)}</span></button>`;
     }).join("")}</div></div>`;
 }
 
@@ -887,8 +988,9 @@ function citySheet(g: Game, p: Player) {
         <p>Science <b>${rep.yields.sci}</b> · Culture <b>${rep.yields.cul}</b> · Faith <b>${rep.yields.faith}</b> · Strength <b>${rep.strength}</b></p>
         <p class="mini">Culture mix: ${esc(mixLine(g, city.id) || "not yet counted")}.</p>
         <h3>Worked tiles</h3>
-        <ul class="workedlist">${city.worked.map((i) => { const tile = g.tiles[i]; return tile ? `<li>${tile.q}, ${tile.r} · ${esc(tile.terrain)}${tile.feature && tile.feature !== "none" ? ` · ${esc(tile.feature)}` : ""}</li>` : ""; }).join("") || "<li>No tiles assigned.</li>"}</ul>
+        <ul class="workedlist">${city.worked.map((i) => { const tile = g.tiles[i]; if (!tile) return ""; const y = tileYield(g, p, tile, gatherMods(g, p)); const ter = tile.elev === "mountain" ? "Mountain" : `${TERRAIN[tile.terrain]?.name ?? tile.terrain}${tile.elev === "hill" ? " hill" : ""}`; const feat = tile.feature && tile.feature !== "none" ? ` · ${FEATURES[tile.feature]?.name ?? tile.feature}` : ""; return `<li>${esc(ter)}${esc(feat)} · ${icon("food")}${y.food} ${icon("prod")}${y.prod} ${icon("gold")}${y.gold}</li>`; }).join("") || "<li>No tiles assigned.</li>"}</ul>
         <button data-act="close">Return to Map</button>
+        ${city.queue.length ? "" : `<p>Choose production.</p><button data-act="suggest" data-id="${city.id}">${esc(suggestBuild(g, p, city))}</button>`}
         <div class="row">
           <button data-act="tenure" data-id="free">Free holdings</button>
           <button data-act="tenure" data-id="noble">Noble estates</button>
@@ -950,19 +1052,24 @@ function instActs(p: Player, id: "church" | "university", body: Player["order"][
 function diploSheet(g: Game, p: Player) {
   const others = g.players.filter((o) => o.id !== p.id);
   const offers = g.offers.filter((o) => o.toId === p.id);
-  const focus = others.find((o) => o.id === ui.diplo) ?? others.find((o) => p.met.includes(o.id)) ?? others[0];
+  const met = others.filter((o) => p.met.includes(o.id));
+  const unmet = others.filter((o) => !p.met.includes(o.id));
+  const focus = others.find((o) => o.id === ui.diplo) ?? met[0] ?? null;
   const mood = focus ? Math.max(-100, Math.min(100, Math.round(p.opinion[focus.id] ?? 0))) : 0;
-  return `<div class="sheethead"><h2>Diplomacy</h2><button data-act="close">Close</button></div>
-    ${focus ? `<div class="diplolead">${emblem(focus.tribeId || focus.civId, CIV_BY[focus.civId]?.color ?? "#6a5434")}<div><b>${esc(civName(focus))}</b><div class="mini">${p.met.includes(focus.id) ? `${esc(CIV_BY[focus.civId]?.leader ?? "")} · mood ${mood} · power ${power(g, focus)}` : "Not yet met."}</div></div></div>` : ""}
+  const card = (o: Player) => {
+    const known = p.met.includes(o.id);
+    const shown = Math.max(-100, Math.min(100, Math.round(p.opinion[o.id] ?? 0)));
+    return `<div class="panel"><h3>${emblem(o.tribeId || o.civId, CIV_BY[o.civId]?.color ?? tribeOf(o)?.color ?? "#6a5434")} <span style="color:${CIV_BY[o.civId]?.color}">${esc(civName(o))}</span></h3>
+      <div class="mini">${known ? `${esc(CIV_BY[o.civId]?.leader ?? "")} · mood ${shown} · power ${power(g, o)} · distance ${unifyDistance(p, o)}` : "Not yet met."}</div>
+      <div class="row">${known ? diploActs(g, p, o) : unmetActs(p, o)}</div>
+    </div>`;
+  };
+  return `<div class="sheethead"><h2>${icon("foreign")} Diplomacy</h2><button data-act="close">Close</button></div>
+    ${focus && p.met.includes(focus.id) ? `<div class="diplolead">${emblem(focus.tribeId || focus.civId, CIV_BY[focus.civId]?.color ?? "#6a5434")}<div><b>${esc(civName(focus))}</b><div class="mini">${esc(CIV_BY[focus.civId]?.leader ?? "")} · mood ${mood} · power ${power(g, focus)}</div><div class="row">${diploActs(g, p, focus)}</div></div></div>` : `<p class="mini">No nation has been met yet.</p>`}
     ${offers.map((o) => `<p>${esc(o.text)} <button data-act="accept" data-id="${o.id}">Accept</button> <button data-act="reject" data-id="${o.id}">Refuse</button></p>`).join("")}
-    <div class="grid3">${others.map((o) => {
-      const met = p.met.includes(o.id);
-      const shown = Math.max(-100, Math.min(100, Math.round(p.opinion[o.id] ?? 0)));
-      return `<div class="panel"><h3 style="color:${CIV_BY[o.civId]?.color}">${esc(civName(o))}</h3>
-        <div class="mini">${met ? `${CIV_BY[o.civId]?.leader} · mood ${shown} · power ${power(g, o)} · distance ${unifyDistance(p, o)}` : "Not yet met."}</div>
-        <div class="row">${met ? diploActs(g, p, o) : unmetActs(p, o)}</div>
-      </div>`;
-    }).join("")}</div>`;
+    <div class="grid3">${met.filter((o) => o.id !== focus?.id).map(card).join("")}</div>
+    <button data-act="unmet">${ui.unmetOpen ? "Hide unmet" : `Unmet (${unmet.length})`}</button>
+    ${ui.unmetOpen ? `<div class="grid3">${unmet.map(card).join("")}</div>` : ""}`;
 }
 
 function tradeSheet(g: Game, p: Player) {
@@ -977,9 +1084,35 @@ function tradeSheet(g: Game, p: Player) {
     ${routes.length < tradeSlots(g, p) ? `<div class="row">${mine.map((c) => g.cities.filter((o) => o.id !== c.id && !g.routes.some((r) => r.ownerId === p.id && ((r.fromId === c.id && r.toId === o.id) || (r.fromId === o.id && r.toId === c.id)))).map((o) => `<button data-act="route" data-from="${c.id}" data-to="${o.id}">${esc(c.name)} to ${esc(o.name)}</button>`).join("")).join("")}</div>` : ""}`;
 }
 
+function objectiveLine(g: Game, p: Player) {
+  const cities = citiesOf(g, p.id);
+  if (!cities.length) return "Found your capital.";
+  if (cities.length < 2) return "Found a second city.";
+  if (!p.techs.includes("bronzeWorking")) return "Research Bronze Working.";
+  if (!p.research) return "Choose research.";
+  const tech = TECH_BY[p.research];
+  return tech ? `Research ${tech.name}.` : "Choose research.";
+}
+
+function endScreen(g: Game, p: Player) {
+  const v = g.victory!;
+  const title = v.kind === "defeat" ? "Defeat" : v.kind === "domination" ? "Domination victory" : v.kind === "science" ? "Science victory" : "Score result";
+  const ended = g.turn > 300 ? 300 : g.turn;
+  return `<div class="endscreen"><h2>${title}</h2><p>${esc(v.text)}</p>
+    <p>Turn ${ended}. Cities ${citiesOf(g, p.id).length}. Score ${scoreOf(g, p)}. People ${peopleCount(g, p)}.</p>
+    <div class="row"><button data-act="record">Victory progress</button><button data-act="exit-menu">Main menu</button></div></div>`;
+}
+
 function recordSheet(g: Game, p: Player) {
-  return `<button class="ghost" data-act="close">Close</button><h2>Victory and status</h2>
-    <p>Domination: hold every original capital. Science: research the Continuity Thesis and build the Engine. Culture and congress victories are not available.</p>
+  const caps = g.players.filter((o) => o.originalCapitalId);
+  const held = caps.filter((o) => g.cities.find((c) => c.id === o.originalCapitalId)?.ownerId === p.id).length;
+  const leader = [...g.players].filter((o) => !o.eliminated).sort((a, b) => scoreOf(g, b) - scoreOf(g, a))[0];
+  const thesis = p.techs.includes("continuityThesis");
+  const engine = g.cities.some((c) => c.ownerId === p.id && c.buildings.includes("continuityEngine"));
+  return `<button class="ghost" data-act="close">Close</button><h2>Victory progress</h2>
+    <p>Domination: ${held} of ${caps.length} original capitals held. Leader: ${esc(leader ? civName(leader) : "none")}.</p>
+    <p>Science: Continuity Thesis ${thesis ? "researched" : "not researched"}. Continuity Engine ${engine ? "built" : "not built"}.</p>
+    <p>Turn ${g.turn} of 300. Score ${scoreOf(g, p)}. Leader score ${leader ? scoreOf(g, leader) : 0}.</p>
     ${g.players.map((o) => `<p><b>${esc(civName(o))}</b> · score ${scoreOf(g, o)} · cities ${citiesOf(g, o.id).length} · techs ${o.techs.length} · host ${formatMen(hostOf(g, o).cap)} cap${o.eliminated ? " · fallen" : ""}</p>`).join("")}
     <h3>Tourism</h3>
     ${g.players.filter((o) => o.id !== p.id).map((o) => {
@@ -1016,13 +1149,13 @@ function saveSheet() {
 }
 
 function menuArt() {
-  return `<div class="menubg" aria-hidden="true"><div class="sky"></div><div class="ridge far"></div><div class="ridge near"></div></div>`;
+  return `<div class="menubg" aria-hidden="true"><div class="sky"></div><div class="sun"></div><div class="ridge far"></div><div class="ridge mid"></div><div class="ridge near"></div><div class="camp"></div></div>`;
 }
 
 function titleScreen() {
   if (ui.menu === "loading") {
     const row = ROSTER.find((r) => r.id === ui.civ);
-    return `${menuArt()}<div class="loadpanel"><div class="kicker">Loading</div><h2>${esc(row?.name ?? ui.civ)}</h2><p>${esc(row?.home ?? "")}. ${esc(row?.terrain ?? "")}.</p><p>Workers build farms, mines, and roads.</p><div class="loadbar"><i style="width:${ui.loadPct}%"></i></div></div>`;
+    return `${menuArt()}<div class="loadpanel"><div class="kicker">Loading</div><h2>${esc(row?.name ?? ui.civ)}</h2><p>${esc(row?.home ?? "")}. ${esc(row?.terrain ?? "")}.</p><div class="loadbar"><i style="width:${ui.loadPct}%"></i></div></div>`;
   }
   if (ui.menu === "setup") return setupScreen();
   if (ui.menu === "options") return `${menuArt()}${optionsPanel(false)}`;
@@ -1051,7 +1184,7 @@ function setupScreen() {
       <button data-act="advanced">${ui.advanced ? "Hide advanced" : "Advanced"}</button>
     </div>
     ${ui.advanced ? `<p class="mini">Difficulty follows the selected people. Map type is the standard continents map.</p>` : ""}
-    <div class="peoplegrid">${ROSTER.map((r) => `<button class="civ ${ui.civ === r.id ? "on" : ""}" data-act="pick" data-id="${r.id}" title="${esc(r.trait)}">${emblem(r.id, "#6a5434")}<b>${esc(r.name)}</b><span class="tags"><i>${esc(r.sphere)}</i><i>${esc(r.folk)}</i><i>${esc(r.difficulty)}</i></span><span class="clamp">${esc(r.home)}. ${esc(r.terrain)}. ${esc(r.trait)}</span></button>`).join("")}</div>
+    <div class="peoplescroll"><div class="peoplegrid">${ROSTER.map((r) => `<button class="civ ${ui.civ === r.id ? "on" : ""}" data-act="pick" data-id="${r.id}" title="${esc(r.trait)}">${emblem(r.id, tribeOf({ tribeId: r.id, civId: r.id })?.color ?? "#6a5434")}<b>${esc(r.name)}</b><span class="tags"><i>${esc(r.sphere)}</i><i>${esc(r.folk)}</i><i>${esc(r.difficulty)}</i></span><span class="clamp">${esc(r.home)}. ${esc(r.terrain)}. ${esc(r.trait)}</span></button>`).join("")}</div></div>
     <div class="setupfoot"><button data-act="menu">Back</button><button class="end" data-act="begin">Start Game</button></div>
   </div>`;
 }
@@ -1059,14 +1192,15 @@ function setupScreen() {
 function optionsPanel(inGame: boolean) {
   const tab = ui.optTab;
   const body = tab === "audio"
-    ? `<div class="optrow"><span>Master</span><input data-opt="master" type="range" min="0" max="100" value="${Math.round(volumeNow() * 100)}"></div>
+    ? `<div class="optrow"><span>Master</span><input data-opt="master" type="range" min="0" max="100" value="${Math.round(masterNow() * 100)}"></div>
        <div class="optrow"><span>Music</span><input data-opt="music" type="range" min="0" max="100" value="${Math.round(musicVolume() * 100)}"></div>
        <div class="optrow"><span>Effects</span><input data-opt="effects" type="range" min="0" max="100" value="${Math.round(volumeNow() * 100)}"></div>
-       <div class="optrow"><span>Music</span><button data-act="music-toggle">${musicEnabled() ? "On" : "Off"}</button></div>`
+       <div class="optrow"><span>Music</span><label class="check"><input data-act="music-toggle" type="checkbox" ${musicEnabled() ? "checked" : ""}> On</label></div>`
     : tab === "video"
-      ? `<div class="optrow"><span>Animations</span><button data-act="anim-set" data-id="normal">Normal</button> <button data-act="anim-set" data-id="fast">Fast</button> <button data-act="anim-set" data-id="off">Off</button></div>
-         <div class="optrow"><span>Grid overlay</span><button data-act="grid">${gridVisible() ? "On" : "Off"}</button></div>
-         <p class="mini">Animation is ${esc(animPace())}.</p>`
+      ? `<div class="optrow"><span>Animations</span><select data-act="anim-pick"><option value="normal" ${animPace() === "normal" ? "selected" : ""}>Normal</option><option value="fast" ${animPace() === "fast" ? "selected" : ""}>Fast</option><option value="off" ${animPace() === "off" ? "selected" : ""}>Off</option></select></div>
+         <div class="optrow"><span>Grid overlay</span><label class="check"><input data-act="grid" type="checkbox" ${gridVisible() ? "checked" : ""}> On</label></div>
+         <div class="optrow"><span>Quick combat</span><label class="check"><input data-act="quick-combat" type="checkbox" ${ui.quickCombat ? "checked" : ""}> On</label></div>
+         <p class="mini">Animation is ${esc(animPace())}. Quick combat skips the attack animation.</p>`
       : tab === "gameplay"
         ? `<div class="optrow"><span>Auto end turn</span><button data-act="auto-end">${ui.autoEnd ? "On" : "Off"}</button></div>
            <p class="mini">When on, the turn ends after every unit has orders.</p>`
@@ -1098,7 +1232,7 @@ function creditsPanel(inGame: boolean) {
     </ul>
     <h3>Art and sound</h3>
     <ul>
-      <li>Map, city, unit, and interface art: original work for SPOC.</li>
+      <li>Map, city, unit, crest, icon, and menu backdrop art: original work for SPOC.</li>
       <li>Interface sounds: original Web Audio tones.</li>
       <li>FluidR3_GM soundfont, Frank Wen. MIT license. Used for the synthesized ancient and medieval renders.</li>
       <li><a href="./music/CREDITS.md">Full music credits</a></li>
@@ -1121,6 +1255,17 @@ function pauseMenu() {
 function advisorTabs() {
   const tabs: [Screen, string][] = [["treasury", "Domestic"], ["trade", "Trade"], ["order", "Military"], ["diplo", "Foreign"], ["creed", "Culture"], ["tech", "Science"], ["faith", "Faith"], ["institutions", "Institutions"], ["people", "People"]];
   return `<div class="tabs">${tabs.map(([id, label]) => `<button data-act="${id}" class="${ui.screen === id ? "on" : ""}">${label}</button>`).join("")}</div>`;
+}
+
+function suggestBuild(g: Game, p: Player, city: City) {
+  const options: QueueItem[] = [
+    { kind: "unit", id: "warrior" },
+    { kind: "unit", id: "worker" },
+    { kind: "bldg", id: "granary" },
+    { kind: "unit", id: "settler" },
+  ];
+  const pick = options.find((item) => !queueReason(g, p, city, item));
+  return pick ? `Build ${nameOf(pick)}` : "Open the build list";
 }
 
 function nameOf(q: QueueItem) {
@@ -1154,7 +1299,11 @@ function titleAct(t: HTMLElement) {
   const id = t.dataset.id || "";
   const actName = t.dataset.act || "";
   unlockMusic();
-  if (actName === "pick") ui.civ = id;
+  if (actName === "pick") {
+    const seedEl = document.getElementById("seed") as HTMLInputElement | null;
+    if (seedEl) ui.seed = seedEl.value;
+    ui.civ = id;
+  }
   if (actName === "size") ui.size = (id as "small" | "normal" | "large") || "normal";
   if (actName === "setup") { ui.menu = "setup"; playMenuMusic(); }
   if (actName === "menu") { ui.menu = "main"; ui.screen = "none"; playMenuMusic(); }
@@ -1236,7 +1385,7 @@ function clickTile(tile: Tile) {
       ghost({ kind: unit.kind, culture: artCulture(owner), color: owner ? (tribeOf(owner)?.color ?? "#ccc") : "#6b5344", q: unit.q, r: unit.r, t0: performance.now() });
     }
     if (u.q !== before.q || u.r !== before.r) { slide(u.id, [before, { q: u.q, r: u.r }]); play("move"); }
-    if (msg && (msg.startsWith("Attack") || msg.includes("damage") || msg === "Struck." || msg === "Shot fired.")) { lunge(u.id, tile.q, tile.r); play("clash"); }
+    if (msg && (msg.startsWith("Attack") || msg.includes("damage") || msg === "Struck." || msg === "Shot fired.")) { if (!ui.quickCombat) lunge(u.id, tile.q, tile.r); play("clash"); }
     if (msg && msg !== "Moved." && msg !== "On the way." && msg !== "Struck." && msg !== "Shot fired.") toast(g, msg);
     maybeAdvance();
     const city = g.cities.find((c) => c.q === tile.q && c.r === tile.r && c.ownerId === p.id);
@@ -1365,7 +1514,29 @@ function act(name: string, t: HTMLElement) {
   else if (name === "tribute") toast(g, paySteppe(p));
   else if (name === "serf") toast(g, setSerfdom(p, id === "on"));
   else if (name === "policy") toast(g, adoptPolicy(g, p, id));
-  else if (name === "research") { toast(g, setResearch(g, p, id)); if (p.research === id) { ui.screen = "none"; maybeAdvance(); } }
+  else if (name === "research") {
+    const path = techPath(p, id).filter((tid) => !p.techs.includes(tid));
+    const next = path.find((tid) => availableTechs(p).some((t) => t.id === tid)) ?? path[0];
+    ui.techGoal = id;
+    if (next) toast(g, setResearch(g, p, next));
+    if (p.research === next) ui.screen = "tech";
+  }
+  else if (name === "unmet") ui.unmetOpen = !ui.unmetOpen;
+  else if (name === "quick-combat") { ui.quickCombat = !ui.quickCombat; try { localStorage.setItem("spoc-quick", ui.quickCombat ? "1" : "0"); } catch { /* ignore */ } }
+  else if (name === "exit-menu") { ui.g = null; ui.screen = "none"; ui.menu = "main"; playMenuMusic(); }
+  else if (name === "suggest") {
+    const city = g.cities.find((c) => c.id === id);
+    if (city) {
+      const options: QueueItem[] = [{ kind: "unit", id: "warrior" }, { kind: "unit", id: "worker" }, { kind: "bldg", id: "granary" }, { kind: "unit", id: "settler" }];
+      const pick = options.find((item) => !queueReason(g, p, city, item));
+      if (pick) toast(g, enqueue(g, p, city, pick));
+    }
+  }
+  else if (name === "note") {
+    const city = g.cities.find((c) => id.includes(c.name));
+    if (city) { ui.city = city.id; centerOn(ui.cam, city.q, city.r); }
+    ui.screen = "none";
+  }
   else if (name === "tax") toast(g, setTax(g, p, id as Player["tax"]));
   else if (name === "stance") toast(g, setStance(g, p, id as Player["stance"]));
   else if (name === "borrow") toast(g, borrow(g, p));
@@ -1502,6 +1673,11 @@ function end() {
   }
   g.fx = [];
   endHumanTurn(g);
+  if (ui.techGoal && p.techs.includes(ui.techGoal)) ui.techGoal = null;
+  else if (ui.techGoal && !p.research) {
+    const next = techPath(p, ui.techGoal).find((tid) => availableTechs(p).some((t) => t.id === tid));
+    if (next) setResearch(g, p, next);
+  }
   playGameMusic(g.turn);
   ui.seen = 0;
   ui.skip = [];
@@ -1544,7 +1720,8 @@ function maybeAdvance() {
     if (ui.autoEnd && ui.screen === "none") end();
     return;
   }
-  if (d.kind === "unit" && ui.sel === d.id) return;
+  const sel = selectedUnit();
+  if (d.kind === "unit" && sel && needsOrders(g, sel)) return;
   focusDecision(d);
 }
 
@@ -1593,6 +1770,54 @@ void RESOURCES;
   open(screen: Screen) {
     ui.screen = screen;
     ui.dirty = true;
+  },
+  playHuman() {
+    const g = ui.g;
+    if (!g) return { error: "no game" };
+    if (g.victory) return { turn: g.turn, victory: g.victory };
+    const p = human(g);
+    if (p.regime?.notice) p.regime.notice = "";
+    for (const join of [...(g.pending ?? [])]) {
+      if (g.cities.find((c) => c.id === join.cityId)?.ownerId === p.id) {
+        chooseCharter(g, p, join.id, "autonomy");
+        chooseName(g, p, join.id, "keep");
+      }
+    }
+    if (!p.research) {
+      const tech = availableTechs(p)[0];
+      if (tech) setResearch(g, p, tech.id);
+    }
+    for (const city of citiesOf(g, p.id)) {
+      if (city.queue.length) continue;
+      const want: QueueItem[] = citiesOf(g, p.id).length < 3 && city.pop >= 2
+        ? [{ kind: "unit", id: "settler" }, { kind: "unit", id: "warrior" }, { kind: "bldg", id: "granary" }]
+        : [{ kind: "unit", id: "warrior" }, { kind: "unit", id: "worker" }, { kind: "bldg", id: "granary" }, { kind: "bldg", id: "monument" }];
+      const pick = want.find((item) => !queueReason(g, p, city, item));
+      if (pick) enqueue(g, p, city, pick);
+    }
+    for (const unit of [...unitsOf(g, p.id)]) {
+      if (unit.kind === "settler" && unit.moves > 0 && citiesOf(g, p.id).length < 4) {
+        const spot = g.tiles.find((t) => !t.ownerId && t.elev !== "mountain" && t.terrain !== "ocean" && t.terrain !== "coast" && t.terrain !== "lake" && Math.abs(t.q - unit.q) + Math.abs(t.r - unit.r) > 2 && Math.abs(t.q - unit.q) + Math.abs(t.r - unit.r) < 8);
+        if (spot) orderUnit(g, unit.id, spot.q, spot.r);
+        const live = g.units.find((x) => x.id === unit.id);
+        if (live && live.moves > 0) foundCity(g, live);
+      } else if (unit.moves > 0) {
+        const ruin = g.tiles.filter((t) => t.feature === "ruin" && (p.vis[t.i] ?? 0) > 0).sort((a, b) => (Math.abs(a.q - unit.q) + Math.abs(a.r - unit.r)) - (Math.abs(b.q - unit.q) + Math.abs(b.r - unit.r)))[0];
+        const unseen = g.tiles.find((t) => (p.vis[t.i] ?? 0) < 1 && t.elev !== "mountain" && t.terrain !== "ocean");
+        const goal = ruin ?? unseen;
+        if (goal) orderUnit(g, unit.id, goal.q, goal.r);
+      }
+      const live = g.units.find((x) => x.id === unit.id);
+      if (live && live.moves > 0) doFortify(live);
+    }
+    ui.skip = [];
+    ui.screen = "none";
+    if (!g.victory) {
+      try { endHumanTurn(g); }
+      catch (err) { return { error: err instanceof Error ? `${err.message}\n${err.stack ?? ""}` : String(err), turn: g.turn }; }
+    }
+    ui.dirty = true;
+    return { turn: g.turn, victory: g.victory, cities: citiesOf(g, p.id).length, gold: p.gold };
   },
   found() {
     const g = ui.g;

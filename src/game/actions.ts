@@ -57,6 +57,7 @@ import {
   playerBy,
   power,
   recomputeVision,
+  availableTechs,
   supplyOf,
   uid,
   unitsAt,
@@ -308,6 +309,32 @@ function astar(g: Game, unit: Unit, gq: number, gr: number): Tile[] | null {
   return out;
 }
 
+function claimRuin(g: Game, unit: Unit, tile: Tile) {
+  if (tile.feature !== "ruin") return;
+  const p = playerBy(g, unit.ownerId);
+  if (!p) return;
+  tile.feature = "none";
+  const roll = (tile.q * 17 + tile.r * 31 + g.turn) % 3;
+  if (roll === 0) {
+    p.gold += 18;
+    note(g, `Ruin found. +18 gold.`, "gold", p.isHuman);
+  } else if (roll === 1) {
+    for (const t of g.tiles) {
+      if (Math.max(Math.abs(t.q - tile.q), Math.abs(t.r - tile.r), Math.abs(t.q + t.r - tile.q - tile.r)) <= 3) p.vis[t.i] = 2;
+    }
+    note(g, "Ruin found. The nearby map is revealed.", "info", p.isHuman);
+  } else {
+    const tech = availableTechs(p)[0];
+    if (tech) {
+      p.progress[tech.id] = (p.progress[tech.id] ?? 0) + 12;
+      note(g, `Ruin found. +12 science toward ${tech.name}.`, "info", p.isHuman);
+    } else {
+      p.gold += 12;
+      note(g, "Ruin found. +12 gold.", "gold", p.isHuman);
+    }
+  }
+}
+
 function afterMove(g: Game, unit: Unit) {
   const p = playerBy(g, unit.ownerId);
   if (!p) return;
@@ -344,6 +371,7 @@ function stepInto(g: Game, unit: Unit, tile: Tile): boolean {
   if (!canEnd(g, unit, tile) && nextLeft === 0) return false;
   unit.q = tile.q;
   unit.r = tile.r;
+  claimRuin(g, unit, tile);
   unit.moves = nextLeft;
   const def = UNITS[unit.kind];
   unit.embarked = !!def && def.domain === "land" && isWater(tile);
@@ -1576,12 +1604,20 @@ export function resolvePlayer(g: Game, p: Player) {
   if (p.gold < 0) {
     p.debt = Math.min(480, p.debt + Math.round(-p.gold));
     p.gold = 0;
-    const victim = unitsOf(g, p.id)
-      .filter((u) => isMil(u) && (UNITS[u.kind]?.maint ?? 0) > 0)
-      .sort((a, b) => (UNITS[b.kind]?.maint ?? 0) - (UNITS[a.kind]?.maint ?? 0))[0];
-    if (victim) {
+    const income = Math.max(0, led.afterInflation);
+    const upkeepNow = () => forecast(g, p).unitUpkeep;
+    let guard = 0;
+    while (upkeepNow() > income && guard < 40) {
+      guard += 1;
+      const paid = unitsOf(g, p.id).filter((u) => (UNITS[u.kind]?.maint ?? 0) > 0);
+      const garrison = paid.filter((u) => g.cities.some((c) => c.ownerId === p.id && c.q === u.q && c.r === u.r));
+      const pool = garrison.length ? garrison : paid;
+      pool.sort((a, b) => (UNITS[a.kind]?.cost ?? 0) - (UNITS[b.kind]?.cost ?? 0) || a.id.localeCompare(b.id));
+      const victim = pool[0];
+      if (!victim) break;
+      const label = UNITS[victim.kind]?.name ?? "Unit";
       removeUnit(g, victim);
-      if (p.isHuman) note(g, `The treasury could not pay the ${UNITS[victim.kind]?.name}. They went home.`, "bad", true);
+      if (p.isHuman) note(g, `${label} disbanded. Treasury empty.`, "bad", true);
     }
     p.deficitStreak += 1;
     if (p.deficitStreak >= RULES.defaultStreak) {

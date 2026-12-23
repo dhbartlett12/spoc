@@ -19,6 +19,7 @@ const ON_KEY = "spoc-music-on";
 let tracks: TrackCredit[] = [];
 let loading: Promise<void> | null = null;
 let musicVol = 0.55;
+let masterVol = 1;
 let musicOn = true;
 let current: HTMLAudioElement | null = null;
 let fading: HTMLAudioElement | null = null;
@@ -47,7 +48,16 @@ export function musicEnabled() {
 export function setMusicVolume(n: number) {
   musicVol = Math.max(0, Math.min(1, n));
   try { localStorage.setItem(VOL_KEY, String(musicVol)); } catch { /* ignore */ }
-  if (current) current.volume = musicOn ? musicVol : 0;
+  if (current) current.volume = musicOn ? musicVol * masterVol : 0;
+}
+
+export function setMusicMaster(n: number) {
+  masterVol = Math.max(0, Math.min(1, n));
+  if (current) current.volume = musicOn ? musicVol * masterVol : 0;
+}
+
+function heard() {
+  return musicOn ? musicVol * masterVol : 0;
 }
 
 export function setMusicOn(on: boolean) {
@@ -97,12 +107,12 @@ function stopMusic() {
 
 function cue(set: SetName) {
   want = set;
-  if (!musicOn || musicVol <= 0) return;
+  if (heard() <= 0) return;
   void loadTracks().then(() => start(set));
 }
 
 function start(set: SetName) {
-  if (!musicOn || musicVol <= 0 || want !== set) return;
+  if (heard() <= 0 || want !== set) return;
   const list = pool(set);
   if (!list.length) return;
   const pick = list[index % list.length];
@@ -124,8 +134,8 @@ function start(set: SetName) {
   window.clearInterval(fadeTimer);
   fadeTimer = window.setInterval(() => {
     const t = Math.min(1, (performance.now() - started) / 1200);
-    audio.volume = musicVol * t;
-    if (prev) prev.volume = musicVol * (1 - t);
+    audio.volume = heard() * t;
+    if (prev) prev.volume = heard() * (1 - t);
     if (t >= 1) {
       window.clearInterval(fadeTimer);
       if (prev) {

@@ -22,13 +22,6 @@ function unitNeeds(g: Game, id: string, unitId: string): boolean {
   return true;
 }
 
-function unitAdvice(kind: string): string {
-  if (kind === "settler") return "Settlers can found a new city.";
-  if (kind === "worker") return "Workers build improvements on tiles.";
-  if (kind === "scout") return "Scouts explore the map.";
-  return "Move, attack, or fortify.";
-}
-
 export function nextDecision(g: Game, p: Player, skip: GuideSkip): Decision | null {
   const units = g.units.filter((u) => unitNeeds(g, p.id, u.id)).sort((a, b) => a.id.localeCompare(b.id));
   if (units[0]) {
@@ -38,7 +31,7 @@ export function nextDecision(g: Game, p: Player, skip: GuideSkip): Decision | nu
       id: u.id,
       button: units.length > 1 ? `Unit needs orders (${units.length})` : "Unit needs orders",
       prompt: "Unit needs orders.",
-      advice: unitAdvice(u.kind),
+      advice: "",
     };
   }
   if (!p.research && availableTechs(p).length > 0) {
@@ -67,7 +60,7 @@ export function nextDecision(g: Game, p: Player, skip: GuideSkip): Decision | nu
       id: join.id,
       button: "Incorporation",
       prompt: `Choose terms for ${g.cities.find((c) => c.id === join.cityId)?.name ?? "the city"}.`,
-      advice: `Cultural distance ${join.distance}.`,
+      advice: "",
     };
   }
   const angry = [...p.order.factions].filter((f) => f.mood < -36 && f.power > 28).sort((a, b) => a.mood - b.mood)[0];
@@ -77,7 +70,7 @@ export function nextDecision(g: Game, p: Player, skip: GuideSkip): Decision | nu
       id: angry.id,
       button: "Faction demand",
       prompt: "A faction is making demands.",
-      advice: "Buy favor: gold, faction mood +24, other factions -4, legitimacy -2. Nobles also decadence +2.",
+      advice: "",
     };
   }
   const church = p.order.institutions.find((i) => i.id === "church");
@@ -98,7 +91,7 @@ export function nextDecision(g: Game, p: Player, skip: GuideSkip): Decision | nu
       id: p.faithCrisis,
       button: p.faithCrisis === "reformation" ? "Reformation" : "Religious reform",
       prompt: p.faithCrisis === "reformation" ? "Reformation: the Catholic church has high rot." : "Religious reform: the Brahmin order has high rot.",
-      advice: "Back the reform, back the old church, or compromise.",
+      advice: "",
     };
   }
   if (policyReady(p) && !skip.defer.includes("policy")) {

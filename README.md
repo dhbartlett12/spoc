@@ -28,6 +28,13 @@ A headless full-game check on the Normal map:
 npm run playtest -- 300 normal
 ```
 
+A human playthrough with auto-manage off, from the main menu to the end screen:
+
+```bash
+npm run build
+node scripts/playthrough.mjs
+```
+
 Cities are drawn as raised settlements. They grow with size and change with the era and the people's building tradition. Founding plays a short rise, a banner, and a drum-and-horn call unless sound is muted. The Anim button cycles unit animation speed.
 
 Terrain is painted as one blended ground, with no hex outlines unless the Grid button is on. Rivers follow hex edges. Autosave stores a packed Normal map so it fits in the browser.
@@ -36,7 +43,7 @@ Terrain is painted as one blended ground, with no hex outlines unless the Grid b
 
 Pick a tribe. Every people starts in its own folk rite. Catholic, Orthodox, Hindu, Confucian, and Islamic practice are adopted later from the Faiths screen. The **Start Game** button stays on screen while you scroll the list. You begin with a settler and a warrior among related neighbors. Found a city on fresh water. Right-drag the map to pan, scroll to zoom, click a unit and then a destination.
 
-**Enter** or **End turn** does not skip work. The button names the next decision: a unit, research, city production, an incorporation, a faction, an institution, a creed, or a crisis. The line under the top bar says what the choice costs.
+**Enter** or **Next Turn** does not skip work. The button names the next decision: a unit, research, city production, an incorporation, a faction, an institution, a creed, or a crisis. The line under the top bar is the plain status. For the first 20 turns a separate objective line names the next goal.
 
 Contact happens when a unit or border comes within four tiles of another realm, when a scout or coastal watch sees them, or when a trade route joins two cities. Every people starts with a scout for that reason.
 

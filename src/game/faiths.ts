@@ -98,7 +98,7 @@ export const FAITHS: FaithDef[] = [
   { id: "oldbeliever", name: "Old Believers", family: "Christian", kingship: "The old rite against a reforming court.", structure: "Communities of the unreformed rite.", doctrine: "Starts zealous after a schism.", active: true },
   { id: "sufi", name: "Sufi orders", family: "Islam", kingship: "Brotherhoods beside the jurists.", structure: "Orders, not a rival state.", doctrine: "Starts zealous after a schism.", active: true },
   { id: "theravada", name: "Theravada Buddhism", family: "Buddhist", kingship: "The sangha and the ruler.", structure: "Monastic.", doctrine: "Starts zealous after a schism.", active: true },
-  { id: "chan", name: "Chan Buddhism", family: "Buddhist", kingship: "A school of practice.", structure: "Monasteries.", doctrine: "Starts zealous after a schism. Zen is the later name of this road.", active: true },
+  { id: "chan", name: "Chan Buddhism", family: "Buddhist", kingship: "A school of practice.", structure: "Monasteries.", doctrine: "Starts zealous after a schism.", active: true },
   { id: "bhakti", name: "Bhakti", family: "Hindu", kingship: "Devotion beside the temple order.", structure: "Poets and congregations.", doctrine: "Starts zealous after a schism.", active: true },
   { id: "taoist-sect", name: "Taoist sects", family: "Chinese rites", kingship: "Local masters.", structure: "Sectarian temples.", doctrine: "Starts zealous after a schism.", active: true },
   { id: "shinto", name: "Shinto", family: "Island rites", kingship: "Kami and the court.", structure: "Shrines.", doctrine: "A formalized island rite. Not a starting majority on this map.", active: true },

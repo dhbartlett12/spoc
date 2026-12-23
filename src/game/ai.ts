@@ -651,7 +651,8 @@ export function barbAct(g: Game) {
     else {
       const opts = neighborsOf(g, u.q, u.r).filter((t) => t.elev !== "mountain" && t.terrain !== "ocean");
       if (opts.length) {
-        const t = opts[(u.q * 3 + u.r + g.turn) % opts.length];
+        const n = opts.length;
+        const t = opts[((u.q * 3 + u.r + g.turn) % n + n) % n];
         orderUnit(g, u.id, t.q, t.r);
       }
     }

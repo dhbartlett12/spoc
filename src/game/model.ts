@@ -237,6 +237,7 @@ export function dist(q1: number, r1: number, q2: number, r2: number): number {
 }
 
 export function note(g: Game, text: string, kind: LogLine["kind"] = "info", toast = false) {
+  if (g.log.some((line) => line.turn === g.turn && line.text === text)) return;
   g.log.push({ turn: g.turn, text, kind, toast });
   if (g.log.length > 100) g.log.splice(0, g.log.length - 100);
 }
@@ -1160,7 +1161,7 @@ export function researchTurns(g: Game, p: Player): number | null {
 
 export function clerk(g: Game, p: Player): string {
   const cities = citiesOf(g, p.id);
-  if (!cities.length) return "Move your settler and found your capital.";
+  if (!cities.length) return "No capital.";
   if (p.order.crisis?.kind === "regency") return "Regency: the nobles hold power. You cannot change laws.";
   if (p.order.feudal) return "Feudal writ: local lords hold part of the realm.";
   if (p.austerity > 0) return `Austerity after default: ${p.austerity} turns left.`;
@@ -1176,7 +1177,7 @@ export function clerk(g: Game, p: Player): string {
   const owned = p.policies.filter((id) => !POLICY_BY[id]?.finisher).length;
   if (p.freePolicy || p.culture >= policyCost(owned)) return "A creed is available.";
   if (!p.research) return "Choose research.";
-  if (!unitsOf(g, p.id).some((u) => u.kind === "worker")) return "You have no worker. Workers build improvements on tiles.";
+  if (!unitsOf(g, p.id).some((u) => u.kind === "worker")) return "You have no worker.";
   if (p.warWith.length) return "At war.";
   return "";
 }
@@ -1187,7 +1188,8 @@ export function describeTile(g: Game, p: Player | null, tile: Tile): string[] {
   let name = ter?.name ?? tile.terrain;
   if (tile.elev === "hill") name += " hill";
   if (tile.elev === "mountain") name = "Mountain";
-  if (tile.feature && tile.feature !== "none" && tile.feature !== "ice") name = `${FEATURES[tile.feature]?.name ?? tile.feature}, ${name}`;
+  if (tile.feature === "ruin") name = `Ruin, ${name}`;
+  else if (tile.feature && tile.feature !== "none" && tile.feature !== "ice") name = `${FEATURES[tile.feature]?.name ?? tile.feature}, ${name}`;
   if (tile.feature === "ice") name = "Ice";
   lines.push(name);
   if (tile.riverEdges && ter && !ter.water && tile.elev !== "mountain") lines.push("River");

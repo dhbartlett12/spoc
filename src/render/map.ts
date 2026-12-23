@@ -1,5 +1,5 @@
 import { BLDG_BY, CIV_BY, RESOURCES, UNITS } from "../game/data";
-import { itemCost } from "../game/model";
+import { cityReport, gatherMods, itemCost, tileYield } from "../game/model";
 import { DIRS, HEX_SIZE, hexToPixel, pixelToHex } from "../game/hex";
 import { at, human, isWater } from "../game/model";
 import { tribeOf } from "../game/peoples";
@@ -38,6 +38,7 @@ export interface DrawOpts {
   pulse: number;
   selected: string | null;
   worked?: Set<number>;
+  yields?: boolean;
 }
 
 const KEY = (q: number, r: number) => (q + 512) * 1024 + (r + 512);
@@ -126,6 +127,21 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
     }
     drawImprovement(ctx, t, x, y, r, cam.z);
     if (vis >= 1 && t.resource && seenRes(you, t)) drawResource(ctx, t.resource, x - r * 0.22, y + r * 0.18, r * 0.42);
+    if (vis >= 1 && t.feature === "ruin") {
+      ctx.fillStyle = "#d9c7a2";
+      ctx.fillRect(x - 5 * cam.z, y - 4 * cam.z, 10 * cam.z, 7 * cam.z);
+      ctx.fillStyle = "#6b4423";
+      ctx.fillRect(x - 2 * cam.z, y - 1 * cam.z, 4 * cam.z, 4 * cam.z);
+    }
+    if (opts.yields && vis >= 1 && !g.cities.some((c) => c.q === t.q && c.r === t.r)) {
+      const yld = tileYield(g, you, t, gatherMods(g, you));
+      drawYields(ctx, yld.food, yld.prod, yld.gold, x, y + r * 0.42, cam.z);
+    }
+    if (vis === 1) {
+      ctx.fillStyle = "rgba(8, 12, 10, 0.28)";
+      poly(ctx, x, y, r);
+      ctx.fill();
+    }
     if (t.road) {
       ctx.strokeStyle = "rgba(122, 86, 48, 0.9)";
       ctx.lineWidth = Math.max(2, 2.6 * cam.z);
@@ -154,9 +170,9 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
           ctx.lineTo(x + r * 0.92 * Math.cos(a1), y + r * 0.92 * Math.sin(a1));
           ctx.stroke();
         }
-        ctx.globalAlpha = vis === 2 ? 0.7 : 0.34;
-        ctx.lineWidth = Math.max(1.2, 1.6 * cam.z);
-        ctx.setLineDash([5 * cam.z, 4 * cam.z]);
+        ctx.globalAlpha = vis === 2 ? 0.92 : 0.45;
+        ctx.lineWidth = Math.max(1.6, 2.2 * cam.z);
+        ctx.setLineDash([]);
         for (let i = 0; i < 6; i++) {
           const n = step(g, t, i);
           if (n && n.ownerId === t.ownerId) continue;
@@ -508,7 +524,7 @@ function drawBanner(ctx: CanvasRenderingContext2D, g: Game, c: City, x: number, 
   ctx.font = "600 14px Fraunces, Georgia, serif";
   const nameW = ctx.measureText(c.name).width;
   const bw = Math.max(108, nameW + 52);
-  const bh = 28;
+  const bh = 32;
   const bx = Math.round(x - bw / 2);
   const by = Math.round(y - hgt * 0.72 - bh);
   ctx.fillStyle = "rgba(18, 22, 18, 0.9)";
@@ -530,16 +546,24 @@ function drawBanner(ctx: CanvasRenderingContext2D, g: Game, c: City, x: number, 
   ctx.strokeStyle = "#e6c56a";
   ctx.stroke();
   ctx.fillStyle = "#f4ead7";
-  ctx.font = "600 11px 'Source Sans 3', sans-serif";
+  ctx.font = "600 13px 'Source Sans 3', sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(String(c.pop), bx + 20, by + 14);
   ctx.textAlign = "left";
   ctx.font = "600 13px Fraunces, Georgia, serif";
   ctx.fillText(c.name, bx + 34, by + 11);
+  const ownerP = owner;
+  const rep = ownerP ? cityReport(g, ownerP, c) : null;
+  const grow = rep && rep.need > 0 ? Math.max(0, Math.min(1, c.foodBox / rep.need)) : 0;
+  ctx.fillStyle = "rgba(244, 234, 215, 0.25)";
+  ctx.fillRect(bx + 34, by + 18, bw - 42, 3);
   ctx.fillStyle = "#e6c56a";
-  ctx.font = "600 10px 'Source Sans 3', sans-serif";
-  ctx.fillText(String(Math.round(c.hp)), bx + 34, by + 22);
+  ctx.fillRect(bx + 34, by + 18, (bw - 42) * pct, 3);
+  ctx.fillStyle = "rgba(244, 234, 215, 0.25)";
+  ctx.fillRect(bx + 34, by + 23, bw - 42, 3);
+  ctx.fillStyle = "#8fbf6a";
+  ctx.fillRect(bx + 34, by + 23, (bw - 42) * grow, 3);
   ctx.textBaseline = "alphabetic";
 }
 
@@ -644,6 +668,7 @@ function drawUnit(ctx: CanvasRenderingContext2D, g: Game, u: Unit, x: number, y:
   const flashed = liveRipples(now).some((rip) => rip.kind === "flash" && rip.q === u.q && rip.r === u.r);
   const pose = flashed ? "hit" : striking ? "attack" : hop ? "walk" : u.fortify > 0 ? "fortify" : u.kind === "settler" && liveSettle(now) ? "found" : "idle";
   const frame = pace === "off" ? 0 : Math.floor(pulse * (pace === "fast" ? 3 : 1.4)) % 2;
+  const bob = pace === "off" || hop ? 0 : Math.sin(pulse * 3 + u.q) * 1.6 * z;
   const hexH = 64 * z;
   const hgt = hexH * 0.6;
   ctx.fillStyle = "rgba(0,0,0,0.28)";
@@ -664,7 +689,7 @@ function drawUnit(ctx: CanvasRenderingContext2D, g: Game, u: Unit, x: number, y:
   }
   if (img) {
     const sheet = portraitFrame(img, col, pose, frame, hgt);
-    ctx.drawImage(sheet, x - sheet.width / 2, y - sheet.height + 8 * z);
+    ctx.drawImage(sheet, x - sheet.width / 2, y - sheet.height + 8 * z + bob);
   } else {
     const sheet = unitSprite(u.kind, col, frame, pose);
     ctx.drawImage(sheet, x - 16 * z, y - 40 * z, 32 * z, 40 * z);
@@ -678,6 +703,42 @@ function drawUnit(ctx: CanvasRenderingContext2D, g: Game, u: Unit, x: number, y:
   ctx.fillRect(x - bw / 2, y + 8 * z, bw, 2.6 * z);
   ctx.fillStyle = hp > 0.55 ? "#7dbe6a" : "#d06048";
   ctx.fillRect(x - bw / 2, y + 8 * z, bw * hp, 2.6 * z);
+}
+
+function drawYields(ctx: CanvasRenderingContext2D, food: number, prod: number, gold: number, x: number, y: number, z: number) {
+  const bits: { n: number; color: string; kind: "food" | "prod" | "gold" }[] = [];
+  if (food) bits.push({ n: food, color: "#d7c46a", kind: "food" });
+  if (prod) bits.push({ n: prod, color: "#c4a36a", kind: "prod" });
+  if (gold) bits.push({ n: gold, color: "#e6c56a", kind: "gold" });
+  if (!bits.length) return;
+  const s = Math.max(7, 8 * z);
+  let ox = x - ((bits.length - 1) * (s + 10)) / 2;
+  ctx.font = `600 ${Math.max(13, 13 * z)}px 'Source Sans 3', sans-serif`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  for (const bit of bits) {
+    ctx.fillStyle = bit.color;
+    if (bit.kind === "food") {
+      ctx.beginPath();
+      ctx.ellipse(ox, y, s * 0.28, s * 0.42, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (bit.kind === "prod") {
+      ctx.beginPath();
+      ctx.moveTo(ox - s * 0.35, y + s * 0.28);
+      ctx.lineTo(ox, y - s * 0.38);
+      ctx.lineTo(ox + s * 0.35, y + s * 0.28);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.arc(ox, y, s * 0.34, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = "#f4ead7";
+    ctx.fillText(String(bit.n), ox + s * 0.42, y);
+    ox += s + 12;
+  }
+  ctx.textBaseline = "alphabetic";
 }
 
 function drawResource(ctx: CanvasRenderingContext2D, id: string, x: number, y: number, s: number) {
