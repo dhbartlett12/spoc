@@ -3,7 +3,7 @@ import { aiAct, barbAct } from "./ai";
 import { human, note, recomputeVision, updateAllContacts } from "./model";
 import { newGame } from "./setup";
 import { eraBand } from "./eras";
-import { checkEnd } from "./nation";
+import { checkEnd, mindOf } from "./nation";
 import type { Game } from "./types";
 
 export { newGame };
@@ -27,7 +27,7 @@ export function endHumanTurn(g: Game) {
     recomputeVision(g, p);
   }
   updateAllContacts(g);
-  if (you.eliminated && !g.victory) {
+  if (you.eliminated && !g.victory && !mindOf(you).stateless) {
     g.victory = { kind: "defeat", winnerId: "", text: "Your starting people are gone, by destruction or by full assimilation. You are defeated." };
   }
   if (g.turn === 8 && !you.eliminated) note(g, "The treasury and inflation are shown in the top bar.", "info", false);

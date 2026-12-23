@@ -1,0 +1,131 @@
+{
+  "pack": "SPOC ancient and medieval music pack",
+  "format": "OGG Vorbis, ~96 kbps, 44.1 kHz stereo, loudness normalized to about -19 LUFS, fades in/out",
+  "tracks": [
+    {
+      "filename": "menu-1.ogg",
+      "role": "main menu",
+      "title": "Shen Khar Venakhi (Thou Art a Vineyard)",
+      "composer": "traditional/anonymous (medieval Georgian hymn, attributed to Demetrius I of Georgia)",
+      "performer": "Wikipedia user Sosomk (self-published recording)",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Shen_khar_venakhi1.ogg",
+      "composition_license": "Public domain (medieval hymn)",
+      "recording_license": "Public domain",
+      "verification": "Commons file page license section uses {{pd-self}}; the original English Wikipedia upload log says '{{NoRightsReserved}} This sound file belongs to me and I donated it to Wiki.' Trimmed to 3:05 with fade-out; loudness normalized."
+    },
+    {
+      "filename": "menu-2.ogg",
+      "role": "main menu",
+      "title": "Dies irae (sequence of the Requiem, Gregorian chant)",
+      "composer": "traditional/anonymous",
+      "performer": "Wikimedia Commons user Membeth (own recording)",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Dies.irae.ogg",
+      "composition_license": "Public domain (medieval chant)",
+      "recording_license": "Public domain",
+      "verification": "Commons file page license section uses {{PD-self}} (uploader released their own recording); credit 'Own work'. Trimmed to 3:10 with fade-out; loudness normalized."
+    },
+    {
+      "filename": "ancient-1.ogg",
+      "role": "ancient",
+      "title": "Seikilos epitaph (song of Seikilos, c. 1st-2nd century AD)",
+      "composer": "Seikilos (ancient Greek)",
+      "performer": "Synthesized render by the SPOC build (FluidSynth + FluidR3_GM soundfont, orchestral harp), repeated 5 times with short gaps",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Seikilos.mid",
+      "composition_license": "Public domain (ancient melody)",
+      "recording_license": "Public domain source MIDI; new render has no third-party recording rights",
+      "verification": "Commons file page: MIDI file {{PD-self}} by creator, melody {{PD-old}}. Rendered from that MIDI; the soundfont FluidR3_GM is MIT-licensed (Debian fluid-soundfont-gm copyright file). Light reverb added; loudness normalized."
+    },
+    {
+      "filename": "ancient-2.ogg",
+      "role": "ancient",
+      "title": "First Delphic Hymn to Apollo (128/127 BC)",
+      "composer": "anonymous Athenian (ancient Greek)",
+      "performer": "Synthesized render by the SPOC build (FluidSynth + FluidR3_GM soundfont; nylon guitar and orchestral harp as sequenced), played twice with a short gap",
+      "source_url": "https://commons.wikimedia.org/wiki/File:1st_delphic_hymn.mid",
+      "composition_license": "Public domain (ancient melody)",
+      "recording_license": "Public domain source MIDI; new render has no third-party recording rights",
+      "verification": "Commons file page/upload history: creator released the MIDI as public domain ({{PD-self}}). Rendered with MIT-licensed FluidR3_GM. Light reverb added; loudness normalized."
+    },
+    {
+      "filename": "ancient-3.ogg",
+      "role": "ancient",
+      "title": "Hurrian Song H6 (hymn to Nikkal, Ugarit, c. 1400 BC) - hypothetical chord realization",
+      "composer": "traditional/anonymous (Hurrian)",
+      "performer": "Wikimedia Commons user Kapoios2026 (own synthesized realization)",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Hurrian_Song_H6.ogg",
+      "composition_license": "Public domain (ancient melody)",
+      "recording_license": "CC0",
+      "verification": "Commons file page license section uses {{self|cc-zero}}; description: 'Hypothetical chord progression of the first two lines of the notation on tablet h.6'. The 36 s clip is repeated 4 times with short gaps to reach 2:28; light reverb; loudness normalized."
+    },
+    {
+      "filename": "medieval-1.ogg",
+      "role": "medieval",
+      "title": "Veni Sancte Spiritus (sequence of Pentecost, Gregorian chant)",
+      "composer": "traditional/anonymous (often attributed to Stephen Langton)",
+      "performer": "Wikimedia Commons user Membeth (own recording)",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Veni.sancte.spiritus.ogg",
+      "composition_license": "Public domain (medieval chant)",
+      "recording_license": "Public domain",
+      "verification": "Commons file page license section uses {{PD-self}}; credit 'Own work'. Trailing silence trimmed; loudness normalized."
+    },
+    {
+      "filename": "medieval-2.ogg",
+      "role": "medieval",
+      "title": "Santa Maria, Strela do Dia (Cantigas de Santa Maria no. 100)",
+      "composer": "attributed to Alfonso X of Castile / anonymous (13th century)",
+      "performer": "Wikipedia/Commons user Makemi (own recording)",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Santa_Maria.ogg",
+      "composition_license": "Public domain (13th-century cantiga)",
+      "recording_license": "Public domain",
+      "verification": "Commons file page license section uses {{PD-self}}; credit 'Own work'. Trailing silence trimmed; loudness normalized."
+    },
+    {
+      "filename": "medieval-3.ogg",
+      "role": "medieval",
+      "title": "Breves dies hominis (conductus)",
+      "composer": "Léonin or Pérotin (Notre Dame school, c. 1200)",
+      "performer": "Wikipedia/Commons user Makemi (own live performance)",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Breves_dies_hominis.ogg",
+      "composition_license": "Public domain (medieval)",
+      "recording_license": "Public domain",
+      "verification": "Commons file page license section uses {{PD-self}}; description 'Performed live by self.' Trimmed to 3:00 with fade-out; loudness normalized."
+    },
+    {
+      "filename": "medieval-4.ogg",
+      "role": "medieval",
+      "title": "Honte, paour, doubtance (ballade)",
+      "composer": "Guillaume de Machaut (14th century)",
+      "performer": "Synthesized render by the SPOC build (FluidSynth + FluidR3_GM; MIDI by Commons user Future Perfect at Sunrise; voices remapped to recorder, nylon-string lute and harp)",
+      "source_url": "https://commons.wikimedia.org/wiki/File:HontePaour.mid",
+      "composition_license": "Public domain (14th-century composition)",
+      "recording_license": "CC0 source MIDI; new render has no third-party recording rights",
+      "verification": "Commons file page license section uses {{self|cc-zero}}. Rendered with MIT-licensed FluidR3_GM. Light reverb added; loudness normalized."
+    },
+    {
+      "filename": "medieval-5.ogg",
+      "role": "medieval",
+      "title": "Ostersequenz (Victimae paschali laudes, Easter sequence, Gregorian chant)",
+      "composer": "traditional/anonymous (attributed to Wipo of Burgundy)",
+      "performer": "Wikimedia Commons user Membeth (own recording)",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Ostersequenz.ogg",
+      "composition_license": "Public domain (medieval chant)",
+      "recording_license": "Public domain",
+      "verification": "Commons file page license section uses {{PD-self}}; credit 'Own work'. Trailing silence trimmed; loudness normalized."
+    }
+  ],
+  "rejected": [
+    "FreePD.com tracks (e.g. 'Painting Room', 'The Britons', 'Dancing at the Inn', 'Ancient Rite' by Kevin MacLeod; 'Blacksmith', 'Cold Journey', 'Northur' by Alexander Nakarada): FreePD labeled them CC0, but the files' own tags and Kevin MacLeod's site say CC BY 4.0 (Nakarada albums tagged 'CC BY Attribution 4.0'). Conflicting, so treated as not CC0.",
+    "Wikimedia 'O frondens virga' (Hildegard), both versions: the summary metadata says Public domain, but the page splits licenses and the performance is GFDL / CC BY-SA 3.0.",
+    "Wikimedia 'A Chantar2' (Comtessa de Dia): summary says Public domain, but the performance is CC BY 2.5.",
+    "Wikimedia 'Victimae Paschali Laudes' (Makemi): performance is GFDL.",
+    "Wikimedia Schola Gregoriana chants, 'Rorate Caeli ~ Gregorian Chant', Kevin MacLeod 'Gregorian Chant', Tudor Consort, Petits Chanteurs de Passy: CC BY or CC BY-SA.",
+    "Wikimedia Tetraktys MIDI renderings and Binchois pieces: several CC BY/CC BY-SA; the PD ones are usable but synthesized, held in reserve.",
+    "Wikimedia 'Byzantine Ecclesiastical Hymn part1/part2' (CC0 on Commons): copied from an Internet Archive upload of unknown authorship taken from ftp.logos.md; provenance can't be confirmed.",
+    "Internet Archive 'Cappella Romana - Epiphany - Medieval Byzantine Chant' and 'Orthodox chant - Medieval chants of the russian north' (Public Domain Mark): third-party rips from ftp.logos.md of likely commercial recordings.",
+    "Internet Archive 'medieval-instrumental-background-music' (CC0): compilation by various artists from FreePD/Pixabay, same license conflict as FreePD.",
+    "Internet Archive 'Haiduceasca - Moldavian medieval Song' and 'Mix Medieval': PD mark applied by uploader, ripped from elsewhere (SnapSave), provenance unclear.",
+    "Internet Archive 78 rpm chant records (St. Meinrad Abbey, St. John's Seminary, 1930 Parlophone history of music): publication dates unconfirmed or after 1925, so US recording copyright not confirmed expired.",
+    "Musopen: site returned a Cloudflare challenge (403) to automated fetches; not used.",
+    "Wikimedia 'Medieval Dream' by Frank Schroter (CC BY 4.0), Seikilos epitaph sung recording (CC BY-SA 2.5), Estampie Retrove (CC BY-SA 3.0)."
+  ]
+}

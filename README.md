@@ -1,6 +1,8 @@
 # Security, Prosperity, Order, and Continuity
 
-SPOC is a browser strategy game about founding a realm and then failing, slowly, to keep it easy. It plays in a desktop browser with no install. The static build is a pile of files.
+SPOC is a browser strategy game. Found a city, research technologies, and keep a realm together. The interface follows a Civilization V style layout: a framed top bar, advisor icons, a unit panel, and a minimap with Next Turn. Menus cover new game, load, options, and credits.
+
+Menu, ancient, and medieval music is in `public/music/`. Credits are in `public/music/credits.json` and `public/music/CREDITS.md`. Fonts are Fraunces and Source Sans 3, both under the SIL Open Font License.
 
 ## Play
 

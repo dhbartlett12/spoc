@@ -171,6 +171,7 @@ export function lever(p: Player, id: InstId, act: Lever): string {
   const body = mindOf(p).bodies.find((b) => b.id === id);
   if (!body) return "No such institution.";
   if (act === "fund") {
+    if (p.gold < 10) return "Institution funding is paused while the treasury is below 10 gold.";
     if (p.gold < 20) return "Funding costs 20 gold.";
     p.gold -= 20;
     body.loyalty = clamp(body.loyalty + 3);
@@ -216,6 +217,12 @@ export function tickNation(g: Game, p: Player): string[] {
   ensureCityPeople(g);
   const mind = mindOf(p);
   mind.prev = { ...mind.meters };
+  for (const id of Object.keys(p.opinion)) {
+    let v = p.opinion[id] ?? 0;
+    if (v > 0) v = Math.max(0, v - 1);
+    else if (v < 0) v = Math.min(0, v + 1);
+    p.opinion[id] = Math.max(-100, Math.min(100, v));
+  }
   const cities = citiesOf(g, p.id);
   const pop = cities.reduce((s, c) => s + c.pop, 0);
 
@@ -236,7 +243,7 @@ export function tickNation(g: Game, p: Player): string[] {
   }
 
   for (const body of mind.bodies) {
-    if (body.auto) {
+    if (body.auto && p.gold >= 10) {
       const cost = 8;
       if (p.gold >= cost && (body.loyalty < 40 || body.loyalty > 70 || body.health < 45)) {
         p.gold -= cost;
@@ -471,7 +478,12 @@ export function checkEnd(g: Game) {
   const you = human(g);
   const mind = mindOf(you);
   const count = peopleCount(g, you);
-  if (count <= 0 || mind.identity <= 0) {
+  if (!citiesOf(g, you.id).length && mind.identity > 0 && count > 0) mind.stateless = true;
+  if ((count <= 0 || mind.identity <= 0) && !mind.stateless) {
+    g.victory = { kind: "defeat", winnerId: "", text: "Your starting people are gone, by destruction or by full assimilation. You are defeated." };
+    return;
+  }
+  if (mind.stateless && mind.identity <= 0) {
     g.victory = { kind: "defeat", winnerId: "", text: "Your starting people are gone, by destruction or by full assimilation. You are defeated." };
     return;
   }

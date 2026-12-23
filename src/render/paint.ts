@@ -106,6 +106,14 @@ function palette(look: CityLook, era: string): Pal {
   if (era === "industrial") return { wall: look === "med" ? "#e4d0bc" : "#b5684a", roof: "#6a4034", trim: "#7a5340", accent: "#c4a36a" };
   if (era === "tribal") return { wall: look === "north" ? "#c4a574" : "#e6d3a4", roof: "#8a6232", trim: "#6b4423", accent: "#efe0b8" };
   if (era === "renaissance") return { wall: "#f0e2c4", roof: "#8a3a32", trim: "#7a5a38", accent: "#f4e2b0" };
+  if (era === "medieval" || era === "classical") {
+    if (look === "med") return { wall: "#d9d0c2", roof: "#6e3a32", trim: "#8a8174", accent: "#c4b49a" };
+    if (look === "africa") return { wall: "#c4a06a", roof: "#5c3a22", trim: "#7a5a32", accent: "#e0c48a" };
+    if (look === "east") return { wall: "#efe2c4", roof: "#6e2420", trim: "#8a7040", accent: "#d4b45a" };
+    if (look === "steppe") return { wall: "#e4d2a8", roof: "#2f5c68", trim: "#8a7040", accent: "#c4a36a" };
+    if (look === "americas") return { wall: "#cbb888", roof: "#4e5a30", trim: "#8a7a52", accent: "#d8c898" };
+    return { wall: "#cfc0a4", roof: "#4a3028", trim: "#5c4634", accent: "#e0c890" };
+  }
   if (look === "med") return { wall: era === "tribal" ? "#efe4cc" : "#f6f1e6", roof: "#c45a32", trim: "#d9c7a2", accent: "#efe6d2" };
   if (look === "africa") return { wall: "#d2ae74", roof: "#8a5a28", trim: "#a67c45", accent: "#e6d3a4" };
   if (look === "east") return { wall: "#f3e6c8", roof: "#9a2e28", trim: "#c4a36a", accent: "#f0d48a" };
@@ -144,7 +152,7 @@ function roof(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, d:
       ctx.lineTo(x + (w * i) / 4, y + 1);
       ctx.stroke();
     }
-  } else if (look === "africa" || (look === "steppe" && (era === "tribal" || era === "ancient"))) {
+  } else if ((look === "africa" || look === "steppe") && (era === "tribal" || era === "ancient")) {
     ctx.beginPath();
     ctx.moveTo(x - 3, y + 1);
     ctx.lineTo(x + w * 0.5, y - 18);
@@ -391,7 +399,16 @@ export function citySprite(look: CityLook, era: string, pop: number, color: stri
       ctx.fillStyle = pal.accent;
       ctx.fillRect(35, 96, 3, 12);
     }
-    const walled = band > 0 || buildings.includes("walls") || buildings.includes("castle") || era === "medieval" || era === "renaissance";
+    const walled = band > 0 || buildings.includes("walls") || buildings.includes("castle") || era === "classical" || era === "medieval" || era === "renaissance";
+    if (era === "medieval" || era === "classical") {
+      ctx.fillStyle = pal.trim;
+      ctx.fillRect(96, 78, 28, 52);
+      ctx.fillStyle = pal.roof;
+      ctx.fillRect(92, 70, 36, 10);
+      ctx.fillStyle = color;
+      ctx.fillRect(108, 48, 3, 24);
+      ctx.fillRect(111, 50, 12, 8);
+    }
     if (walled) {
       ctx.strokeStyle = era === "tribal" ? "#8a6232" : pal.trim;
       ctx.lineWidth = era === "renaissance" || buildings.includes("starfort") ? 6 : 5;
@@ -500,8 +517,8 @@ export function treeSprite(kind: "forest" | "jungle" | "hill" | "mountain" | "co
   return sheet(`feat:${kind}:${v}`, 64, 72, (ctx) => {
     shadow(ctx, 32, 64, kind === "mountain" ? 22 : 16, 5, kind === "mountain" ? 0.32 : 0.24);
     if (kind === "mountain") {
-      const peakX = 18 + (v % 3) * 9;
-      const peak = 8 + (v % 4) * 4;
+      const peakX = 14 + (v % 3) * 11;
+      const peak = 4 + (v % 5) * 5;
       const left = 1 + (v % 2) * 4;
       const right = 63 - ((v + 1) % 3) * 3;
       ctx.fillStyle = v % 2 ? "#7f8794" : "#8b93a0";
@@ -549,7 +566,11 @@ export function treeSprite(kind: "forest" | "jungle" | "hill" | "mountain" | "co
     }
     if (kind === "hill") {
       const humps = v % 2 === 0 ? 2 : 1;
-      ctx.fillStyle = v % 3 === 0 ? "#7e9e48" : "#86a84e";
+      const mound = ctx.createLinearGradient(16, 28, 48, 58);
+      mound.addColorStop(0, v % 3 === 0 ? "#9bb85c" : "#a4c066");
+      mound.addColorStop(0.55, v % 3 === 0 ? "#6f8f3c" : "#789844");
+      mound.addColorStop(1, "#4e6828");
+      ctx.fillStyle = mound;
       ctx.beginPath();
       ctx.ellipse(28 + (v % 3) * 3, 46, 24, 13 + (v % 2), -0.15 + v * 0.04, Math.PI, 0);
       ctx.fill();

@@ -23,7 +23,8 @@ let shakeAt = 0;
 
 export function loadVolume() {
   try {
-    const n = Number(localStorage.getItem(KEY));
+    const raw = localStorage.getItem(KEY);
+    const n = raw == null || raw === "" ? NaN : Number(raw);
     if (Number.isFinite(n)) volume = Math.max(0, Math.min(1, n));
     const a = localStorage.getItem(ANIM);
     if (a === "fast" || a === "off" || a === "normal") pace = a;
@@ -46,6 +47,18 @@ export function animLabel() {
 
 export function volumeNow() {
   return volume;
+}
+
+export function setVolume(n: number) {
+  volume = Math.max(0, Math.min(1, n));
+  try { localStorage.setItem(KEY, String(volume)); } catch { /* ignore */ }
+  if (master) master.gain.value = volume;
+  return volume;
+}
+
+export function setAnim(next: "normal" | "fast" | "off") {
+  pace = next;
+  try { localStorage.setItem(ANIM, pace); } catch { /* ignore */ }
 }
 
 export function volumeLabel() {

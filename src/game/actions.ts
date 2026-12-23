@@ -412,11 +412,17 @@ function checkElim(g: Game, p: Player) {
   if (citiesOf(g, p.id).length) return;
   if (unitsOf(g, p.id).some((u) => u.kind === "settler")) return;
   const mind = mindOf(p);
-  if (peopleCount(g, p) > 0 && mind.identity > 0) {
+  if (mind.identity > 0) {
     mind.stateless = true;
     seedCommunities(g, p);
-    note(g, `${civName(p)} holds no city. The people continue without a state.`, "war", p.isHuman);
-    return;
+    if (peopleCount(g, p) <= 0 && !mind.communities.length) {
+      mind.communities.push({ cityId: "remnant", hostId: "", size: 1, identity: mind.identity, status: "subjects", stance: "quiet" });
+    }
+    if (peopleCount(g, p) > 0) {
+      note(g, `${civName(p)} holds no city. The people continue without a state.`, "war", p.isHuman);
+      return;
+    }
+    mind.stateless = false;
   }
   p.eliminated = true;
   for (const u of [...unitsOf(g, p.id)]) {

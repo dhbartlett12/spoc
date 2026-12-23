@@ -6,7 +6,7 @@ import { extname, join } from "node:path";
 const turns = Number(process.argv[2] || 300);
 const size = process.argv[3] || "normal";
 const root = new URL("../dist", import.meta.url).pathname;
-const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2" };
+const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".json": "application/json", ".ogg": "audio/ogg", ".md": "text/markdown" };
 
 function serve() {
   return new Promise((resolve) => {
@@ -54,12 +54,13 @@ let slowest = 0;
 const eraLog = [];
 const eraEnds = [30, 75, 120, 170, 215, 260, 300];
 for (let i = 0; i < turns; i++) {
-  const t0 = Date.now();
   const state = await page.evaluate(() => {
     const api = window.__spoc;
     const g = api.game();
-    if (!g || g.victory) return { done: true, turn: g?.turn ?? 0, gold: 0, people: 0 };
+    if (!g || g.victory) return { done: true, turn: g?.turn ?? 0, gold: 0, people: 0, ms: 0 };
+    const t0 = performance.now();
     api.turns(1);
+    const ms = performance.now() - t0;
     const next = api.game();
     const you = next.players[0];
     const id = you.tribeId;
@@ -71,9 +72,9 @@ for (let i = 0; i < turns; i++) {
     }
     const met = you.met.length;
     const aiMet = Math.max(0, ...next.players.filter((p) => p.id !== you.id).map((p) => p.met.length));
-    return { done: !!next.victory, turn: next.turn, gold: you.gold, people, mood: you.mind?.meters?.mood, count: next.cities.filter((c) => c.ownerId === you.id).reduce((s, c) => s + c.pop, 0), nations: next.players.filter((p) => !p.eliminated && p.id !== "barb" && next.cities.some((c) => c.ownerId === p.id)).length, met, aiMet };
+    return { done: !!next.victory, turn: next.turn, gold: you.gold, people, mood: you.mind?.meters?.mood, count: next.cities.filter((c) => c.ownerId === you.id).reduce((s, c) => s + c.pop, 0), nations: next.players.filter((p) => !p.eliminated && p.id !== "barb" && next.cities.some((c) => c.ownerId === p.id)).length, met, aiMet, ms };
   });
-  slowest = Math.max(slowest, Date.now() - t0);
+  slowest = Math.max(slowest, Math.round(state.ms ?? 0));
   if (eraEnds.includes(state.turn) || state.turn === 50 || state.turn === 100) eraLog.push({ turn: state.turn, gold: Math.round(state.gold), people: Math.round(state.people), mood: state.mood, nations: state.nations, met: state.met, aiMet: state.aiMet });
   if (state.turn === 100 && !(state.met > 0)) errors.push("player met 0 tribes by turn 100");
   if (!Number.isFinite(state.gold) || !Number.isFinite(state.people)) errors.push(`NaN meter at turn ${state.turn}`);
@@ -121,6 +122,10 @@ const strip = await page.evaluate(() => {
 await browser.close();
 server.close();
 console.log(JSON.stringify({ eraLog, strip, last, slowest }));
+if (slowest >= 600) {
+  console.error(`slowest turn ${slowest}ms`);
+  process.exit(1);
+}
 if (errors.length) {
   console.error(errors.join("\n"));
   process.exit(1);

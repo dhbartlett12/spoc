@@ -138,20 +138,36 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
     if (t.ownerId && t.ownerId !== "barb") {
       const owner = g.players.find((pl) => pl.id === t.ownerId);
       if (owner) {
-        ctx.strokeStyle = ownerColor(owner);
-        ctx.globalAlpha = vis === 2 ? 0.55 : 0.28;
-        ctx.lineWidth = Math.max(1.4, 1.8 * cam.z);
+        const edge = ownerColor(owner);
+        ctx.save();
+        ctx.strokeStyle = edge;
+        ctx.globalAlpha = vis === 2 ? 0.22 : 0.1;
+        ctx.lineWidth = Math.max(5, 7 * cam.z);
+        ctx.lineCap = "round";
         for (let i = 0; i < 6; i++) {
           const n = step(g, t, i);
           if (n && n.ownerId === t.ownerId) continue;
           const a0 = (Math.PI / 180) * (60 * i - 30);
           const a1 = (Math.PI / 180) * (60 * (i + 1) - 30);
           ctx.beginPath();
-          ctx.moveTo(x + r * Math.cos(a0), y + r * Math.sin(a0));
-          ctx.lineTo(x + r * Math.cos(a1), y + r * Math.sin(a1));
+          ctx.moveTo(x + r * 0.92 * Math.cos(a0), y + r * 0.92 * Math.sin(a0));
+          ctx.lineTo(x + r * 0.92 * Math.cos(a1), y + r * 0.92 * Math.sin(a1));
           ctx.stroke();
         }
-        ctx.globalAlpha = 1;
+        ctx.globalAlpha = vis === 2 ? 0.7 : 0.34;
+        ctx.lineWidth = Math.max(1.2, 1.6 * cam.z);
+        ctx.setLineDash([5 * cam.z, 4 * cam.z]);
+        for (let i = 0; i < 6; i++) {
+          const n = step(g, t, i);
+          if (n && n.ownerId === t.ownerId) continue;
+          const a0 = (Math.PI / 180) * (60 * i - 30);
+          const a1 = (Math.PI / 180) * (60 * (i + 1) - 30);
+          ctx.beginPath();
+          ctx.moveTo(x + r * 0.9 * Math.cos(a0), y + r * 0.9 * Math.sin(a0));
+          ctx.lineTo(x + r * 0.9 * Math.cos(a1), y + r * 0.9 * Math.sin(a1));
+          ctx.stroke();
+        }
+        ctx.restore();
       }
     }
     const hit = opts.attack.has(KEY(t.q, t.r));
@@ -312,29 +328,29 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
     const military = list.find((u) => (UNITS[u.kind]?.str ?? 0) > 0) ?? list[0];
     const extras = list.filter((u) => u.id !== military.id);
     const housed = g.cities.some((c) => c.q === military.q && c.r === military.r);
-    const shown = housed ? [military] : list;
-    shown.forEach((u, n) => {
-      const spot = unitSpot(u, cam, w, h, now);
-      const fan = housed || shown.length === 1 ? 0 : (n - (shown.length - 1) / 2) * 11 * cam.z;
-      const ux = spot.x + (housed ? 2 * cam.z : fan);
-      const uy = spot.y + (housed ? r * 0.98 : 4 * cam.z + (n % 2) * 3 * cam.z);
-      if (ux < -80 || uy < -80 || ux > w + 80 || uy > h + 80) return;
-      later.push({
-        y: uy + 4,
-        draw: () => {
-          drawUnit(ctx, g, u, ux, uy, cam.z, opts.selected === u.id || (housed && extras.some((o) => o.id === opts.selected)), opts.pulse, now);
-          if (housed && extras.length) {
-            ctx.fillStyle = "#f4ead7";
-            ctx.beginPath();
-            ctx.arc(ux + 16 * cam.z, uy - 28 * cam.z, 8 * cam.z, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = "#1c1914";
-            ctx.font = `600 ${Math.max(10, 11 * cam.z)}px 'Source Sans 3', sans-serif`;
-            ctx.textAlign = "center";
-            ctx.fillText(String(extras.length + 1), ux + 16 * cam.z, uy - 24 * cam.z);
-          }
-        },
-      });
+    const u = military;
+    const spot = unitSpot(u, cam, w, h, now);
+    const ux = spot.x + (housed ? 2 * cam.z : 0);
+    const uy = spot.y + (housed ? r * 0.98 : 4 * cam.z);
+    if (ux < -80 || uy < -80 || ux > w + 80 || uy > h + 80) continue;
+    later.push({
+      y: uy + 4,
+      draw: () => {
+        drawUnit(ctx, g, u, ux, uy, cam.z, opts.selected === u.id || extras.some((o) => o.id === opts.selected), opts.pulse, now);
+        if (list.length > 1) {
+          ctx.fillStyle = "#f4ead7";
+          ctx.beginPath();
+          ctx.arc(ux + 16 * cam.z, uy - 28 * cam.z, 8 * cam.z, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#6b4e16";
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.fillStyle = "#1c1914";
+          ctx.font = `600 ${Math.max(10, 11 * cam.z)}px 'Source Sans 3', sans-serif`;
+          ctx.textAlign = "center";
+          ctx.fillText(String(list.length), ux + 16 * cam.z, uy - 24 * cam.z);
+        }
+      },
     });
   }
   pieces.sort((a, b) => a.y - b.y);
@@ -465,7 +481,7 @@ function drawCity(ctx: CanvasRenderingContext2D, g: Game, c: City, x: number, y:
   const img = citySprite(look, era, c.pop, color, c.capital, c.buildings, coastCity(g, c) || c.buildings.includes("harbor"));
   const hexW = HEX_SIZE * Math.sqrt(3) * z;
   const band = c.pop >= 13 ? 3 : c.pop >= 8 ? 2 : c.pop >= 4 ? 1 : 0;
-  const wdt = hexW * (c.capital ? 2.55 : 2.28) * (0.82 + band * 0.08);
+  const wdt = hexW * (c.capital ? 1.06 : 0.92) * (0.94 + band * 0.02);
   const hgt = wdt * (img.height / img.width);
   const t = Math.max(0, Math.min(1, rise));
   const scale = rise >= 1 ? 1 : 0.38 + 0.62 * t;
@@ -485,7 +501,8 @@ function drawCity(ctx: CanvasRenderingContext2D, g: Game, c: City, x: number, y:
 function drawBanner(ctx: CanvasRenderingContext2D, g: Game, c: City, x: number, y: number, z: number, color: string) {
   const owner = g.players.find((pl) => pl.id === c.ownerId);
   const hexW = HEX_SIZE * Math.sqrt(3) * z;
-  const wdt = hexW * (c.capital ? 2.15 : 1.92);
+  const band = c.pop >= 13 ? 3 : c.pop >= 8 ? 2 : c.pop >= 4 ? 1 : 0;
+  const wdt = hexW * (c.capital ? 1.06 : 0.92) * (0.94 + band * 0.02);
   const hgt = wdt * (196 / 220);
   const q = c.queue[0];
   ctx.font = "600 14px Fraunces, Georgia, serif";
@@ -519,7 +536,10 @@ function drawBanner(ctx: CanvasRenderingContext2D, g: Game, c: City, x: number, 
   ctx.fillText(String(c.pop), bx + 20, by + 14);
   ctx.textAlign = "left";
   ctx.font = "600 13px Fraunces, Georgia, serif";
-  ctx.fillText(c.name, bx + 34, by + 14);
+  ctx.fillText(c.name, bx + 34, by + 11);
+  ctx.fillStyle = "#e6c56a";
+  ctx.font = "600 10px 'Source Sans 3', sans-serif";
+  ctx.fillText(String(Math.round(c.hp)), bx + 34, by + 22);
   ctx.textBaseline = "alphabetic";
 }
 

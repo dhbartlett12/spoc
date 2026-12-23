@@ -832,7 +832,10 @@ export function forecast(g: Game, p: Player, tax: Tax = p.tax, stance: Stance = 
       if (id === "library" && mods.libraryMaintFree) continue;
       if (id === "mint" && mods.mintMaintFree) continue;
       const late = g.turn >= 216 ? 1.15 : g.turn >= 121 ? 1.05 : 1;
-      bldgUpkeep += Math.max(0, Math.round(b.maint * late));
+      let cost = Math.max(0, Math.round(b.maint * late));
+      const essential = id === "granary" || id === "walls" || id === "castle" || id === "starfort";
+      if (p.gold < 10 && !essential) cost = Math.round(cost * 0.5);
+      bldgUpkeep += cost;
     }
   }
   let rate = stance === "hard" ? 0.03 : stance === "sound" ? 0.05 : 0.08;

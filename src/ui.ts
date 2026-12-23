@@ -101,11 +101,13 @@ import { ROSTER, ROSTER_BY } from "./game/roster";
 import { chooseSide, lever, mindOf, peopleCount, proclaim, proclamationCost, setTax as setNationTax, statelessAct, toggleAuto, trend, type InstId, type Lever } from "./game/nation";
 import { offerMarriage, offerVassal, peacefulUnion, unifyDistance } from "./game/unify";
 import { appealOf, crushPolicy, mixLine, resistanceOf, setStance as setDiaspora, setStatus, setTenure, spawnExile, statelessExtra, subjectLine } from "./game/realm";
-import { animLabel, beginSettle, burst, cycleAnim, cycleVolume, flash, ghost, loadVolume, lunge, play, ripple, settleTarget, showToast, skip, slide, volumeLabel } from "./ui/juice";
+import { animLabel, animPace, beginSettle, burst, cycleAnim, cycleVolume, flash, ghost, loadVolume, lunge, play, ripple, setAnim, setVolume, settleTarget, showToast, skip, slide, volumeLabel, volumeNow } from "./ui/juice";
+import { loadMusicPrefs, loadTracks, musicEnabled, musicVolume, onCreditsLoaded, playGameMusic, playMenuMusic, setMusicOn, setMusicVolume, trackCredits, unlockMusic } from "./ui/music";
 import { centerOn, drawMap, drawMinimap, forceLook, gridVisible, setGrid, tileAtScreen, type Cam } from "./render/map";
 import { atlasEntries, citySprite, fortSprite, portraitFrame, treeSprite, type CityLook } from "./render/paint";
 
-type Screen = "none" | "city" | "tech" | "order" | "creed" | "ledger" | "diplo" | "trade" | "record" | "faith" | "institutions" | "regime" | "saves" | "join" | "treasury" | "people";
+type Screen = "none" | "city" | "tech" | "order" | "creed" | "ledger" | "diplo" | "trade" | "record" | "faith" | "institutions" | "regime" | "saves" | "join" | "treasury" | "people" | "pause" | "options" | "credits";
+type MenuPage = "main" | "setup" | "load" | "options" | "credits" | "loading";
 
 interface UI {
   g: Game | null;
@@ -127,6 +129,13 @@ interface UI {
   ack: string;
   size: "small" | "normal" | "large";
   war: { ownerId: string; q: number; r: number } | null;
+  menu: MenuPage;
+  optTab: "audio" | "video" | "gameplay" | "controls";
+  advanced: boolean;
+  yieldsOn: boolean;
+  autoEnd: boolean;
+  loadPct: number;
+  musicTurn: number;
 }
 
 const ui: UI = {
@@ -149,6 +158,13 @@ const ui: UI = {
   ack: "",
   size: "normal",
   war: null,
+  menu: "main",
+  optTab: "audio",
+  advanced: false,
+  yieldsOn: false,
+  autoEnd: false,
+  loadPct: 0,
+  musicTurn: 0,
 };
 
 export function reportError(text: string) {
@@ -172,6 +188,10 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
   const loop = (t: number) => {
     try {
       if (ui.g) {
+        if (ui.musicTurn !== ui.g.turn) {
+          ui.musicTurn = ui.g.turn;
+          playGameMusic(ui.g.turn);
+        }
         const born = settleTarget();
         if (born) {
           const p = hexToPixel(born.q, born.r);
@@ -235,7 +255,12 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
   }, { passive: false });
   addEventListener("keydown", (e) => {
     if (!ui.g) return;
-    if (e.key === "Escape") { ui.screen = "none"; ui.dirty = true; }
+    if (e.key === "Escape") {
+      if (ui.screen === "pause") ui.screen = "none";
+      else if (ui.screen !== "none") ui.screen = "none";
+      else ui.screen = "pause";
+      ui.dirty = true;
+    }
     if (e.key === "Enter" && !e.repeat) end();
     if (e.key === "n") cycle();
     if (e.key === "f" && selectedUnit() && unitOrders(ui.g, selectedUnit()!).some((o) => o.act === "fortify")) doFortify(selectedUnit()!);
@@ -244,6 +269,15 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
     ui.dirty = true;
   });
   loadVolume();
+  loadMusicPrefs();
+  onCreditsLoaded(() => { ui.dirty = true; });
+  playMenuMusic();
+  root.addEventListener("input", (ev) => {
+    const el = ev.target as HTMLInputElement;
+    if (el.id === "mapsize") ui.size = (el.value as UI["size"]) || "normal";
+    if (el.dataset.opt === "master" || el.dataset.opt === "effects") setVolume(Number(el.value) / 100);
+    if (el.dataset.opt === "music") setMusicVolume(Number(el.value) / 100);
+  });
   paint(root);
 }
 
@@ -288,7 +322,7 @@ function paint(root: HTMLElement) {
     hud.innerHTML = "";
     title.style.display = "";
     title.innerHTML = titleScreen();
-    modal.innerHTML = ui.screen === "saves" ? `<div class="sheet">${saveSheet()}</div>` : "";
+    modal.innerHTML = ui.menu === "load" ? `<div class="overlay"><div class="sheet">${saveSheet()}</div></div>` : "";
     return;
   }
   title.innerHTML = "";
@@ -307,43 +341,48 @@ function paint(root: HTMLElement) {
   for (const line of noted) if (notes[notes.length - 1]?.text !== line.text) notes.push(line);
   notes.splice(0, Math.max(0, notes.length - 3));
   hud.innerHTML = `
-    <div class="topbar ${ui.screen === "none" ? "" : "hide"}" title="${esc(meterTip(p))}">
-      <span>Gold <b>${Math.round(p.gold)}</b> <small>${led.net >= 0 ? "+" : ""}${Math.round(led.net)}</small></span>
-      <span>Science <b>${Math.round(led.science)}</b>${tech && ui.screen === "none" ? ` · ${esc(tech.name)} ${turns}t` : ""}</span>
-      <span title="${esc(meterTip(p))}">Mood <b>${Math.round(mindOf(p).meters.mood)}</b></span>
-      <span>${esc(eraName(g.turn, p))}</span>
-      <span>Turn <b>${g.turn}</b></span>
+    <div class="topbar ${ui.screen === "none" ? "" : "hide"}">
+      <span class="ychip" title="Gold ${Math.round(p.gold)}. ${led.net >= 0 ? "+" : ""}${Math.round(led.net)} per turn.">${svg("gold")}<b>${Math.round(p.gold)}</b><small>${led.net >= 0 ? "+" : ""}${Math.round(led.net)}</small></span>
+      <span class="ychip" title="Science ${Math.round(led.science)} per turn.${tech ? ` Researching ${tech.name}, ${turns} turns.` : " No research selected."}">${svg("science")}<b>${Math.round(led.science)}</b></span>
+      <span class="ychip" title="Culture ${Math.round(p.culture)}. ${Math.round(led.culture)} per turn.">${svg("culture")}<b>${Math.round(led.culture)}</b></span>
+      <span class="ychip" title="Faith ${Math.round(p.faith)}. ${Math.round(led.faith)} per turn. State rite: ${esc(faithName)}.">${svg("faith")}<b>${Math.round(led.faith)}</b></span>
+      <span class="ychip" title="${esc(meterTip(p))}">${svg("mood")}<b>${Math.round(mindOf(p).meters.mood)}</b></span>
+      <span class="ychip" title="Legitimacy ${Math.round(led.legitimacy)}.">${svg("law")}<b>${Math.round(led.legitimacy)}</b></span>
+      <span class="ychip" title="${esc(eraName(g.turn, p))} era. Turn ${g.turn}.">${esc(eraName(g.turn, p))} · <b>${g.turn}</b></span>
     </div>
     ${(() => { const clerkText = g.victory ? g.victory.text : decision ? `${decision.prompt}${decision.advice ? " " + decision.advice : ""}` : clerk(g, p); return clerkText ? `<div class="clerk ${ui.screen === "none" ? "" : "hide"}" title="${esc(decision?.advice ?? "")}">${esc(clerkText)}</div>` : ""; })()}
     ${ui.war ? `<div class="warask"><b>Declare war?</b><p>True legitimacy −8. Consent −6. The attack happens when you confirm.</p><button data-act="war-yes">Declare and attack</button> <button data-act="war-no">Stand down</button></div>` : ""}
     <div class="advisors ${ui.screen === "city" ? "hide" : ""}">
-      <button data-act="treasury" title="Domestic. Tax, budget, and the treasury.">Domestic</button>
-      <button data-act="trade" title="Trade advisor. Routes and gold.">Trade</button>
-      <button data-act="order" title="Military advisor. Host, legitimacy, unrest.">Military</button>
-      <button data-act="diplo" title="Foreign advisor. Met nations, union, war.">Foreign</button>
-      <button data-act="creed" title="Cultural advisor. Creeds and policies.">Cultural</button>
-      <button data-act="tech" title="Science advisor. Research.">Science</button>
-      <button data-act="faith" title="Faiths and the state rite.">Faiths</button>
-      <button data-act="institutions" title="Institutions.">Institutions</button>
-      <button data-act="watch" title="Counter-intelligence.">Watch</button>
-      <button data-act="regime" title="Regime, telos, and factions.">Regime</button>
-      <button data-act="people" title="The People. Count, identity, diaspora.">People</button>
-      <button data-act="saves" title="Save and load.">Saves</button>
-      <button data-act="record" title="Victory conditions and game status.">Status</button>
-      <button data-act="volume" title="Sound. Full, soft, or muted.">${volumeLabel()}</button>
-      <button data-act="anim" title="Animation speed. Normal, fast, or off.">${animLabel()}</button>
-      <button data-act="grid" title="Faint hex grid. Off by default.">${gridVisible() ? "Grid on" : "Grid"}</button>
+      <button data-act="treasury" title="Domestic. Tax, budget, and the treasury.">${svg("order")}</button>
+      <button data-act="trade" title="Trade. Routes and gold.">${svg("gold")}</button>
+      <button data-act="order" title="Military. Host, legitimacy, unrest.">${svg("fortify")}</button>
+      <button data-act="diplo" title="Foreign. Met nations, union, war.">${svg("culture")}</button>
+      <button data-act="creed" title="Culture. Creeds and policies.">${svg("faith")}</button>
+      <button data-act="tech" title="Science. Research.">${svg("science")}</button>
+      <button data-act="faith" title="Faiths and the state rite.">${svg("faith")}</button>
+      <button data-act="institutions" title="Institutions and their levers.">${svg("law")}</button>
+      <button data-act="people" title="People. Count, identity, diaspora.">${svg("mood")}</button>
+      <button data-act="pause" title="Menu. Save, load, options.">${svg("menu")}</button>
     </div>
-    <div class="notices ${ui.screen === "city" ? "hide" : ""}">${notes.map((line, i) => `<div class="notice${i === 0 && notes.length > 2 ? " old" : ""}" title="${esc(line.text)}">${esc(line.text)}</div>`).join("")}</div>
+    <div class="notices ${ui.screen === "city" ? "hide" : ""}">${notes.map((line) => `<button class="notice" data-act="note" title="${esc(line.text)}">${esc(line.text)}</button>`).join("")}</div>
+    <div class="unitdock ${ui.screen === "city" ? "hide" : ""}"><div class="unitpanel">${dockCard(g, p)}</div></div>
     <div class="corner ${ui.screen === "city" ? "hide" : ""}">
-      <button class="enter" data-act="end" title="${esc(decision?.advice ?? "End the turn.")}">${decision ? esc(decision.button) : "End Turn"}</button>
-      <canvas id="minimap" width="220" height="140" title="Minimap. Terrain, borders, and cities."></canvas>
-      <div class="unitpanel">${dockCard(g, p)}</div>
+      <button class="enter" data-act="end" title="${esc(decision?.advice ?? "End the turn.")}">${decision ? esc(decision.button) : "Next Turn"}</button>
+      <div class="miniframe">
+        <canvas id="minimap" width="220" height="140" title="Minimap. Terrain, borders, and cities."></canvas>
+        <div class="maptoggles">
+          <button data-act="grid" class="${gridVisible() ? "on" : ""}" title="Hex grid">Grid</button>
+          <button data-act="yields" class="${ui.yieldsOn ? "on" : ""}" title="Tile yields in the hover tooltip">Yields</button>
+          <button data-act="borders" class="on" title="Territory borders">Borders</button>
+        </div>
+      </div>
     </div>
     <div id="hovertip" class="hovertip">${ui.screen === "none" ? hoverTip(g, p) : ""}</div>`;
   modal.innerHTML = ui.screen === "none" ? "" : ui.screen === "city"
-    ? `<div class="cityhud"><button class="closex" data-act="close" title="Close">×</button>${citySheet(g, p)}</div>`
-    : `<div class="overlay"><button class="closex" data-act="close" title="Close">×</button><div class="sheet">${sheet(g, p)}</div></div>`;
+    ? `<div class="cityhud"><button class="closex" data-act="close" title="Return to map">×</button>${citySheet(g, p)}</div>`
+    : ui.screen === "pause" || ui.screen === "options" || ui.screen === "credits"
+      ? `<div class="overlay">${ui.screen === "pause" ? pauseMenu() : ui.screen === "options" ? optionsPanel(true) : creditsPanel(true)}</div>`
+      : `<div class="overlay"><button class="closex" data-act="close" title="Close">×</button><div class="sheet">${advisorTabs()}${sheet(g, p)}</div></div>`;
 }
 
 function hoverTip(g: Game, p: Player) {
@@ -459,6 +498,8 @@ function emblem(id: string, color: string) {
 function svg(name: string) {
   const paths: Record<string, string> = {
     gold: `<circle cx="12" cy="12" r="7" fill="#e6c56a" stroke="#6b4e16" stroke-width="1.4"/>`,
+    mood: `<circle cx="12" cy="12" r="7" fill="none" stroke="#e6c56a" stroke-width="1.5"/><path d="M8.5 13.5c1.2 1.6 5.8 1.6 7 0" fill="none" stroke="#e6c56a" stroke-width="1.4"/><circle cx="9.2" cy="10" r="0.9" fill="#e6c56a"/><circle cx="14.8" cy="10" r="0.9" fill="#e6c56a"/>`,
+    menu: `<path d="M5 7h14M5 12h14M5 17h14" stroke="#f0e2b0" stroke-width="1.7"/>`,
     science: `<path d="M9 4h6v3a4 4 0 0 1-2 3.4V14h2v2H9v-2h2v-3.6A4 4 0 0 1 9 7V4z" fill="#9fd0ff"/>`,
     faith: `<path d="M12 3l2 6h6l-5 4 2 6-5-3.5L7 19l2-6-5-4h6z" fill="#f0e2b0"/>`,
     culture: `<path d="M6 16c2-6 4-8 6-8s4 2 6 8" fill="none" stroke="#e7c2d4" stroke-width="1.6"/><circle cx="12" cy="8" r="2" fill="#e7c2d4"/>`,
@@ -786,15 +827,21 @@ function creedSheet(g: Game, p: Player) {
 
 function techSheet(g: Game, p: Player) {
   const avail = new Set(availableTechs(p).map((t) => t.id));
-  return `<button class="ghost" data-act="close">Close</button><h2>Technology</h2>
-    <div class="techs">${TECHS.map((t) => {
+  const eras = ["ancient", "classical", "medieval", "renaissance", "industrial", "modern", "thesis"];
+  const maxCol = Math.max(...TECHS.map((t) => t.col), 1);
+  const maxRow = Math.max(...TECHS.map((t) => t.row), 1);
+  return `<div class="sheethead"><h2>Technology</h2><button data-act="close">Close</button></div>
+    <p class="mini">Ancient, Classical, Medieval, Early Modern, Industrial, Modern.</p>
+    <div class="techwrap"><div class="techs" style="width:${(maxCol + 2) * 168}px;height:${(maxRow + 2) * 92}px">
+    <svg width="${(maxCol + 2) * 168}" height="${(maxRow + 2) * 92}" style="position:absolute;inset:0">${TECHS.flatMap((t) => t.prereqs.map((pre) => { const a = TECH_BY[pre]; if (!a) return ""; const lit = p.techs.includes(t.id) || p.research === t.id; return `<line x1="${a.col * 168 + 150}" y1="${a.row * 92 + 36}" x2="${t.col * 168}" y2="${t.row * 92 + 36}" stroke="${lit ? "#b08a3e" : "#c4b48a"}" stroke-width="2"/>`; })).join("")}</svg>
+    ${TECHS.map((t) => {
       const on = p.techs.includes(t.id);
       const now = p.research === t.id;
       const lock = !on && !avail.has(t.id) && t.cost > 0;
       const open = avail.has(t.id) && !on && !now;
       const tag = open ? "button" : "div";
-      return `<${tag} class="tech ${on ? "on" : ""} ${now ? "now" : ""} ${lock ? "lock" : ""}" style="left:${t.col * 160}px;top:${t.row * 88}px" ${open ? `data-act="research" data-id="${t.id}"` : ""} title="${esc(t.blurb)}"><b>${esc(t.name)}</b><br>${on ? "known" : now ? "researching" : t.cost + " beakers"}</${tag}>`;
-    }).join("")}</div>`;
+      return `<${tag} class="tech ${on ? "on" : ""} ${now ? "now" : ""} ${lock ? "lock" : ""}" style="left:${t.col * 168}px;top:${28 + t.row * 92}px" ${open ? `data-act="research" data-id="${t.id}"` : ""} title="${esc(t.blurb)} ${t.extras.join(", ")}"><b>${esc(t.name)}</b><br>${on ? "known" : now ? "researching" : t.cost + " beakers"}</${tag}>`;
+    }).join("")}</div></div>`;
 }
 
 function ledgerSheet(g: Game, p: Player) {
@@ -838,7 +885,10 @@ function citySheet(g: Game, p: Player) {
         <p>Size <b>${city.pop}</b> · ${growth}</p>
         <p>Food <b>${rep.yields.food}</b> (eats ${rep.eat}, ${rep.surplus >= 0 ? "+" : ""}${rep.surplus}) · Hammers <b>${rep.prod}</b> · Gold <b>${rep.yields.gold}</b></p>
         <p>Science <b>${rep.yields.sci}</b> · Culture <b>${rep.yields.cul}</b> · Faith <b>${rep.yields.faith}</b> · Strength <b>${rep.strength}</b></p>
-        <p class="mini">Culture mix: ${esc(mixLine(g, city.id) || "not yet counted")}. Worked tiles stay marked on the map.</p>
+        <p class="mini">Culture mix: ${esc(mixLine(g, city.id) || "not yet counted")}.</p>
+        <h3>Worked tiles</h3>
+        <ul class="workedlist">${city.worked.map((i) => { const tile = g.tiles[i]; return tile ? `<li>${tile.q}, ${tile.r} · ${esc(tile.terrain)}${tile.feature && tile.feature !== "none" ? ` · ${esc(tile.feature)}` : ""}</li>` : ""; }).join("") || "<li>No tiles assigned.</li>"}</ul>
+        <button data-act="close">Return to Map</button>
         <div class="row">
           <button data-act="tenure" data-id="free">Free holdings</button>
           <button data-act="tenure" data-id="noble">Noble estates</button>
@@ -871,7 +921,8 @@ function rowBuild(g: Game, p: Player, _cityId: string, item: QueueItem, label: s
   const why = queueReason(g, p, city, item);
   const spec = item.kind === "unit" ? `${UNITS[item.id]?.notes ?? ""} Cost ${UNITS[item.id]?.cost ?? "?"} hammers. Upkeep ${UNITS[item.id]?.maint ?? 0} gold.` : `${BLDG_BY[item.id]?.note ?? ""} Cost ${BLDG_BY[item.id]?.cost ?? "?"} . Upkeep ${BLDG_BY[item.id]?.maint ?? 0} gold.`;
   if (why) return `<p class="hasspec" title="${esc(spec)}">${esc(label)} <span class="mini">${esc(why)}</span></p>`;
-  return `<p class="hasspec" title="${esc(spec)}">${esc(label)} <button data-act="enqueue" data-kind="${item.kind}" data-id="${item.id}">Queue</button>${buy ? ` <button data-act="buy" data-kind="${item.kind}" data-id="${item.id}" title="${goldCost(g, p, item)} gold. ${esc(spec)}">Buy</button>` : ""}</p>`;
+  const cost = item.kind === "unit" ? UNITS[item.id]?.cost : BLDG_BY[item.id]?.cost;
+  return `<div class="buildcard hasspec" title="${esc(spec)}"><span>${esc(label)}<br><span class="mini">${cost ?? "?"} hammers</span></span><span><button data-act="enqueue" data-kind="${item.kind}" data-id="${item.id}">Queue</button>${buy ? ` <button data-act="buy" data-kind="${item.kind}" data-id="${item.id}" title="${goldCost(g, p, item)} gold. ${esc(spec)}">Buy</button>` : ""}</span></div>`;
 }
 
 function canPurchase(g: Game, p: Player, city: City, item: QueueItem) {
@@ -899,12 +950,16 @@ function instActs(p: Player, id: "church" | "university", body: Player["order"][
 function diploSheet(g: Game, p: Player) {
   const others = g.players.filter((o) => o.id !== p.id);
   const offers = g.offers.filter((o) => o.toId === p.id);
-  return `<button class="ghost" data-act="close">Close</button><h2>Diplomacy</h2>
+  const focus = others.find((o) => o.id === ui.diplo) ?? others.find((o) => p.met.includes(o.id)) ?? others[0];
+  const mood = focus ? Math.max(-100, Math.min(100, Math.round(p.opinion[focus.id] ?? 0))) : 0;
+  return `<div class="sheethead"><h2>Diplomacy</h2><button data-act="close">Close</button></div>
+    ${focus ? `<div class="diplolead">${emblem(focus.tribeId || focus.civId, CIV_BY[focus.civId]?.color ?? "#6a5434")}<div><b>${esc(civName(focus))}</b><div class="mini">${p.met.includes(focus.id) ? `${esc(CIV_BY[focus.civId]?.leader ?? "")} · mood ${mood} · power ${power(g, focus)}` : "Not yet met."}</div></div></div>` : ""}
     ${offers.map((o) => `<p>${esc(o.text)} <button data-act="accept" data-id="${o.id}">Accept</button> <button data-act="reject" data-id="${o.id}">Refuse</button></p>`).join("")}
     <div class="grid3">${others.map((o) => {
       const met = p.met.includes(o.id);
+      const shown = Math.max(-100, Math.min(100, Math.round(p.opinion[o.id] ?? 0)));
       return `<div class="panel"><h3 style="color:${CIV_BY[o.civId]?.color}">${esc(civName(o))}</h3>
-        <div class="mini">${met ? `${CIV_BY[o.civId]?.leader} · mood ${p.opinion[o.id] ?? 0} · power ${power(g, o)} · distance ${unifyDistance(p, o)}` : "Not yet met."}</div>
+        <div class="mini">${met ? `${CIV_BY[o.civId]?.leader} · mood ${shown} · power ${power(g, o)} · distance ${unifyDistance(p, o)}` : "Not yet met."}</div>
         <div class="row">${met ? diploActs(g, p, o) : unmetActs(p, o)}</div>
       </div>`;
     }).join("")}</div>`;
@@ -960,23 +1015,112 @@ function saveSheet() {
     ${slots.map((s) => row(s.n, s.summary)).join("")}`;
 }
 
+function menuArt() {
+  return `<div class="menubg" aria-hidden="true"><div class="sky"></div><div class="ridge far"></div><div class="ridge near"></div></div>`;
+}
+
 function titleScreen() {
+  if (ui.menu === "loading") {
+    const row = ROSTER.find((r) => r.id === ui.civ);
+    return `${menuArt()}<div class="loadpanel"><div class="kicker">Loading</div><h2>${esc(row?.name ?? ui.civ)}</h2><p>${esc(row?.home ?? "")}. ${esc(row?.terrain ?? "")}.</p><p>Workers build farms, mines, and roads.</p><div class="loadbar"><i style="width:${ui.loadPct}%"></i></div></div>`;
+  }
+  if (ui.menu === "setup") return setupScreen();
+  if (ui.menu === "options") return `${menuArt()}${optionsPanel(false)}`;
+  if (ui.menu === "credits") return `${menuArt()}${creditsPanel(false)}`;
   const saved = hasContinue();
-  return `<div class="title-card">
-    <div class="kicker">A 4X strategy game</div>
-    <p class="mono">SPOC</p>
-    <h1>Security, Prosperity, Order, and Continuity</h1>
-    <p class="lede">Found cities, research technologies, manage your government, and defeat rival realms.</p>
-    <div class="startbar">
-      <div>Selected: <b>${esc(TRIBES.find((t) => t.id === ui.civ)?.name ?? ui.civ)}</b><br><span class="mini">${esc(folkLabel(TRIBES.find((t) => t.id === ui.civ) ?? TRIBES[0]))}.</span></div>
-      <label>Seed <input id="seed" value="${esc(ui.seed)}" /></label>
-      <button class="end" data-act="begin">Start Game</button>
-      <button class="end soft" data-act="saves">Load</button>
-      ${saved ? `<button class="end soft" data-act="continue">Continue</button>` : ""}
+  return `${menuArt()}<div class="menuwrap"><div class="menucol">
+    <p class="logo">SPOC</p>
+    <p class="subtitle">Security, Prosperity, Order, Continuity</p>
+    <div class="menubtns">
+      ${saved ? `<button data-act="continue">Continue</button>` : ""}
+      <button class="primary" data-act="setup">Start Game</button>
+      <button data-act="saves">Load</button>
+      <button data-act="options">Options</button>
+      <button data-act="credits">Credits</button>
     </div>
-    <div class="row"><button data-act="size" data-id="small">Small 112</button><button data-act="size" data-id="normal">Normal 144</button><button data-act="size" data-id="large">Large 176</button><span class="maplabel">Map: ${ui.size}. ${ui.size === "small" ? "20" : ui.size === "large" ? "36" : "30"} tribes.</span></div>
-    <div class="tribes">${[...new Set(ROSTER.map((r) => r.sphere))].map((sphere) => `<h3>${esc(sphere)}</h3><div class="civs">${ROSTER.filter((r) => r.sphere === sphere).map((r) => `<button class="civ ${ui.civ === r.id ? "on" : ""}" data-act="pick" data-id="${r.id}" title="${esc(r.trait)}"><b>${esc(r.name)}</b><span class="tags"><i>${esc(r.people)}</i><i>${esc(r.folk)}</i><i>${esc(r.difficulty)}</i></span><span class="clamp">${esc(r.home)}. Pop ${r.pop} · Mil ${r.mil} · Econ ${r.econ}. ${esc(r.terrain)}. ${esc(r.trait)}</span></button>`).join("")}</div>`).join("")}</div>
+  </div></div>`;
+}
+
+function setupScreen() {
+  const tribes = ui.size === "small" ? 20 : ui.size === "large" ? 36 : 30;
+  return `${menuArt()}<div class="setup">
+    <div class="setuphead">
+      <div><b>New game</b><div class="mini">Map ${ui.size}. ${tribes} nations.</div></div>
+      <label>Map size<select id="mapsize" data-act="sizepick"><option value="small" ${ui.size === "small" ? "selected" : ""}>Small 112</option><option value="normal" ${ui.size === "normal" ? "selected" : ""}>Normal 144</option><option value="large" ${ui.size === "large" ? "selected" : ""}>Large 176</option></select></label>
+      <label>Seed <input id="seed" value="${esc(ui.seed)}" /></label>
+      <button data-act="advanced">${ui.advanced ? "Hide advanced" : "Advanced"}</button>
+    </div>
+    ${ui.advanced ? `<p class="mini">Difficulty follows the selected people. Map type is the standard continents map.</p>` : ""}
+    <div class="peoplegrid">${ROSTER.map((r) => `<button class="civ ${ui.civ === r.id ? "on" : ""}" data-act="pick" data-id="${r.id}" title="${esc(r.trait)}">${emblem(r.id, "#6a5434")}<b>${esc(r.name)}</b><span class="tags"><i>${esc(r.sphere)}</i><i>${esc(r.folk)}</i><i>${esc(r.difficulty)}</i></span><span class="clamp">${esc(r.home)}. ${esc(r.terrain)}. ${esc(r.trait)}</span></button>`).join("")}</div>
+    <div class="setupfoot"><button data-act="menu">Back</button><button class="end" data-act="begin">Start Game</button></div>
   </div>`;
+}
+
+function optionsPanel(inGame: boolean) {
+  const tab = ui.optTab;
+  const body = tab === "audio"
+    ? `<div class="optrow"><span>Master</span><input data-opt="master" type="range" min="0" max="100" value="${Math.round(volumeNow() * 100)}"></div>
+       <div class="optrow"><span>Music</span><input data-opt="music" type="range" min="0" max="100" value="${Math.round(musicVolume() * 100)}"></div>
+       <div class="optrow"><span>Effects</span><input data-opt="effects" type="range" min="0" max="100" value="${Math.round(volumeNow() * 100)}"></div>
+       <div class="optrow"><span>Music</span><button data-act="music-toggle">${musicEnabled() ? "On" : "Off"}</button></div>`
+    : tab === "video"
+      ? `<div class="optrow"><span>Animations</span><button data-act="anim-set" data-id="normal">Normal</button> <button data-act="anim-set" data-id="fast">Fast</button> <button data-act="anim-set" data-id="off">Off</button></div>
+         <div class="optrow"><span>Grid overlay</span><button data-act="grid">${gridVisible() ? "On" : "Off"}</button></div>
+         <p class="mini">Animation is ${esc(animPace())}.</p>`
+      : tab === "gameplay"
+        ? `<div class="optrow"><span>Auto end turn</span><button data-act="auto-end">${ui.autoEnd ? "On" : "Off"}</button></div>
+           <p class="mini">When on, the turn ends after every unit has orders.</p>`
+        : `<p>Enter ends the turn. N selects the next unit. F fortifies. T opens the tech tree. Esc opens this menu.</p><p>Right-drag pans the map. The wheel zooms.</p>`;
+  return `<div class="optpanel"><h2>Options</h2>
+    <div class="tabs">
+      <button data-act="opt-tab" data-id="audio" class="${tab === "audio" ? "on" : ""}">Audio</button>
+      <button data-act="opt-tab" data-id="video" class="${tab === "video" ? "on" : ""}">Video</button>
+      <button data-act="opt-tab" data-id="gameplay" class="${tab === "gameplay" ? "on" : ""}">Gameplay</button>
+      <button data-act="opt-tab" data-id="controls" class="${tab === "controls" ? "on" : ""}">Controls</button>
+    </div>
+    ${body}
+    <div class="setupfoot"><button data-act="${inGame ? "pause" : "menu"}">Back</button></div>
+  </div>`;
+}
+
+function creditsPanel(inGame: boolean) {
+  const tracks = trackCredits();
+  if (!tracks.length) void loadTracks();
+  const music = tracks.length
+    ? tracks.map((t) => `<li><b>${esc(t.title)}</b> (${esc(t.role)}). ${esc(t.composer)}. Performed by ${esc(t.performer)}. Composition: ${esc(t.composition_license)}. Recording: ${esc(t.recording_license)}. <a href="${esc(t.source_url)}">${esc(t.source_url)}</a></li>`).join("")
+    : `<li>Loading music credits.</li>`;
+  return `<div class="creditpanel"><h2>Credits</h2>
+    <h3>Music</h3><ul>${music}</ul>
+    <h3>Fonts</h3>
+    <ul>
+      <li>Fraunces, Undercase Type. SIL Open Font License. https://fonts.google.com/specimen/Fraunces</li>
+      <li>Source Sans 3, Adobe. SIL Open Font License. https://fonts.google.com/specimen/Source+Sans+3</li>
+    </ul>
+    <h3>Art and sound</h3>
+    <ul>
+      <li>Map, city, unit, and interface art: original work for SPOC.</li>
+      <li>Interface sounds: original Web Audio tones.</li>
+      <li>FluidR3_GM soundfont, Frank Wen. MIT license. Used for the synthesized ancient and medieval renders.</li>
+      <li><a href="./music/CREDITS.md">Full music credits</a></li>
+    </ul>
+    <div class="setupfoot"><button data-act="${inGame ? "pause" : "menu"}">Back</button></div>
+  </div>`;
+}
+
+function pauseMenu() {
+  return `<div class="pausebox"><h2>Menu</h2><div class="menubtns">
+    <button data-act="close">Resume</button>
+    <button data-act="saves">Save</button>
+    <button data-act="saves">Load</button>
+    <button data-act="options">Options</button>
+    <button data-act="credits">Credits</button>
+    <button data-act="exit-menu">Exit to Main Menu</button>
+  </div></div>`;
+}
+
+function advisorTabs() {
+  const tabs: [Screen, string][] = [["treasury", "Domestic"], ["trade", "Trade"], ["order", "Military"], ["diplo", "Foreign"], ["creed", "Culture"], ["tech", "Science"], ["faith", "Faith"], ["institutions", "Institutions"], ["people", "People"]];
+  return `<div class="tabs">${tabs.map(([id, label]) => `<button data-act="${id}" class="${ui.screen === id ? "on" : ""}">${label}</button>`).join("")}</div>`;
 }
 
 function nameOf(q: QueueItem) {
@@ -991,7 +1135,7 @@ function onClick(ev: Event, canvas: HTMLCanvasElement) {
     ui.dirty = true;
     return;
   }
-  if (t && !ui.g) {
+  if (t && (!ui.g || ui.screen === "pause" || ui.screen === "options" || ui.screen === "credits" || t.closest("#title"))) {
     titleAct(t);
     ui.dirty = true;
     return;
@@ -1008,19 +1152,52 @@ function onClick(ev: Event, canvas: HTMLCanvasElement) {
 
 function titleAct(t: HTMLElement) {
   const id = t.dataset.id || "";
-  if (t.dataset.act === "pick") ui.civ = id;
-  if (t.dataset.act === "size") ui.size = (id as "small" | "normal" | "large") || "normal";
-  if (t.dataset.act === "begin") {
-    const seed = (document.getElementById("seed") as HTMLInputElement | null)?.value || ui.seed;
-    try {
-      start(newGame(seed, ui.civ, ui.size));
-    } catch (err) {
-      reportError(err instanceof Error ? `${err.message}\n${err.stack ?? ""}` : String(err));
-    }
+  const actName = t.dataset.act || "";
+  unlockMusic();
+  if (actName === "pick") ui.civ = id;
+  if (actName === "size") ui.size = (id as "small" | "normal" | "large") || "normal";
+  if (actName === "setup") { ui.menu = "setup"; playMenuMusic(); }
+  if (actName === "menu") { ui.menu = "main"; ui.screen = "none"; playMenuMusic(); }
+  if (actName === "options") { if (ui.g) ui.screen = "options"; else ui.menu = "options"; }
+  if (actName === "credits") { if (ui.g) ui.screen = "credits"; else ui.menu = "credits"; }
+  if (actName === "pause") ui.screen = "pause";
+  if (actName === "opt-tab") ui.optTab = (id as UI["optTab"]) || "audio";
+  if (actName === "advanced") ui.advanced = !ui.advanced;
+  if (actName === "music-toggle") setMusicOn(!musicEnabled());
+  if (actName === "anim-set") setAnim((id as "normal" | "fast" | "off") || "normal");
+  if (actName === "auto-end") ui.autoEnd = !ui.autoEnd;
+  if (actName === "grid") setGrid(!gridVisible());
+  if (actName === "close") { ui.screen = "none"; ui.menu = ui.g ? ui.menu : "main"; }
+  if (actName === "exit-menu") {
+    ui.g = null;
+    ui.screen = "none";
+    ui.menu = "main";
+    playMenuMusic();
   }
-  if (t.dataset.act === "continue") loadGame(readAutosave(), "No autosave is stored in this browser.");
-  if (t.dataset.act === "saves" || t.dataset.act === "save-slot" || t.dataset.act === "load-slot" || t.dataset.act === "load-auto" || t.dataset.act === "delete-slot" || t.dataset.act === "cancel-confirm" || t.dataset.act === "close") {
-    archiveAct(t.dataset.act, t);
+  if (actName === "begin") {
+    const seed = (document.getElementById("seed") as HTMLInputElement | null)?.value || ui.seed;
+    ui.seed = seed;
+    ui.menu = "loading";
+    ui.loadPct = 18;
+    ui.dirty = true;
+      window.setTimeout(() => {
+      ui.loadPct = 64;
+      ui.dirty = true;
+      window.setTimeout(() => {
+        try {
+          start(newGame(seed, ui.civ, ui.size));
+        } catch (err) {
+          ui.menu = "setup";
+          reportError(err instanceof Error ? `${err.message}\n${err.stack ?? ""}` : String(err));
+        }
+      }, 280);
+    }, 220);
+  }
+  if (actName === "continue") loadGame(readAutosave(), "No autosave is stored in this browser.");
+  if (actName === "saves" || actName === "save-slot" || actName === "load-slot" || actName === "load-auto" || actName === "delete-slot" || actName === "cancel-confirm") {
+    if (!ui.g) ui.menu = "load";
+    else ui.screen = "saves";
+    archiveAct(actName, t);
   }
 }
 
@@ -1031,7 +1208,9 @@ function start(g: Game) {
   ui.ack = "";
   const u = g.units.find((x) => x.ownerId === g.humanId && x.kind === "settler");
   if (u) centerOn(ui.cam, u.q, u.r);
+  ui.menu = "main";
   ui.dirty = true;
+  playGameMusic(g.turn);
   maybeAdvance();
 }
 
@@ -1100,6 +1279,13 @@ function act(name: string, t: HTMLElement) {
   else if (name === "volume") { cycleVolume(); }
   else if (name === "anim") { cycleAnim(); }
   else if (name === "grid") { setGrid(!gridVisible()); }
+  else if (name === "yields") { ui.yieldsOn = !ui.yieldsOn; }
+  else if (name === "borders") { /* borders stay painted on the map */ }
+  else if (name === "pause") ui.screen = "pause";
+  else if (name === "options") ui.screen = "options";
+  else if (name === "credits") ui.screen = "credits";
+  else if (name === "note") ui.screen = "none";
+  else if (name === "opt-tab" || name === "music-toggle" || name === "anim-set" || name === "auto-end" || name === "exit-menu") titleAct(t);
   else if (name === "taxrate") toast(g, setNationTax(p, Number(id)));
   else if (name === "lever") toast(g, lever(p, (t.dataset.kind as InstId) || "church", (id as Lever) || "fund"));
   else if (name === "auto") toast(g, toggleAuto(p, (id as InstId) || "church"));
@@ -1316,6 +1502,7 @@ function end() {
   }
   g.fx = [];
   endHumanTurn(g);
+  playGameMusic(g.turn);
   ui.seen = 0;
   ui.skip = [];
   ui.ack = "";
@@ -1353,7 +1540,10 @@ function maybeAdvance() {
   const g = ui.g;
   if (!g) return;
   const d = nextDecision(g, human(g), { defer: ui.skip, crisis: ui.ack });
-  if (!d) return;
+  if (!d) {
+    if (ui.autoEnd && ui.screen === "none") end();
+    return;
+  }
   if (d.kind === "unit" && ui.sel === d.id) return;
   focusDecision(d);
 }
