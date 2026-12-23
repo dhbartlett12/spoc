@@ -84,7 +84,7 @@ export function hostOf(g: Game, p: Player): Host {
       fielded,
       mode: "feudal",
       label: "Feudal retainers",
-      detail: "Metal and command are broken. The lords field knights, not a nation in arms. Ten thousand is the ceiling, and only if they consent.",
+      detail: "Feudal host. Maximum 10,000.",
       iron,
       horses,
       food,
@@ -114,10 +114,10 @@ export function hostOf(g: Game, p: Player): Host {
     label: mode === "imperial" ? "Imperial host" : p.order.muster === "elite" ? "Household warriors" : "City levy",
     detail:
       mode === "imperial"
-        ? "Bureaucracy, tax, and roads can put a nation in the field. Iron arms them. Food and gold decide how long they stay."
+        ? "Imperial host. Limited by iron, food, and gold."
         : p.order.muster === "elite"
-          ? "A small warrior class. Cheaper, sharper, and it leaves the lords in charge of violence."
-          : "A militia raised from the harvest. Larger than a warband, nowhere near a imperial host until the writ and the metal deepen.",
+          ? "Elite muster: a small warrior class."
+          : "City levy: a militia larger than a warband.",
     iron,
     horses,
     food,

@@ -32,7 +32,7 @@ export const FAITH_EDGES: FaithEdge[] = [
     id: "to-christian",
     to: "christian",
     title: "Early Christianity",
-    blurb: "Missionaries, or the ruler's own conversion. The folk faction keeps its shrines. This is not yet a papacy.",
+    blurb: "Reached through missionaries or the ruler's conversion. Some households keep the folk rite.",
     from: ["folk", ...WEST, ...EAST, ...MISSION],
     families: ["europe-west", "europe-east", "mission"],
     faithCost: 8,
@@ -46,7 +46,7 @@ export const FAITH_EDGES: FaithEdge[] = [
     id: "to-catholic",
     to: "catholic",
     title: "The Catholic Church",
-    blurb: "The early church hardens into bishops, tithes, and a see with its own will. Folk households do not all follow.",
+    blurb: "The church gains bishops and tithes and becomes more independent. Some folk households do not convert.",
     from: ["christian"],
     families: ["europe-west", "mission"],
     faithCost: 10,
@@ -60,7 +60,7 @@ export const FAITH_EDGES: FaithEdge[] = [
     id: "to-orthodox",
     to: "orthodox",
     title: "Orthodoxy",
-    blurb: "In the east the church stands with the prince. A western court needs contact with an Orthodox realm to take this road.",
+    blurb: "The church is tied to the ruler. A western realm needs contact with an Orthodox realm to take this step.",
     from: ["christian"],
     families: ["europe-east", "europe-west", "mission"],
     faithCost: 10,
@@ -74,7 +74,7 @@ export const FAITH_EDGES: FaithEdge[] = [
     id: "to-hindu",
     to: "hindu",
     title: "Hinduism",
-    blurb: "Vedic household fire becomes a Brahmin order. Caste and dharma, already in the deep rules, take the court.",
+    blurb: "The Vedic folk rite becomes the Brahmin order. Caste and dharma rules apply.",
     from: ["folk-vedic"],
     families: ["indic"],
     faithCost: 8,
@@ -88,7 +88,7 @@ export const FAITH_EDGES: FaithEdge[] = [
     id: "to-buddhist",
     to: "buddhist",
     title: "Buddhism",
-    blurb: "A reform when the Brahmin house is rotten, or a teaching that arrives by trade in China.",
+    blurb: "Available when the Brahmin order has high rot, or through trade in China.",
     from: ["hindu", "confucian", "taoist", "folk-sinitic"],
     families: ["indic", "chinese"],
     faithCost: 8,
@@ -102,7 +102,7 @@ export const FAITH_EDGES: FaithEdge[] = [
     id: "to-jain",
     to: "jain",
     title: "Jainism",
-    blurb: "A reform of non-harm against a rotten Brahmin order. Merchants like it. The rank-holders do not.",
+    blurb: "A reform available when the Brahmin order has high rot. Merchants approve; higher ranks disapprove.",
     from: ["hindu"],
     families: ["indic"],
     faithCost: 8,
@@ -116,7 +116,7 @@ export const FAITH_EDGES: FaithEdge[] = [
     id: "to-confucian",
     to: "confucian",
     title: "Confucianism",
-    blurb: "Folk rites become a state cult of scholars and registers. Taoist temples can remain beside it.",
+    blurb: "Folk rites become a state cult run by scholars. Taoist temples can remain.",
     from: ["folk-sinitic"],
     families: ["chinese"],
     faithCost: 8,
@@ -130,7 +130,7 @@ export const FAITH_EDGES: FaithEdge[] = [
     id: "to-taoist",
     to: "taoist",
     title: "Taoism",
-    blurb: "The popular and mystic road. It does not erase Confucianism if that is already in the court.",
+    blurb: "A popular religious path. Confucianism stays if it is already the state faith.",
     from: ["folk-sinitic", "confucian"],
     families: ["chinese"],
     faithCost: 8,
@@ -144,7 +144,7 @@ export const FAITH_EDGES: FaithEdge[] = [
     id: "to-court",
     to: "court-rite",
     title: "Formalize the rite",
-    blurb: "Homegrown. The spirits get a priesthood and a due. No foreign book is required.",
+    blurb: "A local formalization of the folk rites into a state cult.",
     from: ["folk", "folk-sahel", "folk-orisa", "folk-akan", "folk-swahili", "folk-bantu", "folk-horn", "folk-arab", "folk-iranian", "folk-norse"],
     families: ["mission", "arab", "iran", "europe-west"],
     faithCost: 6,
@@ -158,7 +158,7 @@ export const FAITH_EDGES: FaithEdge[] = [
     id: "to-sunni",
     to: "sunni",
     title: "Islam",
-    blurb: "For Arab folk this is a homegrown formalization. For others it is missionaries and trade, and the old rite stays in the villages.",
+    blurb: "For Arab peoples, a local formalization. For others, it arrives through missionaries and trade. The old rite remains in some villages.",
     from: ["folk", "folk-arab", "folk-iranian", "folk-sahel", "folk-swahili", "folk-bantu", "folk-orisa", "folk-akan", "court-rite"],
     families: ["arab", "iran", "mission"],
     faithCost: 8,
@@ -172,7 +172,7 @@ export const FAITH_EDGES: FaithEdge[] = [
     id: "to-zoroastrian",
     to: "zoroastrian",
     title: "Zoroastrianism",
-    blurb: "Iranian folk fire becomes a formal cult. Islam is a later contact, not this step.",
+    blurb: "Iranian folk fire rites become a formal cult.",
     from: ["folk-iranian"],
     families: ["iran"],
     faithCost: 8,
@@ -186,7 +186,7 @@ export const FAITH_EDGES: FaithEdge[] = [
     id: "to-shia",
     to: "shia",
     title: "Shia Islam",
-    blurb: "Persian folk, after the fire cult, can formalize toward the household of the Prophet. This is a path of law and memory, not a quarrel staged for sport.",
+    blurb: "Persian peoples can move from the fire cult to Shia Islam.",
     from: ["folk-iranian", "zoroastrian", "sunni"],
     families: ["iran"],
     faithCost: 8,
@@ -200,7 +200,7 @@ export const FAITH_EDGES: FaithEdge[] = [
     id: "to-shinto",
     to: "shinto",
     title: "Shinto",
-    blurb: "A coastal Chinese realm can formalize island rites. Inland courts keep the scholar road.",
+    blurb: "A coastal Chinese realm can adopt island rites.",
     from: ["folk-sinitic"],
     families: ["chinese"],
     faithCost: 8,
@@ -226,44 +226,44 @@ export function pathOutline(root: string): { title: string; note: string }[] {
   const family = faithFamily(root);
   if (family === "europe-west") {
     return [
-      { title: "Folk rite", note: "Godi or household rites. They have to decay before anything replaces them." },
-      { title: "Early Christianity", note: "Opens when that rite's decay crosses the mark. Contact only chooses the road." },
-      { title: "Catholic Church", note: "Bishops, tithes, and an institution with its own will." },
-      { title: "Reformation", note: "Only if that church rots: wealth, simony, spoiled clergy, thin true legitimacy." },
+      { title: "Folk rite", note: "Godi or household rites. They must decay before a new faith can replace them." },
+      { title: "Early Christianity", note: "Opens when the folk rite's decay reaches the threshold. Contact decides which faith opens." },
+      { title: "Catholic Church", note: "Bishops and tithes. The church is an independent institution." },
+      { title: "Reformation", note: "Only when that church's rot is high." },
     ];
   }
   if (family === "europe-east") {
     return [
       { title: "Folk rite", note: "Slavic or highland household practice." },
-      { title: "Early Christianity", note: "A personal conversion. The parish is not yet the state." },
+      { title: "Early Christianity", note: "An early Christian church." },
       { title: "Orthodoxy", note: "The church stands with the prince." },
     ];
   }
   if (family === "indic") {
     return [
-      { title: "Vedic household rites", note: "Fire and ancestors. Not yet a Brahmin court." },
+      { title: "Vedic household rites", note: "Fire and ancestor rites." },
       { title: "Hinduism", note: "The Brahmin institution. Caste and dharma apply." },
-      { title: "Buddhism or Jainism", note: "Reform movements if that institution rots." },
+      { title: "Buddhism or Jainism", note: "Reform movements when the Brahmin order has high rot." },
     ];
   }
   if (family === "chinese") {
     return [
       { title: "Chinese folk rites", note: "Local gods and ancestors." },
-      { title: "Confucianism or Taoism", note: "State scholars, or the popular mystic road. Both can sit together." },
+      { title: "Confucianism or Taoism", note: "State scholars or popular Taoism. Both can exist together." },
       { title: "Buddhism", note: "Arrives by trade or by a teacher from abroad." },
     ];
   }
   if (family === "arab") {
     return [
       { title: "Arab folk", note: "Tribal sanctuaries." },
-      { title: "Islam", note: "A homegrown formalization of public law, not a copy of someone else's church." },
+      { title: "Islam", note: "A local formalization of public law." },
     ];
   }
   if (family === "iran") {
     return [
       { title: "Iranian folk", note: "Household fire." },
       { title: "Zoroastrianism", note: "The formal cult." },
-      { title: "Islam", note: "By contact and trade, after the old cult, not instead of the first step." },
+      { title: "Islam", note: "By contact and trade, after the fire cult." },
     ];
   }
   return [
@@ -345,16 +345,16 @@ export function tickFolk(g: Game, p: Player): string[] {
   const notes: string[] = [];
   if (folk.corruption >= FOLK_THRESHOLD && !folk.noted) {
     folk.noted = true;
-    notes.push(`${p.stateName || "A realm"}: ${folk.name} has decayed past ${FOLK_THRESHOLD}. Health ${Math.round(folk.health)}, belief ${Math.round(folk.belief)}.${pressure ? ` ${FAITH_BY[pressure]?.name ?? pressure} is what contact offers to fill it.` : " No foreign faith is pressing, so only a homegrown step is open."}`);
+    notes.push(`${p.stateName || "A realm"}: ${folk.name} has decayed past ${FOLK_THRESHOLD}. Health ${Math.round(folk.health)}, belief ${Math.round(folk.belief)}.${pressure ? ` ${FAITH_BY[pressure]?.name ?? pressure} is what contact offers to fill it.` : " No foreign faith is spreading here."}`);
   }
   return notes;
 }
 
 export function propFolk(g: Game, p: Player): string {
   void g;
-  if (!isFolkFaith(p.stateFaith)) return "The folk rite is no longer what the court keeps.";
+  if (!isFolkFaith(p.stateFaith)) return "The state faith is no longer a folk rite.";
   const folk = ensureFolk(p);
-  if (p.faith < 12 && p.gold < 30) return "Propping the rite up costs 12 faith or 30 gold. Growth and science pay either way.";
+  if (p.faith < 12 && p.gold < 30) return "Propping up the rite costs 12 faith or 30 gold.";
   if (p.faith >= 12) p.faith -= 12;
   else p.gold -= 30;
   folk.corruption = clamp(folk.corruption - 14);
@@ -408,20 +408,20 @@ export function edgeStatus(g: Game, p: Player, edge: FaithEdge): { open: boolean
   if (leavesFolk(edge, p.stateFaith)) {
     const folk = ensureFolk(p);
     if (folk.corruption < FOLK_THRESHOLD) {
-      return { open: false, why: `${folk.name} still holds. Decay ${Math.round(folk.corruption)} / ${FOLK_THRESHOLD}. Faith, gold, a long wait, or a missionary does not skip this.` };
+      return { open: false, why: `${folk.name} still holds. Decay ${Math.round(folk.corruption)} / ${FOLK_THRESHOLD}. Faith, gold, or a missionary cannot skip this.` };
     }
     if (!vacuumOk(g, p, edge)) {
-      return { open: false, why: `The rite has failed, but contact has not pointed the vacuum at ${edge.title}.${folk.pressure ? ` What is pressing is ${FAITH_BY[folk.pressure]?.name ?? folk.pressure}.` : " No foreign faith is pressing."}` };
+      return { open: false, why: `The folk rite has decayed, but no contact has opened the path to ${edge.title}.${folk.pressure ? ` Spreading faith: ${FAITH_BY[folk.pressure]?.name ?? folk.pressure}.` : " No foreign faith is spreading here."}` };
     }
   } else {
     if (edge.to === "orthodox" && family !== "europe-east" && !hasContact(g, p, ["orthodox"])) {
-      return { open: false, why: "Orthodoxy is the eastern road. A western court needs contact with an Orthodox realm, not with a reformer next door." };
+      return { open: false, why: "Orthodoxy needs contact with an Orthodox realm." };
     }
     if (edge.to === "buddhist" && family === "indic" && worldChurch(g, "brahmin").rot < 50) {
-      return { open: false, why: `Buddhism here waits on the shared Brahmin order. Its rot is ${Math.round(worldChurch(g, "brahmin").rot)}. A neighbor's conversion does not open it.` };
+      return { open: false, why: `Buddhism here requires high rot in the Brahmin order. Its rot is ${Math.round(worldChurch(g, "brahmin").rot)}. A neighbor's conversion does not open it.` };
     }
     if (edge.to === "buddhist" && family === "chinese" && !hasTrade(g, p) && !hasContact(g, p, ["buddhist"]) && g.turn < edge.minTurn + 8) {
-      return { open: false, why: "Buddhism reaches China by trade or a teacher, not by copying a neighbor's reform." };
+      return { open: false, why: "Buddhism reaches China by trade or a teacher." };
     }
     if (edge.to === "sunni" && family !== "arab" && !isFolkFaith(p.stateFaith) && !hasContact(g, p, ["sunni", "shia"]) && g.turn < edge.minTurn + 10 && !hasTrade(g, p)) {
       return { open: false, why: "Islam arrives by missionaries or trade, unless this is an Arab formalization." };
@@ -430,14 +430,14 @@ export function edgeStatus(g: Game, p: Player, edge: FaithEdge): { open: boolean
       const shared = churchIdFor(p.stateFaith) ? worldChurch(g, churchIdFor(p.stateFaith)!).rot : worldChurch(g, "brahmin").rot;
       if (shared < edge.rot) return { open: false, why: `The shared institution's rot is ${Math.round(shared)}. This reform waits until it passes ${edge.rot}.` };
     }
-    if (g.turn < edge.minTurn) return { open: false, why: `Too soon. The teachers need until turn ${edge.minTurn}.` };
+    if (g.turn < edge.minTurn) return { open: false, why: `Available from turn ${edge.minTurn}.` };
     const shrine = hasShrine(g, p);
     if (edge.shrine && !shrine && g.turn < edge.minTurn + 8 && !hasContact(g, p, edge.contact)) {
       return { open: false, why: "Build a shrine or temple, or wait for a missionary." };
     }
   }
   if (p.faith < edge.faithCost && p.gold < edge.goldCost + 15) {
-    return { open: false, why: `The door is open, but it still costs ${edge.faithCost} faith, or gold if the jar is empty.` };
+    return { open: false, why: `This stage costs ${edge.faithCost} faith, or gold if you lack faith.` };
   }
   return { open: true, why: edge.blurb };
 }
@@ -494,7 +494,7 @@ export function tickFaithPath(g: Game, p: Player): string[] {
 }
 
 export function resolveReformation(g: Game, p: Player, choice: "reform" | "rome" | "compromise"): string {
-  if (p.faithCrisis !== "reformation") return "The church has not rotted to a break.";
+  if (p.faithCrisis !== "reformation") return "The church's rot is not high enough for the Reformation.";
   const church = p.order.institutions.find((i) => i.id === "church");
   const clergy = p.order.factions.find((f) => f.id === "clergy");
   const commons = p.order.factions.find((f) => f.id === "commons");
@@ -515,7 +515,7 @@ export function resolveReformation(g: Game, p: Player, choice: "reform" | "rome"
     p.faithCrisis = "settled";
     shapeChurch(p);
     if (church) church.agenda = "radical";
-    return "You back the reform. Protestant congregations split off. Rome's party keeps a minority, and a civil quarrel is now in the realm.";
+    return "Reform backed: Protestant share +36, church power -16, corruption -28, independence -18, commons mood +8, clergy mood -14, unrest +8, consent -6.";
   }
   if (choice === "rome") {
     if (church) church.corruption = clamp(church.corruption - 6);
@@ -531,7 +531,7 @@ export function resolveReformation(g: Game, p: Player, choice: "reform" | "rome"
       { id: "folk", share: 8 },
     ];
     p.faithCrisis = "settled";
-    return "You back Rome. The reformers are not gone. They are angry, and the rot was not really cured.";
+    return "Rome backed: church corruption -6, clergy mood +8, commons mood -12, nobles mood -4, unrest +10, legitimacy -4, consent -8. Faith shares: Catholic 78%, Protestant 14%, folk 8%.";
   }
   if (church) {
     church.corruption = clamp(church.corruption - 18);
@@ -549,7 +549,7 @@ export function resolveReformation(g: Game, p: Player, choice: "reform" | "rome"
   if (commons) commons.mood = clamp(commons.mood + 2, -100, 100);
   p.faithCrisis = "settled";
   void g;
-  return "A compromise. Both churches keep a flock. Neither is satisfied, and the institution is weaker.";
+  return "Compromise: church corruption -18, independence -10, attitude -4, consent -4, cohesion -4, clergy mood -4, commons mood +2. Faith shares: Catholic 48%, Protestant 32%, other 20%.";
 }
 
 export function resolveIndicReform(g: Game, p: Player, choice: "buddhist" | "jain"): string {

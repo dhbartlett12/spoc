@@ -430,7 +430,7 @@ function checkElim(g: Game, p: Player) {
   }
   note(g, `${civName(p)} has fallen. Its soldiers turned brigand.`, "war", true);
   if (p.isHuman && !g.victory) {
-    g.victory = { kind: "defeat", winnerId: "", text: "Your starting people are gone, by destruction or by full assimilation. The record closes." };
+    g.victory = { kind: "defeat", winnerId: "", text: "Your starting people are gone, by destruction or by full assimilation. You are defeated." };
   }
   checkDomination(g);
 }
@@ -450,7 +450,7 @@ function checkDomination(g: Game) {
   g.victory = {
     kind: "domination",
     winnerId: owner,
-    text: `${p ? civName(p) : "An empire"} holds every original capital. The map is one ledger.`,
+    text: `${p ? civName(p) : "An empire"} holds every original capital.`,
   };
 }
 
@@ -641,7 +641,7 @@ export function attackCity(g: Game, att: Unit, city: City): string {
       if (att.hp <= 0) eliminateUnit(g, att);
     }
     if (g.units.includes(att)) afterMove(g, att);
-    return city.hp <= 0 ? "The walls are down. Walk in." : "The walls shake.";
+    return city.hp <= 0 ? "The walls are down. Move a unit into the city to capture it." : "The walls shake.";
   }
   if (dist(att.q, att.r, city.q, city.r) > 1) {
     if (!approach(g, att, city.q, city.r)) return "Cannot reach the city.";
@@ -712,7 +712,7 @@ function captureCity(g: Game, city: City, att: Unit) {
 export function orderUnit(g: Game, unitId: string, q: number, r: number): string {
   const unit = g.units.find((u) => u.id === unitId);
   if (!unit || unit.moves <= 0) return unit ? "No move left." : "";
-  if (g.victory && playerBy(g, unit.ownerId)?.isHuman) return "The record is closed.";
+  if (g.victory && playerBy(g, unit.ownerId)?.isHuman) return "The game is over.";
   const enemy = unitsAt(g, q, r).find((u) => u.id !== unit.id && isMil(u) && isHostile(g, unit.ownerId, u.ownerId));
   if (enemy) return attackUnit(g, unit, enemy);
   const city = cityAt(g, q, r);
@@ -762,7 +762,7 @@ function travel(g: Game, unit: Unit, q: number, r: number): string {
     steps += 1;
   }
   if (steps) afterMove(g, unit);
-  if (!steps) return "The way is held.";
+  if (!steps) return "The way is blocked.";
   if (unit.q === q && unit.r === r) return "Moved.";
   return "On the way.";
 }
@@ -989,7 +989,7 @@ export function buyItem(g: Game, p: Player, city: City, item: QueueItem): string
   if (why) return why;
   if (item.kind === "bldg" && BLDG_BY[item.id]?.wonder) return "Wonders are not for sale.";
   if (item.kind === "project") return "The Engine is not for sale.";
-  if (item.kind === "unit" && item.id === "settler" && city.pop < 2) return "A settler costs a citizen. Grow first.";
+  if (item.kind === "unit" && item.id === "settler" && city.pop < 2) return "A settler costs a citizen. The city must grow first.";
   if (item.kind === "unit") {
     const need = UNITS[item.id]?.need;
     if (need && usedSupply(g, p, need) + 1 > supplyOf(g, p, need)) return `No spare ${RESOURCES[need]?.name ?? need}.`;
@@ -1045,7 +1045,7 @@ function complete(g: Game, p: Player, city: City, item: QueueItem) {
   if (b.onComplete === "freeTech") grantFreeTech(g, p);
   if (b.onComplete === "freePolicy") {
     p.freePolicy = true;
-    if (p.isHuman) note(g, "The Oracle leaves a policy unspent.", "good", true);
+    if (p.isHuman) note(g, "The Oracle grants a free policy.", "good", true);
   }
   if (b.onComplete === "engine" && g.turn < 266) {
     city.queue.unshift(item);
@@ -1054,14 +1054,14 @@ function complete(g: Game, p: Player, city: City, item: QueueItem) {
     return;
   }
   if (b.onComplete === "engine" && g.turn < 300) {
-    if (p.isHuman) note(g, "The Continuity Engine stands. The arc still runs to turn 300.", "good", true);
+    if (p.isHuman) note(g, "The Continuity Engine is built. The game continues to turn 300.", "good", true);
     return;
   }
   if (b.onComplete === "engine") {
     g.victory = {
       kind: "science",
       winnerId: p.id,
-      text: `${civName(p)} lights the Continuity Engine. The record can outlast the realm.`,
+      text: `${civName(p)} completes the Continuity Engine.`,
     };
   }
   if (p.isHuman) note(g, `${city.name} completes ${b.name}.`, b.wonder || b.project ? "good" : "info", true);
@@ -1077,7 +1077,7 @@ function grantFreeTech(g: Game, p: Player) {
     id = opts[0]?.id ?? null;
   }
   if (!id) {
-    note(g, "The Great Library finds nothing left to teach.", "info", p.isHuman);
+    note(g, "The Great Library: no technology left to gain.", "info", p.isHuman);
     return;
   }
   if (p.research === id) {
@@ -1151,19 +1151,19 @@ function grantTech(g: Game, p: Player, id: string) {
   if (p.techs.includes(id)) return;
   p.techs.push(id);
   const tech = TECH_BY[id];
-  const bits: string[] = [...(tech?.extras ?? [])];
+  const bits: string[] = [...(tech?.extras ?? []).map((e) => e.replace(/^Reveals /, ""))];
   for (const u of Object.values(UNITS)) if (u.tech === id && u.build) bits.push(u.name);
   for (const b of Object.values(BLDG_BY)) if (b.tech === id) bits.push(b.name);
   const extra = bits.length ? ` Unlocks ${bits.join(", ")}.` : "";
-  note(g, `${tech?.name ?? id} enters the record.${extra}`, "good", p.isHuman);
+  note(g, `${tech?.name ?? id} researched.${extra}`, "good", p.isHuman);
 }
 
 export function adoptPolicy(g: Game, p: Player, id: string): string {
   const pol = POLICY_BY[id];
   if (!pol) return "Unknown policy.";
   if (p.policies.includes(id)) return "Already adopted.";
-  if (pol.finisher) return "That one is earned, not bought.";
-  if (p.regime?.locked?.includes(pol.tree)) return `${p.regime.name} buried that creed. It will not serve this seal.`;
+  if (pol.finisher) return "That policy cannot be bought.";
+  if (p.regime?.locked?.includes(pol.tree)) return `${p.regime.name} has locked that creed.`;
   if (!pol.opener && !p.policies.includes(pol.tree)) return "Open the tree first.";
   const n = p.policies.filter((x) => !POLICY_BY[x]?.finisher).length;
   const cost = p.freePolicy ? 0 : policyCost(n);
@@ -1208,7 +1208,7 @@ function maybeFinish(g: Game, p: Player) {
 }
 
 export function choosePantheon(g: Game, p: Player, id: string): string {
-  if (p.pantheon) return "A pantheon is already kept.";
+  if (p.pantheon) return "A pantheon is already founded.";
   if (p.faith < RULES.pantheonFaith) return "Not enough faith.";
   if (!PANTHEON_OK(id)) return "Unknown rite.";
   p.pantheon = id;
@@ -1233,7 +1233,7 @@ function lawCtx(g: Game, p: Player) {
 }
 
 function pushLaw(g: Game, p: Player, patch: Parameters<typeof lawOpposition>[2]): string | null {
-  if (!canLegislate(p)) return "A regency holds the seal. The laws are not yours.";
+  if (!canLegislate(p)) return "A regency is in power. You cannot change laws.";
   const blocked = hostileBlock(p, "law");
   if (blocked) return blocked;
   const opp = lawOpposition(p, lawCtx(g, p), patch);
@@ -1291,7 +1291,7 @@ export function setMuster(g: Game, p: Player, muster: Player["order"]["muster"])
   p.order.muster = muster;
   p.order.lawAge.muster = 0;
   p.order.musterLock = g.turn + RULES.lockTurns;
-  note(g, muster === "mass" ? "The commons are armed. The lords are not pleased." : "The sword returns to the household. The street is quieter, and weaker.", "war", p.isHuman);
+  note(g, muster === "mass" ? "Mass levy adopted." : "Elite muster adopted.", "war", p.isHuman);
   shedHost(g, p, (id) => {
     const u = g.units.find((x) => x.id === id);
     if (u) removeUnit(g, u);
@@ -1316,11 +1316,11 @@ export function restoreTheWrit(g: Game, p: Player): string {
 
 export function borrow(g: Game, p: Player): string {
   if (!hasTech(p, "currency")) return "Bonds wait on Currency.";
-  if (p.debt + RULES.bond > RULES.debtCap) return "No house will buy more paper.";
+  if (p.debt + RULES.bond > RULES.debtCap) return "Debt limit reached.";
   p.gold += RULES.bond;
   p.debt += RULES.bond;
   note(g, `Bond issued for ${RULES.bond} gold.`, "gold", p.isHuman);
-  return "The paper is sold.";
+  return "Bond sold.";
 }
 
 export function repay(g: Game, p: Player): string {
@@ -1403,8 +1403,8 @@ export function proposeDeal(g: Game, from: Player, to: Player, spec: DealSpec): 
   if (from.warWith.includes(to.id) && !spec.peace && (spec.luxGive || spec.luxGet || spec.borders || spec.goldGive || spec.goldAsk)) {
     return "Settle the war before the trade.";
   }
-  if (spec.luxGive && (luxuryCopies(g, from)[spec.luxGive] ?? 0) < 1) return "You do not have that luxury.";
-  if (spec.luxGet && (luxuryCopies(g, to)[spec.luxGet] ?? 0) < 1) return "They do not have that luxury.";
+  if (spec.luxGive && (luxuryCopies(g, from)[spec.luxGive] ?? 0) < 1) return "You do not have that resource.";
+  if (spec.luxGet && (luxuryCopies(g, to)[spec.luxGet] ?? 0) < 1) return "They do not have that resource.";
   const score = scoreDeal(g, to, from, spec);
   if (score < -8) return "They refuse.";
   applyDeal(g, from, to, spec);
@@ -1514,7 +1514,7 @@ export function acceptOffer(g: Game, id: string): string {
     borders: o.borders,
   };
   if (spec.goldAsk > to.gold) return "You cannot afford their price.";
-  if (spec.luxGet && (luxuryCopies(g, to)[spec.luxGet] ?? 0) < 1) return "You no longer have that luxury.";
+  if (spec.luxGet && (luxuryCopies(g, to)[spec.luxGet] ?? 0) < 1) return "You no longer have that resource.";
   applyDeal(g, from, to, spec);
   g.offers = g.offers.filter((x) => x.id !== id);
   note(g, `You accept ${civName(from)}.`, "gold", true);
@@ -1585,7 +1585,7 @@ export function resolvePlayer(g: Game, p: Player) {
       p.gold = 0;
       p.deficitStreak = 0;
       for (const id of p.met) p.opinion[id] = (p.opinion[id] ?? 0) - 22;
-      note(g, `${civName(p)} defaults. Creditors take a haircut, and the neighbors notice.`, "bad", true);
+      note(g, `${civName(p)} defaults on its debt.`, "bad", true);
     } else if (p.isHuman) note(g, "The treasury is short.", "bad", true);
   } else p.deficitStreak = 0;
 
@@ -1770,7 +1770,7 @@ function finishJob(g: Game, p: Player, tile: Tile) {
     tile.feature = "none";
     const city = g.cities.find((c) => c.id === tile.cityId && c.ownerId === p.id) ?? citiesOf(g, p.id)[0];
     if (city) city.prodBox += 24;
-    if (p.isHuman) note(g, "A chop feeds the nearest works.", "good", false);
+    if (p.isHuman) note(g, "Forest chopped: +24 hammers to the nearest city.", "good", false);
   } else if (kind === "repair") tile.pillaged = false;
   else if (IMPROVEMENTS[kind]) {
     tile.improvement = kind;
@@ -1869,7 +1869,7 @@ export function previewStrike(g: Game, att: Unit, q: number, r: number): string 
 
 export function unlocksOf(techId: string): string[] {
   const tech = TECH_BY[techId];
-  const bits = [...(tech?.extras ?? [])];
+  const bits = [...(tech?.extras ?? []).map((e) => e.replace(/^Reveals /, ""))];
   for (const u of Object.values(UNITS)) if (u.tech === techId && u.build) bits.push(u.name);
   for (const b of Object.values(BLDG_BY)) if (b.tech === techId) bits.push(b.name);
   return bits;

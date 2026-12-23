@@ -42,74 +42,74 @@ export function lawMerit(p: Player, slot: "tax" | "vice" | "coin" | "muster"): L
     if (p.tax === "tithe") {
       const tests = [
         { name: "Reasonable", score: 74, line: "A light, regular burden." },
-        { name: "Common good", score: 80, line: "Leaves grain with households." },
-        { name: "Authority", score: feudal ? 58 : 76, line: feudal ? "Lords, not the seal, collect much of this." : "Taxation sits inside the writ." },
+        { name: "Common good", score: 80, line: "Households keep most of their grain." },
+        { name: "Authority", score: feudal ? 58 : 76, line: feudal ? "Under feudal writ, lords collect much of the tax." : "The central government collects the tax." },
         { name: "Public", score: 82, line: "Everyone can see the rate." },
       ];
-      return { label: "Tithe", score: avg(tests), tests, summary: "A light tax aimed at the household. Just, and easy to resent if the treasury is empty." };
+      return { label: "Tithe", score: avg(tests), tests, summary: "Tithe: a light tax." };
     }
     if (p.tax === "levy") {
       const tests = [
         { name: "Reasonable", score: atWar ? 64 : 36, line: atWar ? "Proportionate to a war." : "Heavy for a peace." },
-        { name: "Common good", score: atWar ? 58 : 34, line: "Funds the host by thinning the harvest." },
-        { name: "Authority", score: feudal ? 48 : 70, line: "The writ can levy. It should say why." },
+        { name: "Common good", score: atWar ? 58 : 34, line: "Pays for the army by reducing farm output." },
+        { name: "Authority", score: feudal ? 48 : 70, line: "The government has authority to levy." },
         { name: "Public", score: 72, line: "The rate is posted." },
       ];
-      return { label: "Levy", score: avg(tests), tests, summary: atWar ? "A war tax. Defensible, still bitter." : "A peacetime levy fails the common good. It can still be obeyed." };
+      return { label: "Levy", score: avg(tests), tests, summary: atWar ? "Levy during war." : "Levy in peacetime: fails the common good test." };
     }
     const tests = [
       { name: "Reasonable", score: 76, line: "An ordinary assessment." },
-      { name: "Common good", score: 70, line: "Keeps the realm without stripping it." },
+      { name: "Common good", score: 70, line: "Funds the realm at a moderate rate." },
       { name: "Authority", score: feudal ? 55 : 80, line: "Within the writ." },
       { name: "Public", score: 78, line: "Posted and ordinary." },
     ];
-    return { label: "Assessment", score: avg(tests), tests, summary: "The mean. Nobody is grateful. The tests mostly pass." };
+    return { label: "Assessment", score: avg(tests), tests, summary: "Standard tax: the tests mostly pass." };
   }
   if (slot === "vice") {
     if (p.order.vice === "suppress") {
       const tests = [
         { name: "Reasonable", score: 60, line: "Aimed at harm, easy to overdo." },
         { name: "Common good", score: 66, line: "Defends family life." },
-        { name: "Authority", score: liberty ? 40 : 62, line: liberty ? "A censor exceeds what Liberty promised." : "Moral regulation can sit in the writ." },
+        { name: "Authority", score: liberty ? 40 : 62, line: liberty ? "Censorship conflicts with the Liberty creed." : "Moral regulation is within the government's authority." },
         { name: "Public", score: 74, line: "The ban is announced." },
       ];
-      return { label: "Suppress vice", score: avg(tests), tests, summary: "A hard good. Just enough to help families, and resented where freedom was promised." };
+      return { label: "Suppress vice", score: avg(tests), tests, summary: "Vice censured." };
     }
     if (p.order.vice === "indulge") {
       const tests = [
         { name: "Reasonable", score: 42, line: "Licenses what the treasury wants." },
-        { name: "Common good", score: 30, line: "The cut is for the mint, not the household." },
-        { name: "Authority", score: 58, line: "The writ can regulate. This is more than regulation." },
-        { name: "Public", score: 60, line: "The license is visible. The harm is slower." },
+        { name: "Common good", score: 30, line: "The revenue goes to the treasury." },
+        { name: "Authority", score: 58, line: "Licensing vice goes beyond regulation." },
+        { name: "Public", score: 60, line: "The license is public." },
       ];
-      return { label: "Indulge vice", score: avg(tests), tests, summary: "Unjust in the long run. It can be popular this year." };
+      return { label: "Indulge vice", score: avg(tests), tests, summary: "Vice licensed: fails the tests over time." };
     }
     const tests = [
       { name: "Reasonable", score: 78, line: "A mean between censor and license." },
-      { name: "Common good", score: 72, line: "Limits harm without a raid on private life." },
-      { name: "Authority", score: 76, line: "Regulation, not a new priesthood." },
+      { name: "Common good", score: 72, line: "Limits harm without banning it." },
+      { name: "Authority", score: 76, line: "Vice is regulated." },
       { name: "Public", score: 74, line: "The rule is known." },
     ];
-    return { label: "Tolerate vice", score: avg(tests), tests, summary: "The prudent mean. Neither clergy nor the street get all they ask." };
+    return { label: "Tolerate vice", score: avg(tests), tests, summary: "Vice tolerated: a middle setting." };
   }
   if (slot === "coin") {
     if (p.stance === "hard") {
       const tests = [
         { name: "Reasonable", score: 82, line: "Stable measure of price." },
         { name: "Common good", score: 84, line: "Protects wages, rents, and contracts." },
-        { name: "Authority", score: 78, line: "The mint's proper work." },
-        { name: "Public", score: 86, line: "The coin says what it weighs." },
+        { name: "Authority", score: 78, line: "Maintaining the currency is the mint's role." },
+        { name: "Public", score: 86, line: "The coin's value is stated." },
       ];
-      return { label: "Hard coin", score: avg(tests), tests, summary: "Sound money. Just, and slow." };
+      return { label: "Hard coin", score: avg(tests), tests, summary: "Hard coin: sound money." };
     }
     if (p.stance === "open") {
       const tests = [
-        { name: "Reasonable", score: 40, line: "A hidden tax dressed as stimulus." },
-        { name: "Common good", score: 32, line: "Workshops hurry. Bread and trust do not." },
-        { name: "Authority", score: 55, line: "The mint may issue. Debasement stretches that." },
-        { name: "Public", score: 28, line: "The loss is inside the coin, not on a posted rate." },
+        { name: "Reasonable", score: 40, line: "Debasement acts as a hidden tax." },
+        { name: "Common good", score: 32, line: "Production rises, but prices and trust suffer." },
+        { name: "Authority", score: 55, line: "The mint may issue coin, but debasement goes beyond that." },
+        { name: "Public", score: 28, line: "The loss is hidden in the coin, not posted." },
       ];
-      return { label: "Open mint", score: avg(tests), tests, summary: "Unjust. Debasement fails the public test. It can still be cheered." };
+      return { label: "Open mint", score: avg(tests), tests, summary: "Open mint: debasement fails the public test." };
     }
     const tests = [
       { name: "Reasonable", score: 74, line: "A managed standard." },
@@ -123,18 +123,18 @@ export function lawMerit(p: Player, slot: "tax" | "vice" | "coin" | "muster"): L
     const tests = [
       { name: "Reasonable", score: 58, line: "A small professional host." },
       { name: "Common good", score: 42, line: "Defense kept in few households." },
-      { name: "Authority", score: feudal ? 64 : 60, line: "The sword sits with lords or officers." },
+      { name: "Authority", score: feudal ? 64 : 60, line: "Arms are held by lords or officers." },
       { name: "Public", score: 66, line: "Everyone can see who is armed." },
     ];
-    return { label: "Household warriors", score: avg(tests), tests, summary: "Cheaper and sharper. Weaker as a common good. The lords know it." };
+    return { label: "Household warriors", score: avg(tests), tests, summary: "Elite muster: cheaper and stronger units, weaker as a common good." };
   }
   const tests = [
     { name: "Reasonable", score: 64, line: "A levy for a common danger." },
-    { name: "Common good", score: 60, line: "The people defend the people, and leave the farms." },
-    { name: "Authority", score: 70, line: "The writ may call them." },
+    { name: "Common good", score: 60, line: "Commoners serve and leave the farms." },
+    { name: "Authority", score: 70, line: "The government has authority to call a levy." },
     { name: "Public", score: 72, line: "The call is public." },
   ];
-  return { label: "Arm the commons", score: avg(tests), tests, summary: "A real common defense. It empowers the street and empties fields if you fill the cap." };
+  return { label: "Arm the commons", score: avg(tests), tests, summary: "Mass levy: a common defense. Filling the cap reduces farm labor." };
 }
 
 export function bundleMerit(p: Player): number {
@@ -222,7 +222,7 @@ export function perceptions(p: Player): Perception[] {
       name: faceName(p, id),
       kind: "faction" as const,
       score,
-      line: score >= merit + 8 ? "They like this more than it deserves." : score <= merit - 8 ? "They resist a law the tests do not fully condemn." : "Their view sits near the law's real merit.",
+      line: score >= merit + 8 ? "Rates this law above its merit score." : score <= merit - 8 ? "Rates this law below its merit score." : "Rates this law near its merit score.",
     };
   });
   for (const inst of p.order.institutions) {
@@ -233,7 +233,7 @@ export function perceptions(p: Player): Perception[] {
       name: inst.id === "church" ? "Church or rites" : "Universities",
       kind: "institution",
       score,
-      line: inst.attitude < -15 ? "The institution condemns the court." : inst.attitude > 20 ? "The institution will repeat the law." : "The institution is uncommitted.",
+      line: inst.attitude < -15 ? "The institution opposes the law." : inst.attitude > 20 ? "The institution supports the law." : "The institution is uncommitted.",
     });
   }
   return rows;
@@ -272,10 +272,10 @@ export function applyLegitimacy(p: Player) {
 }
 
 export function proclaimLaws(p: Player): string {
-  if (p.gold < 25) return "Criers cost 25 gold. They do not change whether the law is just.";
+  if (p.gold < 25) return "Criers cost 25 gold. They do not change the law's merit.";
   p.gold -= 25;
   p.order.proclaim = 6;
   for (const inst of p.order.institutions) if (inst.founded) inst.corruption = clamp(inst.corruption + 1);
   p.order.consent = consentScore(p);
-  return "The law is cried in the streets. Consent moves. The tests do not.";
+  return "Laws proclaimed: -25 gold, consent changes for 6 turns, institution corruption +1. Merit unchanged.";
 }

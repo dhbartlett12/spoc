@@ -196,14 +196,14 @@ export function lever(p: Player, id: InstId, act: Lever): string {
   body.control = "free";
   body.independence = clamp(body.independence + 2);
   body.health = clamp(body.health + 1);
-  return `${id} left free. It will follow its own agenda.`;
+  return `${id} left free. It follows its own agenda.`;
 }
 
 export function toggleAuto(p: Player, id: InstId): string {
   const body = mindOf(p).bodies.find((b) => b.id === id);
   if (!body) return "No such institution.";
   body.auto = !body.auto;
-  return body.auto ? `${id} is auto-managed. The standing budget is shown on the card.` : `${id} is in your hands.`;
+  return body.auto ? `${id} is auto-managed. The standing budget is shown on the card.` : `${id} is now managed manually.`;
 }
 
 function addTelos(mind: NationMind, id: string, n: number) {
@@ -265,15 +265,15 @@ export function tickNation(g: Game, p: Player): string[] {
     mind.heretics += 1;
     mind.meters.virtue = clamp(mind.meters.virtue - 0.5);
   }
-  if (mind.heretics >= 5 && g.turn % 12 === 0) notes.push("Heretics are numerous enough that a schism can fire.");
+  if (mind.heretics >= 5 && g.turn % 12 === 0) notes.push("Heretic share is high enough for a schism.");
   const rift = mind as typeof mind & { schism?: number };
   if (mind.heretics >= 8 && church.health < 48) rift.schism = (rift.schism ?? 0) + 1;
   else rift.schism = Math.max(0, (rift.schism ?? 0) - 1);
-  if ((rift.schism ?? 0) === 3) notes.push("A quarrel over the rite is spoken in the towns. Neighbors take sides.");
+  if ((rift.schism ?? 0) === 3) notes.push("A dispute over the rite has begun.");
   if ((rift.schism ?? 0) === 6) {
     mind.meters.trust = clamp(mind.meters.trust - 4);
     church.loyalty = clamp(church.loyalty - 8);
-    notes.push("The quarrel becomes a schism. One congregation keeps the old rite, and another will not.");
+    notes.push("The dispute has become a schism.");
     rift.schism = 0;
     mind.heretics = Math.max(0, mind.heretics - 3);
   }
@@ -303,7 +303,7 @@ export function tickNation(g: Game, p: Player): string[] {
       p.telos = lead as Player["telos"];
       mind.telosLead = 0;
       p.order.legitimacy = clamp(p.order.legitimacy - 3);
-      notes.push(`The nation's purpose has shifted to ${lead}. A historic moment, and a legitimacy wobble.`);
+      notes.push(`The nation's purpose has shifted to ${lead}. Legitimacy changed.`);
     }
   } else mind.telosLead = 0;
 
@@ -374,7 +374,7 @@ function collapse(g: Game, p: Player) {
   p.telos = "survival";
   mind.crisis = "crisis";
   mind.crisisTurns = 0;
-  mind.collapseNote = `The state fell. ${kept.name} stayed, the most loyal city. ${lost.join("; ") || "No other city"}. Institutions reset. The state line of Continuity is broken. Your people continue.`;
+  mind.collapseNote = `The state fell. ${kept.name} stayed, the most loyal city. ${lost.join("; ") || "No other city"}. Institutions reset. Your people continue without a state.`;
   for (const o of g.players) {
     if (o.id === p.id) continue;
     if (o.warWith.includes(p.id)) {
@@ -407,22 +407,22 @@ export function statelessAct(g: Game, p: Player, act: string, cityId: string): s
     if (p.gold < 15) return "Preserve costs 15 gold.";
     p.gold -= 15;
     com.identity = clamp(com.identity + 6);
-    return "Schools and worship hold. Identity rises.";
+    return "Schools and worship maintained: identity rises.";
   }
   if (act === "petition") {
     com.status = com.status === "crushed" ? "subjects" : com.status === "subjects" ? "partial" : "full";
-    return `The host hears the petition. Status is now ${com.status}. Full rights are safer, and identity fades faster.`;
+    return `The host hears the petition. Status is now ${com.status}.`;
   }
   if (act === "influence") {
     if (p.gold < 18) return "Influence costs 18 gold.";
     p.gold -= 18;
     const host = g.players.find((o) => o.id === com.hostId);
     if (host) host.opinion[p.id] = (host.opinion[p.id] ?? 0) + 4;
-    return "Merchants and the church in exile win a hearing. The host is a little warmer.";
+    return "Petition heard: relations with the host improve.";
   }
   if (act === "migrate") {
     com.size += 0.4;
-    return "People gather toward this community.";
+    return "People move to this community.";
   }
   if (act === "rise") {
     const city = g.cities.find((c) => c.id === com.cityId);
@@ -440,7 +440,7 @@ export function statelessAct(g: Game, p: Player, act: string, cityId: string): s
     const tile = g.tiles.find((t) => !t.ownerId && t.elev !== "mountain" && !["ocean", "coast", "lake"].includes(t.terrain));
     if (!tile) return "No open land.";
     p.gold -= 80;
-    return "A return needs a settler on open land. The gold is set aside; send the people.";
+    return "A return needs a settler on open land.";
   }
   return "That is not a stateless act.";
 }
@@ -464,7 +464,7 @@ export function chooseSide(g: Game, p: Player, side: "old" | "rebels"): string {
   mind.revolutionaries = 2;
   p.anarchy = 3;
   void g;
-  return side === "rebels" ? "You stood with the rising. The new regime starts with their loyalty." : "You stood with the old order. If it holds, the losers are purged. You still play as your people.";
+  return side === "rebels" ? "You sided with the rebels." : "You sided with the old order. You still play as your people.";
 }
 
 export function checkEnd(g: Game) {
@@ -472,7 +472,7 @@ export function checkEnd(g: Game) {
   const mind = mindOf(you);
   const count = peopleCount(g, you);
   if (count <= 0 || mind.identity <= 0) {
-    g.victory = { kind: "defeat", winnerId: "", text: "Your starting people are gone, by destruction or by full assimilation. The record closes." };
+    g.victory = { kind: "defeat", winnerId: "", text: "Your starting people are gone, by destruction or by full assimilation. You are defeated." };
     return;
   }
   const telos = you.telos;

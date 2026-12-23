@@ -86,7 +86,7 @@ export function newGame(seedText: string, civId: string, size: "small" | "normal
     updateContacts(g, p);
   }
   const you = TRIBE_BY[players[0].tribeId];
-  note(g, `${you?.leader ?? "You"} opens the record among ${you?.name ?? "their"} kin. Found a capital before the neighbors do.`, "info", true);
+  note(g, `The ${you?.name ?? "tribe"} begin. Found your capital.`, "info", true);
   return g;
 }
 
@@ -160,7 +160,7 @@ function makePlayer(tribeId: string, isHuman: boolean, nTiles: number): Player {
     communities: faith.communities,
     tribeId: tribe.id,
     stateName: tribe.name,
-    nameHistory: [{ turn: 1, name: tribe.name, why: "The name carried onto the map." }],
+    nameHistory: [{ turn: 1, name: tribe.name, why: "" }],
     craft: freshCraft(),
     people: 58,
     peopleMood: 55,

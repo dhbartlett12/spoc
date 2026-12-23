@@ -23,10 +23,10 @@ function unitNeeds(g: Game, id: string, unitId: string): boolean {
 }
 
 function unitAdvice(kind: string): string {
-  if (kind === "settler") return "Found on fresh water if the ring can feed a city. A settler spent in a desert is a lost people.";
-  if (kind === "worker") return "An improvement is a surplus walking does not give you. Skip only if this tile is not worth the turns.";
-  if (kind === "scout") return "Fog is the price of a wrong road. One more hex of vision is usually worth more than a village.";
-  return "Move, strike, or fortify the ground you mean to hold. Sleep if this unit should stop asking.";
+  if (kind === "settler") return "Settlers can found a new city.";
+  if (kind === "worker") return "Workers build improvements on tiles.";
+  if (kind === "scout") return "Scouts explore the map.";
+  return "Move, attack, or fortify.";
 }
 
 export function nextDecision(g: Game, p: Player, skip: GuideSkip): Decision | null {
@@ -37,7 +37,7 @@ export function nextDecision(g: Game, p: Player, skip: GuideSkip): Decision | nu
       kind: "unit",
       id: u.id,
       button: units.length > 1 ? `Unit needs orders (${units.length})` : "Unit needs orders",
-      prompt: "Where should this unit go?",
+      prompt: "Unit needs orders.",
       advice: unitAdvice(u.kind),
     };
   }
@@ -46,8 +46,8 @@ export function nextDecision(g: Game, p: Player, skip: GuideSkip): Decision | nu
       kind: "research",
       id: "",
       button: "Choose research",
-      prompt: "What should the realm study?",
-      advice: "A technology is a tool and a faction. Writing feeds schools. Bronze reveals iron and arms the line. You cannot end the turn with the jar unopened.",
+      prompt: "Choose research.",
+      advice: "",
     };
   }
   const idle = g.cities.filter((c) => c.ownerId === p.id && c.queue.length === 0 && !skip.defer.includes(`city:${c.id}`));
@@ -57,7 +57,7 @@ export function nextDecision(g: Game, p: Player, skip: GuideSkip): Decision | nu
       id: idle[0].id,
       button: "Choose production",
       prompt: `What should ${idle[0].name} build?`,
-      advice: "A worker makes the land pay. A unit spends men you may not have. Leaving the workshops idle is allowed, and it is a choice.",
+      advice: "",
     };
   }
   const join = (g.pending ?? []).find((j) => g.cities.find((c) => c.id === j.cityId)?.ownerId === p.id);
@@ -66,8 +66,8 @@ export function nextDecision(g: Game, p: Player, skip: GuideSkip): Decision | nu
       kind: "join",
       id: join.id,
       button: "Incorporation",
-      prompt: `How is ${g.cities.find((c) => c.id === join.cityId)?.name ?? "the city"} brought in?`,
-      advice: `Cultural distance ${join.distance}. Equality shares power and angers your own grandees. Autonomy keeps the peace and a separate identity. A crush pays now and writes a nationalist memory.`,
+      prompt: `Choose terms for ${g.cities.find((c) => c.id === join.cityId)?.name ?? "the city"}.`,
+      advice: `Cultural distance ${join.distance}.`,
     };
   }
   const angry = [...p.order.factions].filter((f) => f.mood < -36 && f.power > 28).sort((a, b) => a.mood - b.mood)[0];
@@ -76,8 +76,8 @@ export function nextDecision(g: Game, p: Player, skip: GuideSkip): Decision | nu
       kind: "faction",
       id: angry.id,
       button: "Faction demand",
-      prompt: "A faction is done waiting.",
-      advice: "Buying favor spends gold and dirties the seal. Refusing keeps your hands clean and leaves the grievance for a riot, a strike, or a coup.",
+      prompt: "A faction is making demands.",
+      advice: "Buy favor: gold, faction mood +24, other factions -4, legitimacy -2. Nobles also decadence +2.",
     };
   }
   const church = p.order.institutions.find((i) => i.id === "church");
@@ -88,8 +88,8 @@ export function nextDecision(g: Game, p: Player, skip: GuideSkip): Decision | nu
       kind: "institution",
       id: captured?.id ?? "church",
       button: "Institution",
-      prompt: captured ? "A foreign state has a hold on an institution." : "An institution is refusing the court.",
-      advice: "Patronage and counter-intelligence cost gold. A purge expels the foreign hand and spends legitimacy. Ignoring it lets them write your sermons or your syllabus.",
+      prompt: captured ? "A foreign state controls an institution." : "An institution opposes the court.",
+      advice: "",
     };
   }
   if ((p.faithCrisis === "reformation" || p.faithCrisis === "indic-reform") && !skip.defer.includes("faith")) {
@@ -97,8 +97,8 @@ export function nextDecision(g: Game, p: Player, skip: GuideSkip): Decision | nu
       kind: "faith",
       id: p.faithCrisis,
       button: p.faithCrisis === "reformation" ? "Reformation" : "Religious reform",
-      prompt: p.faithCrisis === "reformation" ? "The Latin church has rotted." : "The Brahmin order has rotted.",
-      advice: "This is the institution's decay coming due. Back the reform, back the old house, or compromise. Households on the old rite do not vanish.",
+      prompt: p.faithCrisis === "reformation" ? "Reformation: the Catholic church has high rot." : "Religious reform: the Brahmin order has high rot.",
+      advice: "Back the reform, back the old church, or compromise.",
     };
   }
   if (policyReady(p) && !skip.defer.includes("policy")) {
@@ -107,7 +107,7 @@ export function nextDecision(g: Game, p: Player, skip: GuideSkip): Decision | nu
       id: "",
       button: "Choose a creed",
       prompt: "A creed is ready.",
-      advice: "Liberty, Tradition, and Command can each carry a realm, and each can rot it. Opening a second creed is expensive. Not this turn is allowed.",
+      advice: "",
     };
   }
   if (p.order.crisis && skip.crisis !== p.order.crisis.text) {
@@ -116,7 +116,7 @@ export function nextDecision(g: Game, p: Player, skip: GuideSkip): Decision | nu
       id: p.order.crisis.kind,
       button: "Crisis",
       prompt: p.order.crisis.text,
-      advice: "This is not a rumor. A regency takes the pen out of your hand. A strike stops the schools. An embargo cuts trade. You can hear them and still not be able to fix it this turn.",
+      advice: "",
     };
   }
   if (p.regime?.notice) {
@@ -124,8 +124,8 @@ export function nextDecision(g: Game, p: Player, skip: GuideSkip): Decision | nu
       kind: "regime",
       id: p.regime.id,
       button: "Regime change",
-      prompt: "The seal has changed hands.",
-      advice: "You are the nation's continuity, not the person who fell. The new regime locks creeds, renames factions, and scars the institutions. Read it before the next order.",
+      prompt: "Regime change.",
+      advice: "",
     };
   }
   return null;

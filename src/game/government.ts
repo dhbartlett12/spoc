@@ -130,7 +130,7 @@ export function changeAxis(g: Game, p: Player, kind: "telos" | "structure", id: 
   p.order.unrest = clamp(p.order.unrest + 8);
   p.order.legitimacy = clamp(p.order.legitimacy - 4);
   const fit = pairingFit(p.telos, p.structure);
-  return `${kind === "telos" ? "The purpose" : "The structure"} is now ${def.name}. Anarchy lasts ${p.anarchy} turns.${fit === "strain" ? " This pairing does not sit easily." : fit === "fit" ? " The pairing fits." : ""}`;
+  return `${kind === "telos" ? "The purpose" : "The structure"} is now ${def.name}. Anarchy lasts ${p.anarchy} turns.${fit === "strain" ? " This structure and purpose are a poor fit." : fit === "fit" ? " This structure and purpose fit." : ""}`;
 }
 
 export function tickGovernment(g: Game, p: Player): string[] {
@@ -140,7 +140,7 @@ export function tickGovernment(g: Game, p: Player): string[] {
   p.anarchy ??= 0;
   if (p.anarchy > 0) {
     p.anarchy -= 1;
-    if (p.anarchy === 0 && p.isHuman) notes.push("The anarchy ends. The new settlement can work, if the People allow it.");
+    if (p.anarchy === 0 && p.isHuman) notes.push("The anarchy has ended.");
   }
   const mods = governmentMods(p);
   p.order.cohesion = clamp(p.order.cohesion + mods.cohesion * 0.04);
@@ -157,14 +157,14 @@ export function tickGovernment(g: Game, p: Player): string[] {
     p.anarchy = 5;
     p.order.unrest = clamp(p.order.unrest + 12);
     notes.push(belief === "communist"
-      ? "The liberal settlement falls. The revolutionaries believed in equality, and the seal passes to a communist rule."
-      : "The liberal settlement falls. The revolutionaries believed in the nation, and the seal passes to a nationalist populism.");
+      ? "The liberal government falls. A communist government takes power."
+      : "The liberal government falls. A nationalist government takes power.");
   } else if (hot && !liberal && p.structure !== "theocracy" && g.turn % 11 === 0 && (p.people ?? 50) < 32) {
     p.structure = p.faithGrade === "zealous" ? "theocracy" : "republic";
     p.anarchy = 4;
     notes.push(p.structure === "theocracy"
-      ? "An autocratic settlement falls toward the altar."
-      : "An autocratic settlement falls toward a liberal one.");
+      ? "The autocratic government falls. A theocracy takes power."
+      : "The autocratic government falls. A republic takes power.");
   }
   return notes;
 }

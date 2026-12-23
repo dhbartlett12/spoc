@@ -51,7 +51,7 @@ export function tickInstitutions(g: Game, p: Player): string[] {
       p.order.trust = clamp(p.order.trust - 0.15);
     }
     if (church.corruption > 55 && church.agenda === "pastoral" && p.order.peaceStreak > 10) church.agenda = "worldly";
-    if (church.health < 28 && g.turn % 7 === 0) notes.push("The rites are thin. A generation of poor teaching shows.");
+    if (church.health < 28 && g.turn % 7 === 0) notes.push("Church health is below 28.");
     const grade = faithGradeOf(church.health, church.corruption);
     p.faithGrade = grade;
     if (grade === "zealous") {
@@ -82,7 +82,7 @@ export function tickInstitutions(g: Game, p: Player): string[] {
     uni.power = 16;
     uni.health = 48;
     uni.attitude = 6;
-    notes.push("A school keeps the writing. The universities are a power of their own.");
+    notes.push("Writing discovered: the universities are founded.");
   }
   if (uni.founded) {
     uni.power = clamp(uni.power + (libraries > 0 ? 0.4 : -0.1) + (p.policies.includes("liberty") ? 0.15 : 0), 4, 85);
@@ -93,7 +93,7 @@ export function tickInstitutions(g: Game, p: Player): string[] {
     if (g.turn >= 221 && uni.independence > 50 && p.order.unrest > 40) uni.agenda = "radical";
     if (p.order.feudal && uni.health < 35) uni.power = clamp(uni.power - 0.4, 4, 85);
     p.uniGrade = uniGradeOf(uni.health, uni.corruption, uni.independence, uni.agenda);
-    if (p.uniGrade === "hotbed" && g.turn % 10 === 0) notes.push("The universities are a revolutionary hotbed. Science has nearly stopped.");
+    if (p.uniGrade === "hotbed" && g.turn % 10 === 0) notes.push("The universities are a revolutionary hotbed. Science is reduced to 25%.");
   } else p.uniGrade = "scholastic";
 
   watch.founded = true;
@@ -109,7 +109,7 @@ export function tickInstitutions(g: Game, p: Player): string[] {
   }
   if (p.techs.includes("printing") && !press.founded) {
     press.founded = true;
-    notes.push("A press is loose in the towns. It is an institution, not a clerk.");
+    notes.push("Printing discovered: the Press is now an institution.");
   }
   if (p.techs.includes("massMedia") && press.founded) {
     press.power = clamp(press.power + 0.3, 4, 90);
@@ -153,7 +153,7 @@ export function influenceInstitution(p: Player, which: "church" | "university" |
     body.health = 50;
     body.attitude = 12;
     body.independence = 36;
-    return "You endow a hall. It will not stay your clerk's office.";
+    return "University founded: 45 gold.";
   }
   if (!body.founded) return "That institution is not standing.";
   if (which === "watch" && action === "fund") {
@@ -161,7 +161,7 @@ export function influenceInstitution(p: Player, which: "church" | "university" |
     p.gold -= 35;
     body.power = clamp(body.power + 10);
     body.loyalty = clamp((body.loyalty ?? 50) + 4);
-    return "You fund the watch. Foreign hands find the church and the schools harder to buy. Past a point, the watch starts watching you.";
+    return "Watch funded: -35 gold, watch power +10, loyalty +4. Above power 62, church and university loyalty and trust fall each turn.";
   }
   const cost = action === "endow" ? 40 : action === "appoint" ? 30 : action === "pressure" ? 15 : action === "buy-loyalty" ? 25 : 20;
   if (p.gold < cost) return `That costs ${cost} gold.`;
@@ -171,7 +171,7 @@ export function influenceInstitution(p: Player, which: "church" | "university" |
     body.corruption = clamp(body.corruption + 10);
     body.health = clamp(body.health - 2);
     p.order.trust = clamp(p.order.trust - 3);
-    return "You buy loyalty with state money. The meter rises. Corruption rises with it, and the People trust the seal less.";
+    return "Loyalty bought: loyalty +12, corruption +10, health -2, trust -3.";
   }
   if (action === "endow") {
     body.health = clamp(body.health + 8);
@@ -180,7 +180,7 @@ export function influenceInstitution(p: Player, which: "church" | "university" |
     body.attitude = clamp(body.attitude + 8, -100, 100);
     body.corruption = clamp(body.corruption + 6);
     p.order.consent = consentScore(p);
-    return which === "church" ? "You endow the rites. They are healthier, and state money slides them toward hypocrisy." : "You endow the schools. Research speeds up. So does their independence, and the chance of radicals.";
+    return "Endowed: -40 gold, health +8, power +4, independence +4, attitude +8, corruption +6.";
   }
   if (action === "appoint") {
     body.attitude = clamp(body.attitude + 16, -100, 100);
@@ -190,7 +190,7 @@ export function influenceInstitution(p: Player, which: "church" | "university" |
     body.health = clamp(body.health - 3);
     p.order.legitimacy = clamp(p.order.legitimacy - 2);
     p.order.consent = consentScore(p);
-    return "A friend takes the chair. The institution will speak for you. Its competence will not, and tighter control costs loyalty.";
+    return "Appointed: -30 gold, attitude +16, independence -10, loyalty -6, corruption +12, health -3, legitimacy -2.";
   }
   if (action === "pressure") {
     body.attitude = clamp(body.attitude - 14, -100, 100);
@@ -200,7 +200,7 @@ export function influenceInstitution(p: Player, which: "church" | "university" |
     p.order.legitimacy = clamp(p.order.legitimacy - 5);
     p.order.cohesion = clamp(p.order.cohesion - 3);
     p.order.consent = consentScore(p);
-    return which === "church" ? "You lean on the rites. They go quiet, and the seal looks smaller." : "You censor the schools. The books thin. So does goodwill.";
+    return "Pressure: -15 gold, attitude -14, independence -8, loyalty -8, health -6, legitimacy -5, cohesion -3.";
   }
   if (action === "privilege") {
     body.independence = clamp(body.independence + 12);
@@ -208,17 +208,17 @@ export function influenceInstitution(p: Player, which: "church" | "university" |
     body.power = clamp(body.power + 4);
     p.order.legitimacy = clamp(p.order.legitimacy + 1);
     p.order.consent = consentScore(p);
-    return "You grant a privilege. They will bless more of your laws, and ignore more of your orders.";
+    return "Privilege granted: -20 gold, independence +12, attitude +10, power +4, legitimacy +1.";
   }
   p.gold += cost;
-  return "That is not a lever this institution has.";
+  return "That action is not available for this institution.";
 }
 
 export function hostileBlock(p: Player, kind: "law" | "science"): string | null {
   const church = inst(p, "church");
   const uni = inst(p, "university");
   if (kind === "law" && church.founded && church.attitude < -40 && church.power > 35) {
-    return "The rites withhold their name. Fund them, appoint a friend, or grant a privilege before this law will be cried.";
+    return "The church opposes this law. Fund it, appoint a friend, or grant a privilege before proclaiming it.";
   }
   if (kind === "science" && uni.founded && uni.attitude < -35 && uni.power > 30) return "hostile";
   return null;

@@ -31,7 +31,7 @@ export function tickPeople(g: Game, p: Player): string[] {
     p.order.consent = clamp(p.order.consent + 0.4);
   }
   if (p.people < 22 && prev >= 22 && p.isHuman) {
-    notes.push("The People are thin. Where there is no vision, the levy scatters. Tax, muster, and the seal all feel it.");
+    notes.push("The People are thin.");
   }
   const pop = g.cities.filter((c) => c.ownerId === p.id).reduce((s, c) => s + c.pop, 0);
   if (pop > 0 && p.people < 18 && p.order.unrest > 55) {

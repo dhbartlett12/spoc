@@ -77,7 +77,7 @@ function folkId(row: RosterRow): string {
 function ensureFolkNames() {
   for (const row of ROSTER) {
     const id = folkId(row);
-    if (!NATIVE_FOLK.some((f) => f.id === id)) NATIVE_FOLK.push({ id, name: row.folk, doctrine: `${row.folk}. A later faith is a choice, not a starting law.` });
+    if (!NATIVE_FOLK.some((f) => f.id === id)) NATIVE_FOLK.push({ id, name: row.folk, doctrine: `${row.folk}. Native folk faith.` });
   }
 }
 

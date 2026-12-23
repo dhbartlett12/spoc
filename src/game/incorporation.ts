@@ -83,24 +83,24 @@ function applyName(g: Game, p: Player, item: PendingJoin): string {
     const nobles = p.order.factions.find((f) => f.id === "nobles");
     if (nobles) nobles.mood = clamp(nobles.mood + 4, -100, 100);
     p.order.consent = clamp(p.order.consent - 2);
-    why = `Kept ${next}. The core is pleased. The newcomers are less attached.`;
+    why = `Kept ${next}: nobles mood +4, consent -2.`;
   } else if (item.name === "merged") {
     next = `${core}–${other}`.slice(0, 42);
     p.order.legitimacy = clamp(p.order.legitimacy - 2);
     p.order.consent = clamp(p.order.consent + 4);
     p.order.lawAge.tax = 0;
-    why = `A merged name. Union is easier. Custom takes a small hit.`;
+    why = `Merged name adopted: consent +4, legitimacy -2.`;
   } else {
     const strong = p.order.legitimacy >= 50 || g.cities.filter((c) => c.ownerId === p.id).length >= 2;
     next = `Realm of ${core}`.slice(0, 42);
     if (strong) {
       p.order.legitimacy = clamp(p.order.legitimacy + 4);
       p.order.consent = clamp(p.order.consent + 2);
-      why = `A grand title, and the realm is strong enough to bear it. Custom is broken on purpose.`;
+      why = `Grand title proclaimed: legitimacy +4, consent +2.`;
     } else {
       p.order.legitimacy = clamp(p.order.legitimacy - 3);
       p.order.consent = clamp(p.order.consent - 3);
-      why = `A grand title proclaimed too early. It sounds like a boast.`;
+      why = `Grand title proclaimed while the realm is weak: legitimacy -3, consent -3.`;
     }
     p.order.lawAge = { tax: 0, vice: 0, stance: 0, muster: 0 };
   }

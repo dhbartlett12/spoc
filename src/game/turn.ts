@@ -28,11 +28,11 @@ export function endHumanTurn(g: Game) {
   }
   updateAllContacts(g);
   if (you.eliminated && !g.victory) {
-    g.victory = { kind: "defeat", winnerId: "", text: "Your starting people are gone, by destruction or by full assimilation. The record closes." };
+    g.victory = { kind: "defeat", winnerId: "", text: "Your starting people are gone, by destruction or by full assimilation. You are defeated." };
   }
-  if (g.turn === 8 && !you.eliminated) note(g, "The ledger is in the top bar. Inflation is a choice you are already making.", "info", false);
+  if (g.turn === 8 && !you.eliminated) note(g, "The treasury and inflation are shown in the top bar.", "info", false);
   const band = eraBand(g.turn);
-  if (!you.eliminated && band.from === g.turn) note(g, `${band.name}. ${band.twist} What a people will not restrain in themselves, the watch must do for them.`, "info", true);
+  if (!you.eliminated && band.from === g.turn) note(g, `${band.name} era begins. ${band.twist}`, "info", true);
   checkEnd(g);
 }
 

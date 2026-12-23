@@ -36,10 +36,10 @@ export interface OrderEvent {
 }
 
 const NAMES: Record<FactionId, { name: string; blurb: string }> = {
-  nobles: { name: "Nobles", blurb: "Estates, offices, and the fear of looking common." },
-  clergy: { name: "Clergy", blurb: "Shrines, censure, and the claim to speak for the household." },
-  merchants: { name: "Merchants", blurb: "Coin that holds its weight, and roads that stay open." },
-  commons: { name: "Commons", blurb: "Bread, a light hand, and a grudge against spoiled lords." },
+  nobles: { name: "Nobles", blurb: "Care about rank, land, and sound coin." },
+  clergy: { name: "Clergy", blurb: "Care about shrines and censured vice." },
+  merchants: { name: "Merchants", blurb: "Care about sound coin, low inflation, and open trade." },
+  commons: { name: "Commons", blurb: "Care about food, low taxes, and low decadence." },
 };
 
 export function freshOrder(): OrderState {
@@ -120,149 +120,149 @@ export function factionReport(p: Player, ctx: OrderCtx): FactionView[] {
       target = 8;
       if (p.tax === "levy" && !ctx.atWar) {
         target -= 26;
-        why.push("A peacetime levy picks their pockets.");
+        why.push("Peacetime levy: -26.");
       } else if (p.tax === "levy") {
         target += 8;
-        why.push("They will fund a war that flatters them.");
+        why.push("Wartime levy: +8.");
       }
       if (p.tax === "tithe") {
         target -= 12;
-        why.push("The tithe spares the street and not the estate.");
+        why.push("Tithe: -12.");
       }
       if (o.vice === "indulge") {
         target -= 16;
-        why.push("Open vice makes their rank look cheap.");
+        why.push("Vice licensed: -16.");
       }
       if (o.vice === "suppress") target += 6;
       if (p.inflation > 16) {
         target -= 18;
-        why.push("Debased coin eats their rents.");
+        why.push("Inflation over 16%: -18.");
       }
       if (o.decadence > 50) target += 8;
       if (idea === "command") target += 12;
       if (idea === "liberty") target -= 8;
       if (o.muster === "mass") {
         target -= 10;
-        why.push("Arming the commons makes a noble feel optional.");
+        why.push("Mass levy: -10.");
       }
       if (o.muster === "elite") {
         target += 12;
-        why.push("An elite host keeps the sword in their household.");
+        why.push("Elite muster: +12.");
       }
       if (o.feudal) {
         target += 14;
-        why.push("Feudal lordship is their natural climate.");
+        why.push("Feudal writ: +14.");
       }
-      if (!why.length) why.push(target >= 8 ? "The estates are, for now, content." : "They want rank respected and the coin left alone.");
+      if (!why.length) why.push("No major grievance.");
     }
     if (id === "clergy") {
       target = 2;
       if (o.vice === "suppress") {
         target += 18;
-        why.push("Censure is the sermon they wanted.");
+        why.push("Vice censured: +18.");
       } else if (o.vice === "indulge") {
         target -= 30;
-        why.push("Licentious shows and gaming houses offend the hearth.");
+        why.push("Vice licensed: -30.");
       } else target += 4;
       if (idea === "tradition") {
         target += 16;
-        why.push("Tradition gives them a public role.");
+        why.push("Tradition creed: +16.");
       }
       if (idea === "liberty") {
         target -= 16;
-        why.push("A secular liberty treats them as one guild among many.");
+        why.push("Liberty creed: -16.");
       }
       if (ctx.shrines + ctx.temples > 0) target += 10;
       else if (ctx.turn > 16) {
         target -= 12;
-        why.push("No shrine has been raised.");
+        why.push("No shrine or temple after turn 16: -12.");
       }
       if (idea === "command") target += 4;
-      if (!why.length) why.push("They want the household defended and vice kept in a back room.");
+      if (!why.length) why.push("No major grievance.");
     }
     if (id === "merchants") {
       target = 4;
       if (p.tax === "levy") {
         target -= 22;
-        why.push("The levy is a tariff with a drum.");
+        why.push("Levy: -22.");
       }
       if (p.tax === "tithe") target += 6;
       if (p.stance === "hard") {
         target += 14;
-        why.push("Hard coin is a contract they can trust.");
+        why.push("Hard coin: +14.");
       }
       if (p.stance === "open") {
         target -= 12;
-        why.push("An open mint is a polite word for debasement.");
+        why.push("Open mint: -12.");
       }
       if (p.inflation > 12) {
         target -= Math.min(28, p.inflation);
-        why.push("Prices are moving faster than their contracts.");
+        why.push(`Inflation over 12%: -${Math.min(28, Math.round(p.inflation))}.`);
       }
       if (ctx.routes > 0) target += 10;
       if (ctx.markets > 0) target += 8;
       if (ctx.atWar) {
         target -= 14;
-        why.push("War closes the road they live on.");
+        why.push("At war: -14.");
       }
       if (idea === "liberty") target += 8;
       if (idea === "tradition") target -= 6;
       if (o.crisis?.kind === "embargo") target -= 8;
-      if (!why.length) why.push("They want sound money and a caravan that arrives.");
+      if (!why.length) why.push("No major grievance.");
     }
     if (id === "commons") {
       target = 8;
       if (p.tax === "levy") {
         target -= 26;
-        why.push("The levy takes grain and calls it duty.");
+        why.push("Levy: -26.");
       } else if (p.tax === "tithe") {
         target += 14;
-        why.push("A light tax is the only kindness they trust.");
+        why.push("Tithe: +14.");
       } else target += 4;
       if (o.vice === "indulge") {
         target += 12;
-        why.push("Games, drink, and bawdy shows buy a loud sort of peace.");
+        why.push("Vice licensed: +12.");
       } else if (o.vice === "tolerate") target += 6;
       else {
         target -= 8;
         if (idea === "liberty") {
           target -= 16;
-          why.push("They were promised private life, then handed a censor.");
-        } else why.push("Censure feels like a sermon with a fine attached.");
+          why.push("Vice censured under Liberty: -24.");
+        } else why.push("Vice censured: -8.");
       }
       if (p.inflation > 18) {
         target -= 16;
-        why.push("Bread costs more than last season's wage.");
+        why.push("Inflation over 18%: -16.");
       }
       if (o.decadence > 40) {
         target -= 18;
-        why.push("The lords are soft and the street can see it.");
+        why.push("Decadence over 40: -18.");
       }
       if (o.crime > 45) target -= 12;
       if (ctx.fed) target += 10;
       else {
         target -= 10;
-        why.push("The capital is not feeding itself.");
+        why.push("Capital not fed: -10.");
       }
       if (ctx.games > 0) target += 10;
       if (idea === "command") target -= 8;
       if (o.muster === "mass") {
         target += 8;
-        why.push("A mass levy gives them a weapon and a voice.");
+        why.push("Mass levy: +8.");
       }
       if (o.muster === "elite") {
         target -= 10;
-        why.push("The sword stays with the lords.");
+        why.push("Elite muster: -10.");
       }
       if (ctx.strain > 0.8) {
         target -= 12;
-        why.push("The farms are empty. The levy ate the harvest.");
+        why.push("Host strain over 80%: -12.");
       }
       if (o.feudal) {
         target -= 12;
-        why.push("Local lords are a tax with a castle.");
+        why.push("Feudal writ: -12.");
       }
-      if (!why.length) why.push("They want bread, a light hand, and lords who still work.");
+      if (!why.length) why.push("No major grievance.");
     }
     target = clamp(target, -80, 80);
     const cur = fac(p, id);
@@ -380,8 +380,8 @@ export function lawOpposition(
   }
   const hit = clamp(Math.round(weight * 0.055), 0, 20);
   const line = names.length
-    ? `${names.join(" and ")} will not consent. Their anger is real. The law's merit does not move with their mood.`
-    : "No great faction blocks this.";
+    ? `${names.join(" and ")} oppose this law. Consent falls by ${hit}.`
+    : "No faction opposes this.";
   return { hit, names, line };
 }
 
@@ -471,7 +471,7 @@ export function onCreed(p: Player, opener: boolean, tree: string): string | null
   p.order.legitimacy = clamp(p.order.legitimacy - 14, 0, 100);
   p.order.cohesion = clamp(p.order.cohesion - 4, 0, 100);
   for (const f of p.order.factions) f.mood = clamp(f.mood - 6, -100, 100);
-  return "Two creeds in one realm. Every faction keeps a grievance.";
+  return "Two creeds adopted: legitimacy -14, cohesion -4, all faction moods -6.";
 }
 
 export function appease(p: Player, id: FactionId): { cost: number; ok: boolean; text: string } {
@@ -484,15 +484,15 @@ export function appease(p: Player, id: FactionId): { cost: number; ok: boolean; 
   for (const o of p.order.factions) if (o.id !== id) o.mood = clamp(o.mood - 4, -100, 100);
   if (id === "nobles") p.order.decadence = clamp(p.order.decadence + 2, 0, 100);
   p.order.legitimacy = clamp(p.order.legitimacy - 2, 0, 100);
-  return { cost, ok: true, text: `${NAMES[id].name} take the favor. The others notice who was paid.` };
+  return { cost, ok: true, text: `${NAMES[id].name} bought off: -${cost} gold, mood +24, other factions -4, legitimacy -2.` };
 }
 
 export function restoreWrit(p: Player): { ok: boolean; text: string } {
   if (!p.order.feudal) return { ok: false, text: "The writ is already central." };
-  if (p.order.crisis?.kind === "regency") return { ok: false, text: "A regency holds the seal." };
+  if (p.order.crisis?.kind === "regency") return { ok: false, text: "A regency is in power." };
   const commons = fac(p, "commons");
-  if (commons.mood < 0) return { ok: false, text: "The commons will not hold a ladder for you yet." };
-  if (p.order.legitimacy < 40) return { ok: false, text: "Legitimacy is too thin to call the lords back." };
+  if (commons.mood < 0) return { ok: false, text: "Commons mood must be 0 or higher." };
+  if (p.order.legitimacy < 40) return { ok: false, text: "Legitimacy must be at least 40." };
   if (p.gold < 90) return { ok: false, text: "Restoring the writ costs 90 gold." };
   p.gold -= 90;
   p.order.feudal = false;
@@ -501,7 +501,7 @@ export function restoreWrit(p: Player): { ok: boolean; text: string } {
   p.order.cohesion = clamp(p.order.cohesion + 4, 0, 100);
   fac(p, "nobles").mood = clamp(fac(p, "nobles").mood - 18, -100, 100);
   commons.mood = clamp(commons.mood + 12, -100, 100);
-  return { ok: true, text: "The writ is restored. The lords will remember the humiliation." };
+  return { ok: true, text: "Central writ restored: legitimacy +4, cohesion +4, nobles mood -18, commons mood +12." };
 }
 
 export function tickOrder(p: Player, ctx: OrderCtx, cities: City[]): OrderEvent[] {
@@ -514,12 +514,12 @@ export function tickOrder(p: Player, ctx: OrderCtx, cities: City[]): OrderEvent[
     const foe = o.factions.find((f) => f.id === p.regime.resist);
     if (foe) foe.mood = Math.min(foe.mood, -24);
     if (p.regime.resistance === 0) {
-      events.push({ kind: "warn", text: "The counter-revolution goes quiet. It does not forgive." });
+      events.push({ kind: "warn", text: "The counter-revolution has ended." });
     } else if (p.regime.resistance % 4 === 0) {
       const city = [...cities].sort((a, b) => b.pop - a.pop)[0];
       if (city) {
         city.riot = Math.max(city.riot, 3);
-        events.push({ kind: "riot", cityId: city.id, text: `${faceOf(p, p.regime.resist)} still resist. ${city.name} answers them.` });
+        events.push({ kind: "riot", cityId: city.id, text: `${faceOf(p, p.regime.resist)} still resist. ${city.name} riots.` });
       }
     }
   }
@@ -635,7 +635,7 @@ export function tickOrder(p: Player, ctx: OrderCtx, cities: City[]): OrderEvent[
   if (o.crisis) {
     o.crisis.turns -= 1;
     if (o.crisis.turns <= 0) {
-      events.push({ kind: "warn", text: `The ${o.crisis.kind} eases. The grievance does not.` });
+      events.push({ kind: "warn", text: `The ${o.crisis.kind} has ended. Faction moods +8.` });
       o.crisis = null;
       for (const f of o.factions) f.mood = clamp(f.mood + 8, -100, 100);
     }
@@ -643,7 +643,7 @@ export function tickOrder(p: Player, ctx: OrderCtx, cities: City[]): OrderEvent[
     const angry = [...o.factions].filter((f) => f.mood < -44 && f.power > 32).sort((a, b) => a.mood * a.power - b.mood * b.power);
     const top = angry[0];
     if (o.consent < 12 && o.regencies >= 1) {
-      events.push({ kind: "depose", by: "nobles", text: "The seal fails a second time. The person holding it is finished. The nation is not." });
+      events.push({ kind: "depose", by: "nobles", text: "Consent below 12 after a regency: the ruler is deposed." });
     } else if (!o.feudal && ctx.cities >= 2 && (o.highUnrest >= 3 || (top?.id === "commons" && o.unrest > 72))) {
       o.feudal = true;
       o.legitimacy = clamp(Math.max(o.legitimacy, 32), 0, 48);
@@ -651,13 +651,13 @@ export function tickOrder(p: Player, ctx: OrderCtx, cities: City[]): OrderEvent[
       if (lord) lord.feudal = true;
       events.push({
         kind: "feudal",
-        text: `${lord ? lord.name : "A province"} slips to its local lords. Institutions fray. The center keeps a thinner writ.`,
+        text: `${lord ? lord.name : "A province"} comes under local lords. The realm is now feudal.`,
         cityId: lord?.id,
         dropBuilding: true,
         breakTrade: true,
       });
     } else if (o.consent <= 10 && o.unrest > 80) {
-      events.push({ kind: "depose", by: top?.id ?? "commons", text: "The seal is taken. A new regime will have to answer for the nation." });
+      events.push({ kind: "depose", by: top?.id ?? "commons", text: "Consent 10 or less and unrest over 80: the ruler is deposed." });
     } else if (top && (o.consent < 34 || top.mood < -58)) {
       const ev = openCrisis(o, top.id, cities);
       events.push(ev);
@@ -666,7 +666,7 @@ export function tickOrder(p: Player, ctx: OrderCtx, cities: City[]): OrderEvent[
       if (city) {
         city.riot = 4;
         if (city.pop > 1 && o.unrest > 80) city.pop -= 1;
-        events.push({ kind: "riot", cityId: city.id, text: `${city.name} riots. The workshops stop. A family leaves.` });
+        events.push({ kind: "riot", cityId: city.id, text: `${city.name} riots. Production stops.` });
       }
     }
   }
@@ -677,7 +677,7 @@ export function tickOrder(p: Player, ctx: OrderCtx, cities: City[]): OrderEvent[
       events.push({
         kind: "revolt",
         cityId: lord.id,
-        text: `${lord.name}'s lords grew spoiled. The countryside burns the manor and will not come back.`,
+        text: `${lord.name}: the local lords revolted. The province is lost.`,
       });
       o.decadence = clamp(o.decadence - 18, 0, 100);
     }
@@ -701,13 +701,13 @@ function openCrisis(o: OrderState, id: FactionId, cities: City[]): OrderEvent {
   if (kind === "regency") {
     o.regencies += 1;
     if (o.regencies >= 2) {
-      return { kind: "depose", by: "nobles", text: "The officers take the seal for good. The crown's playbook is over." };
+      return { kind: "depose", by: "nobles", text: "The officers seize power." };
     }
     o.crisis = {
       kind: "regency",
       turns: 8,
       faction: "nobles",
-      text: "The nobles take the seal. For eight turns the laws are not yours.",
+      text: "Regency: the nobles hold power for 8 turns. Laws cannot be changed.",
     };
     return { kind: "regency", text: o.crisis.text };
   }
@@ -716,7 +716,7 @@ function openCrisis(o: OrderState, id: FactionId, cities: City[]): OrderEvent {
       kind: "strike",
       turns: 6,
       faction: "clergy",
-      text: "The clergy close the schools. Science crawls until the quarrel cools.",
+      text: "Strike: the clergy close the schools for 6 turns.",
     };
     return { kind: "strike", text: o.crisis.text };
   }
@@ -724,7 +724,7 @@ function openCrisis(o: OrderState, id: FactionId, cities: City[]): OrderEvent {
     kind: "embargo",
     turns: 6,
     faction: "merchants",
-    text: "Merchants embargo the capital. Trade thins to a trickle.",
+    text: "Embargo: merchants block trade for 6 turns.",
   };
   return { kind: "embargo", text: o.crisis.text, breakTrade: true };
 }

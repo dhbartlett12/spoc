@@ -91,10 +91,10 @@ function spreadWave(g: Game, body: WorldChurch, first = false): string[] {
   for (const p of chosen) {
     if (p.faithCrisis === crisis) continue;
     p.faithCrisis = crisis;
-    notes.push(`${p.stateName} is inside the break in ${body.name}. Shared rot ${Math.round(body.rot)}. The local choice is still this ruler's.`);
+    notes.push(`${p.stateName} is inside the break in ${body.name}. Shared rot ${Math.round(body.rot)}. You choose your own response.`);
   }
   if (first && notes.length) {
-    notes.unshift(`${body.name} has rotted across its members. Rot ${Math.round(body.rot)}, wealth ${Math.round(body.wealth)}, legitimacy ${Math.round(body.legitimacy)}. The break is regional.`);
+    notes.unshift(`${body.name} has high rot across its members. Rot ${Math.round(body.rot)}, wealth ${Math.round(body.wealth)}, legitimacy ${Math.round(body.legitimacy)}.`);
   }
   return notes;
 }
@@ -102,39 +102,39 @@ function spreadWave(g: Game, body: WorldChurch, first = false): string[] {
 export function pushChurch(g: Game, p: Player, action: "donate" | "lobby" | "council" | "bishops" | "tax"): string {
   ensureChurches(g);
   const id = churchIdFor(p.stateFaith);
-  if (!id) return "You are not inside an international religious body. A folk rite and a national chapel are not the Catholic Church.";
+  if (!id) return "You are not a member of an international church.";
   const body = worldChurch(g, id);
   const local = p.order.institutions.find((i) => i.id === "church");
   const clergy = p.order.factions.find((f) => f.id === "clergy");
   if (action === "donate") {
-    if (p.gold < 30) return "A donation is 30 gold. It enters every member's church, not a private chapel.";
+    if (p.gold < 30) return "A donation costs 30 gold.";
     p.gold -= 30;
     body.wealth = clamp(body.wealth + 6);
     body.rot = clamp(body.rot - 2);
     if (clergy) clergy.mood = clamp(clergy.mood + 4, -100, 100);
-    return `You give to ${body.name}. Shared rot ${Math.round(body.rot)}. The wealth remains, and wealth is how rot returns.`;
+    return `Donation to ${body.name}: -30 gold, wealth +6, rot -2, clergy mood +4. Shared rot ${Math.round(body.rot)}.`;
   }
   if (action === "lobby") {
-    if (p.gold < 25) return "Lobbying the court of the church costs 25 gold.";
+    if (p.gold < 25) return "Lobbying costs 25 gold.";
     p.gold -= 25;
     body.legitimacy = clamp(body.legitimacy + 4);
     body.rot = clamp(body.rot + 2);
-    return `You lobby ${body.name}. Its legitimacy rises, and so does the smell of politics. Neighbors in the same body feel it.`;
+    return `Lobby ${body.name}: -25 gold, legitimacy +4, rot +2. Affects all members.`;
   }
   if (action === "council") {
-    if (p.gold < 40) return "Backing a pope or a council costs 40 gold.";
+    if (p.gold < 40) return "A council costs 40 gold.";
     p.gold -= 40;
     if (body.legitimacy >= 60) {
       body.rot = clamp(body.rot - 8);
       body.legitimacy = clamp(body.legitimacy + 3);
-      return `The council holds. ${body.name} sheds rot. Every member realm is lighter, and none of them owns it.`;
+      return `Council held: -40 gold, ${body.name} rot -8, legitimacy +3. Affects all members.`;
     }
     body.rot = clamp(body.rot + 8);
     body.legitimacy = clamp(body.legitimacy - 4);
-    return `The council fails in public. The scandal belongs to every member, not only to you.`;
+    return `Council failed: -40 gold, rot +8, legitimacy -4. Affects all members.`;
   }
   if (action === "bishops") {
-    if (p.gold < 20) return "Appointing bishops costs 20 gold, and it is simony.";
+    if (p.gold < 20) return "Appointing bishops costs 20 gold.";
     p.gold -= 20;
     if (local) {
       local.attitude = clamp(local.attitude + 10, -100, 100);
@@ -142,16 +142,16 @@ export function pushChurch(g: Game, p: Player, action: "donate" | "lobby" | "cou
       local.corruption = clamp(local.corruption + 4);
     }
     body.rot = clamp(body.rot + 5);
-    return "Your bishops are friendlier. The international church is more rotten. Other realms did not vote on your simony, but they will live with it.";
+    return "Bishops appointed: -20 gold, church attitude +10, independence -8, corruption +4. International church rot +5 for all members.";
   }
   if (action === "tax") {
     p.gold += 18;
     if (clergy) clergy.mood = clamp(clergy.mood - 10, -100, 100);
     p.order.unrest = clamp(p.order.unrest + 4);
     body.rot = clamp(body.rot + 6);
-    return `You tax the clergy. The gold is local. The rot is added to ${body.name} for everyone in it.`;
+    return `Clergy taxed: +18 gold, clergy mood -10, unrest +4. ${body.name} rot +6 for all members.`;
   }
-  return "That is not a lever on the international church.";
+  return "That action is not available.";
 }
 
 export function aiChurchPush(g: Game, p: Player, pious: boolean): string | null {

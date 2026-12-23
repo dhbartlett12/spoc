@@ -843,26 +843,26 @@ export function forecast(g: Game, p: Player, tax: Tax = p.tax, stance: Stance = 
   const net = afterInflation - unitUpkeep - bldgUpkeep - interest;
 
   const effects: string[] = [];
-  if (p.order.unrest > 60) effects.push("Unrest is in the workshops. Growth and production both suffer.");
-  if (p.order.vice === "indulge") effects.push("Vice is licensed. Gold and a little haste now. Cohesion, births, and family life later.");
-  if (p.order.vice === "suppress") effects.push("Vice is censured. Cohesion inches up. Liberty will call it oppression.");
-  if (p.order.feudal) effects.push("The writ is feudal. Lords keep a cut, and one city is only half yours.");
-  if (p.order.crisis?.kind === "regency") effects.push("Regency. You do not write the laws.");
+  if (p.order.unrest > 60) effects.push("Unrest over 60: growth and production reduced.");
+  if (p.order.vice === "indulge") effects.push("Vice licensed.");
+  if (p.order.vice === "suppress") effects.push("Vice censured.");
+  if (p.order.feudal) effects.push("Feudal writ.");
+  if (p.order.crisis?.kind === "regency") effects.push("Regency: laws cannot be changed.");
   if (p.order.crisis?.kind === "strike") effects.push("The clergy have closed the schools.");
   if (p.order.crisis?.kind === "embargo") effects.push("Trade is under embargo.");
-  if (tax === "tithe") effects.push("Tithe: less gold from cities, kinder growth, the commons breathe.");
-  if (tax === "levy") effects.push("Levy: more gold, slower growth, commons and merchants keep score.");
-  if (stance === "hard") effects.push("Hard coin: cheaper regiments, slower workshops, merchants and trust.");
-  if (stance === "open") effects.push(p.inflation > 35 ? "Open mint is eating its own boom and the street knows." : "Open mint: workshops run hot. Prices and decadence follow.");
-  if (p.austerity > 0) effects.push(`Austerity for ${p.austerity} more turns. Trust is bleeding.`);
+  if (tax === "tithe") effects.push("Tithe: less gold from cities, more growth.");
+  if (tax === "levy") effects.push("Levy: more gold, slower growth.");
+  if (stance === "hard") effects.push("Hard coin: cheaper units, slower production.");
+  if (stance === "open") effects.push(p.inflation > 35 ? "Open mint: inflation over 35%." : "Open mint: faster production, rising prices and decadence.");
+  if (p.austerity > 0) effects.push(`Austerity: ${p.austerity} turns left.`);
   if (p.reform > 0) effects.push("A reform is still costing legitimacy.");
 
-  let growthNote = "Births follow family stability and the creed you keep.";
-  if (p.order.unrest > 68) growthNote = "Unrest is eating the surplus. Cities barely grow.";
-  else if (p.order.fertility < 40) growthNote = "Fertility is thin. Plenty is not the same as children.";
-  else if (p.order.fertility > 62) growthNote = "Households are holding. The street will fill.";
-  else if (tax === "tithe") growthNote = "The tithe leaves more grain in the bin.";
-  else if (tax === "levy") growthNote = "The levy takes a quarter of the surplus.";
+  let growthNote = "";
+  if (p.order.unrest > 68) growthNote = "Unrest over 68: city growth is very slow.";
+  else if (p.order.fertility < 40) growthNote = "Fertility under 40: low.";
+  else if (p.order.fertility > 62) growthNote = "Fertility over 62: high.";
+  else if (tax === "tithe") growthNote = "Tithe: more food kept.";
+  else if (tax === "levy") growthNote = "Levy: takes a quarter of the food surplus.";
 
   const prodM = prodFactor(p, null) * (stance === "hard" ? 0.9 : stance === "open" ? (p.inflation > 35 ? 1.05 : 1.15) : 1) * (p.austerity > 0 ? 0.9 : 1);
 
@@ -1157,25 +1157,25 @@ export function researchTurns(g: Game, p: Player): number | null {
 
 export function clerk(g: Game, p: Player): string {
   const cities = citiesOf(g, p.id);
-  if (!cities.length) return "Plant the capital on fresh water, with food inside the first ring. The record starts when a city does.";
-  if (p.order.crisis?.kind === "regency") return "The nobles hold the seal. You may fight and build. You may not rewrite the laws.";
-  if (p.order.feudal) return "The writ is feudal. Lords are stable until they are spoiled. The commons can be bought back, dearly.";
-  if (p.austerity > 0) return "Default is a legitimacy wound. Prices, pay, and trust stay worse until austerity ends.";
-  if (p.order.unrest > 60) return "Unrest is the sound of a faction you stopped listening to. Read who is angry before you pass another law.";
+  if (!cities.length) return "Move your settler and found your capital.";
+  if (p.order.crisis?.kind === "regency") return "Regency: the nobles hold power. You cannot change laws.";
+  if (p.order.feudal) return "Feudal writ: local lords hold part of the realm.";
+  if (p.austerity > 0) return `Austerity after default: ${p.austerity} turns left.`;
+  if (p.order.unrest > 60) return `Unrest ${Math.round(p.order.unrest)}.`;
   const worst = [...p.order.factions].sort((a, b) => a.mood - b.mood)[0];
-  if (worst && worst.mood < -20) return `${worst.id === "nobles" ? "Nobles" : worst.id === "clergy" ? "Clergy" : worst.id === "merchants" ? "Merchants" : "Commons"} are sour. A favor is cheaper than a coup, and dirtier.`;
-  if (p.order.decadence > 40 && p.warWith.length === 0) return "Hard times taught thrift. Comfort is spending it. The houses at the top spoil first.";
-  if ((p.anarchy ?? 0) > 0) return `Anarchy for ${p.anarchy} more turns. A new purpose is not a new habit.`;
-  if ((p.people ?? 50) < 30) return "The People are thin. A realm that will not hear them pays in tax, levy, and the seal.";
-  if (p.inflation > 22) return "Debasement is feeding unrest. Hard coin will anger the workshops and quiet the street.";
-  if (p.order.fertility < 42) return "Births are thinning. Tradition can hold a household. Liberty will not pretend to.";
-  if (!p.pantheon && p.faith >= RULES.pantheonFaith) return "There is enough faith for a pantheon. The clergy are already counting.";
+  if (worst && worst.mood < -20) return `${worst.id === "nobles" ? "Nobles" : worst.id === "clergy" ? "Clergy" : worst.id === "merchants" ? "Merchants" : "Commons"} are unhappy.`;
+  if (p.order.decadence > 40 && p.warWith.length === 0) return `Decadence ${Math.round(p.order.decadence)}.`;
+  if ((p.anarchy ?? 0) > 0) return `Anarchy: ${p.anarchy} turns left.`;
+  if ((p.people ?? 50) < 30) return "The People are thin.";
+  if (p.inflation > 22) return `Inflation ${Math.round(p.inflation)}%.`;
+  if (p.order.fertility < 42) return `Fertility ${Math.round(p.order.fertility)}.`;
+  if (!p.pantheon && p.faith >= RULES.pantheonFaith) return "You have enough faith to found a pantheon.";
   const owned = p.policies.filter((id) => !POLICY_BY[id]?.finisher).length;
-  if (p.freePolicy || p.culture >= policyCost(owned)) return "A creed is waiting. Every path can win, and every path can rot.";
-  if (!p.research) return "Name a technology. Science keeps in a jar until you do.";
-  if (!unitsOf(g, p.id).some((u) => u.kind === "worker")) return "A worker turns the first ring from scenery into a surplus.";
-  if (p.warWith.length) return "War spends order as well as men. Do not let the interest outlive the fighting.";
-  return "The realm holds. The hard part is keeping it that way after the granaries fill.";
+  if (p.freePolicy || p.culture >= policyCost(owned)) return "A creed is available.";
+  if (!p.research) return "Choose research.";
+  if (!unitsOf(g, p.id).some((u) => u.kind === "worker")) return "You have no worker. Workers build improvements on tiles.";
+  if (p.warWith.length) return "At war.";
+  return "";
 }
 
 export function describeTile(g: Game, p: Player | null, tile: Tile): string[] {
@@ -1196,7 +1196,7 @@ export function describeTile(g: Game, p: Player | null, tile: Tile): string[] {
     const res = RESOURCES[tile.resource];
     lines.push(res ? `${res.name} (${res.kind})` : tile.resource);
   } else if (tile.resource && viewer && !revealed(viewer, tile.resource)) {
-    lines.push("Something in the ground");
+    lines.push("Undiscovered resource");
   }
   if (tile.improvement && !tile.pillaged) lines.push(IMPROVEMENTS[tile.improvement]?.name ?? tile.improvement);
   if (tile.pillaged) lines.push("Pillaged");

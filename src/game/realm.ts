@@ -131,7 +131,7 @@ export function tickRealmSystems(g: Game, p: Player): string[] {
           const bag = p as Player & { synthesis?: string };
           if (bag.synthesis !== born) {
             bag.synthesis = born;
-            notes.push(`${a} and ${b} have become one people in ${c.name}. They are called the ${born}.`);
+            notes.push(`${a} and ${b} have merged into one people in ${c.name}, called the ${born}.`);
           }
         }
       }
@@ -141,7 +141,7 @@ export function tickRealmSystems(g: Game, p: Player): string[] {
     if (realm.tenure === "church") mind.meters.virtue = clamp(mind.meters.virtue + 0.04);
     if (realm.tenure === "crown") mind.meters.trust = clamp(mind.meters.trust - 0.04);
   }
-  if (g.turn === 121 && p.isHuman) notes.push("Town criers carry the news. The Press is now an institution.");
+  if (g.turn === 121 && p.isHuman) notes.push("The Press is now an institution.");
   const press = mind.bodies.find((b) => b.id === "press");
   if (press && g.turn >= 121) press.health = clamp(press.health + 0.1);
   if (p.uniGrade === "hotbed") mind.revolutionaries += 0.5;
@@ -156,7 +156,7 @@ export function setStatus(p: Player, peopleId: string, dir: 1 | -1): string {
   if (dir < 0) {
     pocket.status = ladder[Math.max(0, i - 1)];
     pocket.resentment = clamp(pocket.resentment + 12);
-    return `${peopleId} moves down to ${pocket.status}. Resentment rises.`;
+    return `${peopleId} moves down to ${pocket.status}.`;
   }
   if (pocket.identity < 0) return "No community remains.";
   if (p.order.legitimacy < 8) return "Moving up costs 8 legitimacy.";
@@ -172,7 +172,7 @@ export function setStance(p: Player, peopleId: string, stance: Stance): string {
   const pocket = pockets(p)[peopleId];
   if (!pocket) return "No such community.";
   pocket.stance = stance;
-  return `${peopleId} takes a ${stance} stance. Loyal fades fastest. Disloyal is watched.`;
+  return `${peopleId} takes a ${stance} stance.`;
 }
 
 export function setTenure(g: Game, p: Player, cityId: string, tenure: Tenure): string {
@@ -207,7 +207,7 @@ export function crushPolicy(g: Game, p: Player, peopleId: string, kind: "enslave
     if (pocket) pocket.status = "crushed";
     mind.meters.virtue = clamp(mind.meters.virtue - 1);
     (p as Player & { enslaving?: string }).enslaving = peopleId;
-    return "The policy is in force. The costs apply every turn. This is not a victory.";
+    return "The policy is in force. The costs apply every turn.";
   }
   p.order.legitimacy = clamp(p.order.legitimacy - 50);
   mind.meters.virtue = clamp(mind.meters.virtue - 30);
@@ -220,7 +220,7 @@ export function crushPolicy(g: Game, p: Player, peopleId: string, kind: "enslave
       delete realm.mix[peopleId];
     }
   }
-  return "The campaign is ordered. The costs are paid. Survivors elsewhere, if any, keep the people alive.";
+  return "The campaign is ordered. The costs are paid.";
 }
 
 export function statelessExtra(g: Game, p: Player, act: "agitate" | "sabotage"): string {
@@ -246,7 +246,7 @@ export function statelessExtra(g: Game, p: Player, act: "agitate" | "sabotage"):
 }
 
 export function spawnExile(g: Game, p: Player): string {
-  if (g.units.some((u) => u.ownerId === p.id && u.kind === "exile")) return "The exile court already lives.";
+  if (g.units.some((u) => u.ownerId === p.id && u.kind === "exile")) return "An exile court already exists.";
   const city = g.cities.find((c) => c.ownerId !== p.id) ?? g.cities[0];
   if (!city) return "Nowhere to shelter.";
   g.units.push({ id: `exile-${p.id}`, kind: "scout", ownerId: p.id, q: city.q, r: city.r, hp: 100, moves: 2, acted: false, fortify: 0, sleep: false, promo: ["exile"], embarked: false, marched: false });

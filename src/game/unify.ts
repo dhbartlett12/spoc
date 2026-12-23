@@ -28,7 +28,7 @@ function absorb(g: Game, winner: Player, loser: Player, how: string) {
 
 export function peacefulUnion(g: Game, a: Player, b: Player): string {
   if (a.eliminated || b.eliminated) return "One of those realms is already gone.";
-  if (b.isHuman) return "A people does not join you unless you ask, and they agree.";
+  if (b.isHuman) return "A people joins you only if you ask and they agree.";
   if (a.warWith.includes(b.id)) return "You cannot unite while at war.";
   const d = unifyDistance(a, b);
   const need = a.isHuman ? 40 : 48;

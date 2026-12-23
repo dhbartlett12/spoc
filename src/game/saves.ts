@@ -169,7 +169,7 @@ function upgradePlayer(p: Player, turn: number) {
   const tribe = tribeOf(p);
   p.tribeId ??= tribe?.id ?? p.civId ?? "frankish";
   p.stateName ??= tribe?.name ?? p.civId ?? "The realm";
-  p.nameHistory ??= [{ turn, name: p.stateName, why: "Carried forward from an older record." }];
+  p.nameHistory ??= [{ turn, name: p.stateName, why: "Loaded from an older save." }];
   if (!p.craft) p.craft = { holds: [], watch: 0, loyalty: 0, pacts: [] };
   p.craft.holds ??= [];
   p.craft.pacts ??= [];

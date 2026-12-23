@@ -63,7 +63,7 @@ export function craftOp(g: Game, actor: Player, target: Player, op: string): str
   ensure(target);
   if (actor.id === target.id) return "That is your own realm.";
   if (actor.warWith.includes(target.id) && op !== "back-separatists" && op !== "plant-agents") {
-    return "Open funding does not cross a battlefield. Agents and separatists still can.";
+    return "You are at war. Only agents and separatists can be funded during war.";
   }
   if (actor.craft.pacts.includes(target.id) || target.craft.pacts.includes(actor.id)) {
     return "A pact is in force. Break it before you buy their church.";
@@ -81,21 +81,21 @@ export function craftOp(g: Game, actor: Player, target: Player, op: string): str
       body.attitude = clamp(body.attitude - 6, -100, 100);
     }
     return which === "church"
-      ? "Gold reaches their rites. A foreign patron is now part of how sermons get written."
-      : "Gold reaches their schools. The curriculum starts to face outward.";
+      ? `Their church funded: -${cost} gold, their church corruption +4, attitude -6.`
+      : `Their university funded: -${cost} gold, their university corruption +4, attitude -6.`;
   }
   if (op === "fund-press") {
     actor.gold -= cost;
     addHold(target, actor.id, "press", gain(target, 14));
     target.order.consent = clamp(target.order.consent - 4);
-    return "Pamphlets in their language, paid by you. The press is not its own institution yet. The lever is real.";
+    return `Pamphlets funded: -${cost} gold, their consent -4.`;
   }
   if (op === "bribe-nobles") {
     actor.gold -= cost;
     addHold(target, actor.id, "nobles", gain(target, 14));
     const nobles = target.order.factions.find((f) => f.id === "nobles");
     if (nobles) nobles.mood = clamp(nobles.mood - 8, -100, 100);
-    return "A household takes your money. Their court just became less theirs.";
+    return `Nobles bribed: -${cost} gold, their nobles mood -8.`;
   }
   if (op === "plant-agents") {
     actor.gold -= cost;
@@ -105,27 +105,27 @@ export function craftOp(g: Game, actor: Player, target: Player, op: string): str
     if (target.craft.watch > 45 && roll < 0.45) {
       actor.order.legitimacy = clamp(actor.order.legitimacy - 3);
       target.opinion[actor.id] = (target.opinion[actor.id] ?? 0) - 12;
-      return "The agents were read at the gate. Your seal looks smaller, and they know the hand.";
+      return "Agents caught: legitimacy -3, their opinion of you -12.";
     }
     addHold(target, actor.id, "agents", gain(target, 16));
-    return "Agents are in place. Later purchases will bite harder.";
+    return `Agents placed in ${target.stateName}.`;
   }
   if (op === "back-separatists") {
     if (target.order.unrest < 20 && target.order.consent > 55 && !target.order.feudal) {
-      return "There is no separatist or pretender worth the gold yet. Wait for unrest, a feudal lord, or thin consent.";
+      return "Separatists can be backed only if their unrest is 20 or more, their consent is 55 or less, or they are feudal.";
     }
     actor.gold -= cost;
     addHold(target, actor.id, "separatists", gain(target, 16));
     target.order.unrest = clamp(target.order.unrest + 6);
-    return "A pretender or a provincial grievance now has a foreign treasury.";
+    return `Separatists backed: -${cost} gold, their unrest +6.`;
   }
   if (op === "export-ideology") {
     actor.gold -= cost;
     addHold(target, actor.id, "ideology", gain(target, actor.regime?.id === "revolution" ? 18 : 12));
     target.order.cohesion = clamp(target.order.cohesion - 2);
     return actor.regime?.id === "revolution"
-      ? "A revolutionary party abroad now has your money and your pamphlets."
-      : "Your creed is being preached in their streets. Their cohesion notices.";
+      ? `Ideology exported: -${cost} gold, their cohesion -2.`
+      : `Ideology exported: -${cost} gold, their cohesion -2.`;
   }
   return "That is not a tool of statecraft.";
 }
@@ -140,7 +140,7 @@ export function defend(g: Game, p: Player, op: string, otherId = ""): string {
     else p.culture -= 15;
     p.craft.loyalty = clamp(p.craft.loyalty + 22);
     p.order.cohesion = clamp(p.order.cohesion + 2);
-    return "You spend on the shared story. Foreign gold works more slowly.";
+    return "Loyalty raised: loyalty +22, cohesion +2.";
   }
   if (p.gold < cost) return `That costs ${cost} gold.`;
   p.gold -= cost;
@@ -148,7 +148,7 @@ export function defend(g: Game, p: Player, op: string, otherId = ""): string {
     p.craft.watch = clamp(p.craft.watch + 25);
     for (const h of p.craft.holds) h.strength = clamp(h.strength - 8);
     p.craft.holds = p.craft.holds.filter((h) => h.strength > 0);
-    return "Watchers on the gates. Some foreign gold is turned around.";
+    return `Counter-intelligence: -${cost} gold, watch +25, foreign holds -8.`;
   }
   if (op === "patronage") {
     for (const body of p.order.institutions) {
@@ -157,7 +157,7 @@ export function defend(g: Game, p: Player, op: string, otherId = ""): string {
     }
     for (const h of p.craft.holds) if (h.target === "church" || h.target === "university") h.strength = clamp(h.strength - 12);
     p.craft.holds = p.craft.holds.filter((h) => h.strength > 0);
-    return "You endow your own institutions until they remember who feeds them.";
+    return `Patronage: -${cost} gold, institution attitude +8, foreign patrons removed, church and university holds -12.`;
   }
   if (op === "purge") {
     p.order.legitimacy = clamp(p.order.legitimacy - 8);
@@ -170,7 +170,7 @@ export function defend(g: Game, p: Player, op: string, otherId = ""): string {
     const nobles = p.order.factions.find((f) => f.id === "nobles");
     if (nobles) nobles.mood = clamp(nobles.mood - 8, -100, 100);
     p.craft.holds = [];
-    return "Expulsions. The foreign networks are broken, and so is a piece of your own legitimacy.";
+    return `Purge: -${cost} gold, all foreign holds removed, legitimacy -8, cohesion -4, consent -6, institution health -6, nobles mood -8.`;
   }
   if (op === "pact") {
     const other = g.players.find((o) => o.id === otherId);
@@ -180,7 +180,7 @@ export function defend(g: Game, p: Player, op: string, otherId = ""): string {
     if (!p.craft.pacts.includes(other.id)) p.craft.pacts.push(other.id);
     if (!other.craft.pacts.includes(p.id)) other.craft.pacts.push(p.id);
     p.opinion[other.id] = (p.opinion[other.id] ?? 0) + 6;
-    return "A pact. Neither of you funds the other's church while it holds.";
+    return "Pact signed: neither side funds the other's church.";
   }
   return "That defense does not exist.";
 }
@@ -215,7 +215,7 @@ export function tickCraft(g: Game, p: Player): string[] {
         p.gold = Math.max(0, p.gold - 2);
         if (patron) patron.gold += 2;
       }
-      if (best.strength >= 48 && best.strength < 50) notes.push(`${which === "church" ? "The rites" : "The schools"} answer to a foreign court.`);
+      if (best.strength >= 48 && best.strength < 50) notes.push(`Your ${which} is controlled by a foreign state.`);
     } else if (body.patronId) body.patronId = "";
   }
   if (hold(p, "press") >= 35) p.order.consent = clamp(p.order.consent - 0.4);

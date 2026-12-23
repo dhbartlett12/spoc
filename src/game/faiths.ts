@@ -20,83 +20,83 @@ export const FAITHS: FaithDef[] = [
     id: "hindu",
     name: "Hinduism",
     family: "Hindu",
-    kingship: "Dharma. The ruler is legitimate by protecting temples, pilgrimage, and right order, not by being a priest.",
+    kingship: "Dharma: the ruler gains legitimacy by protecting temples and pilgrimage.",
     structure: "Decentralized temples and local rites. No single church speaks for the whole.",
-    doctrine: "Household, festival, and duty. A mean of tolerance fits better than a censor or a license.",
+    doctrine: "Household, festival, and duty. Tolerating vice fits better than censoring or licensing it.",
     active: true,
   },
   {
     id: "catholic",
     name: "Catholic Christianity",
     family: "Christian",
-    kingship: "Divine right under a universal church. The altar can bless the crown and also outrank it.",
+    kingship: "Divine right under a universal church. The church can support or oppose the crown.",
     structure: "A centralized church with high independence from the palace.",
-    doctrine: "Marriage, restraint of vice, and one altar. Reform, if it comes, splits that claim.",
+    doctrine: "Marriage, restraint of vice, and one church. A reformation can split it.",
     active: true,
   },
   {
     id: "orthodox",
     name: "Orthodox Christianity",
     family: "Christian",
-    kingship: "Symphony. Prince and church stand together. If the prince's seal fails, the church is exposed with him.",
+    kingship: "Prince and church are tied together. If the ruler's legitimacy fails, the church loses with him.",
     structure: "Autocephalous churches tied to the ruler. Less independent than a Latin pope, harder to schism, easier to capture.",
-    doctrine: "Parish, fasting, and family. The frontier parish is part of how far towns stay governed.",
+    doctrine: "Parish, fasting, and family.",
     active: true,
   },
   {
     id: "confucian",
     name: "Confucian state tradition",
     family: "Chinese rites",
-    kingship: "The Mandate of Heaven. Ritual correctness and care of the people, not a savior priesthood.",
+    kingship: "The Mandate of Heaven: legitimacy depends on ritual correctness and care of the people.",
     structure: "State rites and a scholar-official class. Folk Taoist and Buddhist temples sit underneath, not in command.",
-    doctrine: "Filial households, examinations, and propriety. Open vice reads as a failed rite. Aggressive war spends the mandate.",
+    doctrine: "Filial households, examinations, and propriety. Open vice and aggressive war lower the mandate.",
     active: true,
   },
   {
     id: "sunni",
     name: "Sunni Islam",
     family: "Islam",
-    kingship: "Stewardship of the community and its law. A ruler is legitimate when he keeps faith with that law, not by blood alone.",
+    kingship: "The ruler is legitimate when he keeps the community's law.",
     structure: "Judges and scholars more than a single church. In this age, present here as a minority community with its own weight.",
-    doctrine: "Trade, family, and public law. A court that funds only other temples will hear about it.",
+    doctrine: "Trade, family, and public law.",
     active: true,
   },
   {
     id: "christian",
     name: "Early Christianity",
     family: "Christian",
-    kingship: "A missionary church, not yet a papacy or a patriarchate. The ruler's conversion is personal, and the folk rite is still in the houses.",
-    structure: "Wandering teachers and small congregations. The institution has not yet captured the tithe.",
-    doctrine: "One God, care of the poor, and a quarrel with the old shrines. Bishops and a Latin court come later, if the church hardens.",
+    kingship: "An early missionary church with no central authority yet. Some households keep the folk rite.",
+    structure: "Wandering teachers and small congregations.",
+    doctrine: "One God and care of the poor. Opposed to the old shrines. Bishops and a Latin church come later.",
     active: true,
   },
   {
     id: "court-rite",
     name: "Formalized rite",
     family: "Folk",
-    kingship: "The old spirits, now kept by a court. Homegrown. Not a foreign church.",
+    kingship: "Local folk rites kept by a court.",
     structure: "A priesthood that answers the ruler more than a distant see.",
-    doctrine: "The household rite written down and taxed. Kin still recognize it. It is not Catholicism or Islam.",
+    doctrine: "The household rite written down and taxed.",
     active: true,
   },
   {
     id: "protestant",
     name: "Protestant Christianity",
     family: "Christian",
-    kingship: "The magistrate under scripture. Legitimacy is not a papal grant.",
+    kingship: "The magistrate rules under scripture.",
     structure: "Local churches. Appears if a Latin church schisms. It is not a starting majority here.",
-    doctrine: "Household religion, more room for tolerate than for a censor, and a quarrel with the old altar.",
+    doctrine: "Household religion. Leans toward tolerating vice.",
     active: true,
   },
-  { id: "buddhist", name: "Buddhism", family: "Buddhist", kingship: "Monasteries and merit.", structure: "Monastic.", doctrine: "Present as a community. Full doctrine is not yet commissioned.", active: false },
-  { id: "jain", name: "Jainism", family: "Jain", kingship: "Non-harm and lay vows.", structure: "Lay and mendicant.", doctrine: "Present as a community. Full doctrine is not yet commissioned.", active: false },
-  { id: "sikh", name: "Sikhism", family: "Sikh", kingship: "Guru and community.", structure: "Congregational.", doctrine: "Present as a community. Full doctrine is not yet commissioned.", active: false },
-  { id: "taoist", name: "Taoist folk practice", family: "Chinese rites", kingship: "Local gods and longevity rites.", structure: "Folk temples beside the state cult.", doctrine: "Present as a community. Full doctrine is not yet commissioned.", active: false },
-  { id: "lutheran", name: "Lutheran Christianity", family: "Christian", kingship: "The magistrate under scripture.", structure: "A reforming church born of a schism.", doctrine: "Starts zealous. Household faith, and a quarrel with a purchased altar.", active: true },
+  { id: "buddhist", name: "Buddhism", family: "Buddhist", kingship: "Monasteries and merit.", structure: "Monastic.", doctrine: "Present as a community.", active: false },
+  { id: "jain", name: "Jainism", family: "Jain", kingship: "Non-harm and lay vows.", structure: "Lay and mendicant.", doctrine: "Present as a community.", active: false },
+  { id: "sikh", name: "Sikhism", family: "Sikh", kingship: "Guru and community.", structure: "Congregational.", doctrine: "Present as a community.", active: false },
+  { id: "taoist", name: "Taoist folk practice", family: "Chinese rites", kingship: "Local gods and longevity rites.", structure: "Folk temples beside the state cult.", doctrine: "Present as a community.", active: false },
+  { id: "lutheran", name: "Lutheran Christianity", family: "Christian", kingship: "The magistrate under scripture.", structure: "A reforming church born of a schism.", doctrine: "Starts zealous. Household faith.", active: true },
   { id: "reformed", name: "Reformed Christianity", family: "Christian", kingship: "Consistory and covenant.", structure: "Congregations ordered by elders.", doctrine: "Starts zealous after a schism.", active: true },
   { id: "anglican", name: "Anglican Christianity", family: "Christian", kingship: "The crown in parliament over the church.", structure: "A national church.", doctrine: "Starts zealous after a schism.", active: true },
   { id: "oldbeliever", name: "Old Believers", family: "Christian", kingship: "The old rite against a reforming court.", structure: "Communities of the unreformed rite.", doctrine: "Starts zealous after a schism.", active: true },
-  { id: "sufi", name: "Sufi orders", family: "Islam", kingship: "Brotherhoods beside the jurists.", structure: "Orders, not a rival state.", doctrine: "Starts zealous after a schism. A path of devotion, not a slur on the law.", active: true },
+  { id: "sufi", name: "Sufi orders", family: "Islam", kingship: "Brotherhoods beside the jurists.", structure: "Orders, not a rival state.", doctrine: "Starts zealous after a schism.", active: true },
   { id: "theravada", name: "Theravada Buddhism", family: "Buddhist", kingship: "The sangha and the ruler.", structure: "Monastic.", doctrine: "Starts zealous after a schism.", active: true },
   { id: "chan", name: "Chan Buddhism", family: "Buddhist", kingship: "A school of practice.", structure: "Monasteries.", doctrine: "Starts zealous after a schism. Zen is the later name of this road.", active: true },
   { id: "bhakti", name: "Bhakti", family: "Hindu", kingship: "Devotion beside the temple order.", structure: "Poets and congregations.", doctrine: "Starts zealous after a schism.", active: true },
@@ -107,7 +107,7 @@ export const FAITHS: FaithDef[] = [
   { id: "samaritan", name: "Samaritan faith", family: "Jewish", kingship: "Torah and the mountain sanctuary.", structure: "A small community with a related law.", doctrine: "Closely related to Judaism. Identity is unusually hard to erase.", active: true },
   { id: "jewish", name: "Judaism", family: "Jewish", kingship: "Covenant and law, usually as a minority.", structure: "Community and rabbinic courts.", doctrine: "A minority community in many realms. No hidden power, and no special burden.", active: true },
   { id: "zoroastrian", name: "Zoroastrianism", family: "Iranian", kingship: "Asha and kingship.", structure: "Fire temples.", doctrine: "Not a starting community on this map. Full doctrine is not yet commissioned.", active: false },
-  { id: "folk", name: "Folk practice", family: "Folk", kingship: "Local custom.", structure: "Household and shrine.", doctrine: "A remainder, not a state church.", active: false },
+  { id: "folk", name: "Folk practice", family: "Folk", kingship: "Local custom.", structure: "Household and shrine.", doctrine: "Local folk practice.", active: false },
   ...NATIVE_FOLK.map((f) => ({
     id: f.id,
     name: f.name,
@@ -283,7 +283,7 @@ export function tickFaith(p: Player, cities: number, pop: number): string[] {
       moveShare(p, "catholic", "protestant", 8);
       church.shock = 8;
       church.power = Math.max(10, church.power - 12);
-      notes.push("Reform preaching spreads in the Latin church. One altar is now two. This is a schism, not a joke.");
+      notes.push("Schism in the Latin church: church power -12.");
     }
   }
   if (p.stateFaith === "orthodox" && church && p.order.legitimacy < 36) {
@@ -301,7 +301,7 @@ export function tickFaith(p: Player, cities: number, pop: number): string[] {
         p.order.decadence = clamp(p.order.decadence - 12, 0, 100);
         p.order.unrest = Math.min(100, p.order.unrest + 18);
         p.gold = Math.max(0, p.gold - 25);
-        notes.push("The mandate is judged. The court renews in scandal. The realm continues. The dynasty's ease does not.");
+        notes.push("The mandate is lost: unrest +18, -25 gold.");
       }
     } else if (p.order.legitimacy >= 50) p.nation.mandateAlarm = 0;
   }
@@ -371,11 +371,11 @@ export function tickRealm(p: Player, info: { cities: number; roads: number }): s
         p.order.unrest = Math.min(100, p.order.unrest + 14);
         const nobles = p.order.factions.find((f) => f.id === "nobles");
         if (nobles) nobles.mood = clamp(nobles.mood - 12, -100, 100);
-        notes.push("No heir was named. The lords open a succession crisis under primogeniture.");
+        notes.push("No heir was named. Succession crisis: nobles mood -12.");
       } else {
         n.heir = false;
         p.order.legitimacy = clamp(p.order.legitimacy + 2, 0, 100);
-        notes.push("The named heir succeeds. The crisis is a funeral, not a war.");
+        notes.push("The named heir succeeds. Legitimacy +2.");
       }
     }
   }
@@ -385,12 +385,12 @@ export function tickRealm(p: Player, info: { cities: number; roads: number }): s
       n.steppe = 10;
       if (n.tribute) {
         n.tribute = false;
-        notes.push("Tribute goes north. The grassland stays a bargain, not a raid.");
+        notes.push("Steppe tribute paid.");
       } else {
         p.order.legitimacy = clamp(p.order.legitimacy - 6, 0, 100);
         p.order.unrest = Math.min(100, p.order.unrest + 8);
         p.gold = Math.max(0, p.gold - 20);
-        notes.push("The steppe was not paid. Herds press the frontier and the court looks careless.");
+        notes.push("Steppe tribute not paid: legitimacy -6, unrest +8, -20 gold.");
       }
     }
   }
@@ -404,11 +404,11 @@ export function easeHierarchy(p: Player, dir: "ease" | "tighten"): string {
     p.order.legitimacy = clamp(p.order.legitimacy - 4, 0, 100);
     const nobles = p.order.factions.find((f) => f.id === "nobles");
     if (nobles) nobles.mood = clamp(nobles.mood - 10, -100, 100);
-    return "Rank is eased. Movement is a little freer. Those who held the upper ranks object.";
+    return "Rank eased: varna rigidity -12, legitimacy -4, nobles mood -10.";
   }
   p.nation.hierarchy = clamp(p.nation.hierarchy + 10, 15, 95);
   p.order.unrest = Math.max(0, p.order.unrest - 4);
-  return "Rank is enforced. The villages are quieter. Cohesion will pay for it.";
+  return "Rank enforced: varna rigidity +10, unrest -4.";
 }
 
 export function nameHeir(p: Player): string {
@@ -417,7 +417,7 @@ export function nameHeir(p: Player): string {
   p.gold -= 40;
   p.nation.heir = true;
   p.nation.succession = 16;
-  return "An heir is named. Primogeniture will be a ceremony if you are still solvent when it comes due.";
+  return "Heir named: -40 gold.";
 }
 
 export function paySteppe(p: Player): string {
@@ -426,7 +426,7 @@ export function paySteppe(p: Player): string {
   if (p.nation.tribute) return "Tribute is already set aside.";
   p.gold -= 35;
   p.nation.tribute = true;
-  return "The tribute is set aside. It buys quiet, not friendship.";
+  return "Steppe tribute set aside: -35 gold.";
 }
 
 export function setSerfdom(p: Player, on: boolean): string {
@@ -438,12 +438,12 @@ export function setSerfdom(p: Player, on: boolean): string {
   if (on) {
     if (nobles) nobles.mood = clamp(nobles.mood + 10, -100, 100);
     if (commons) commons.mood = clamp(commons.mood - 18, -100, 100);
-    return "Serfdom is restored. The harvest thickens. The village remembers the order.";
+    return "Serfdom restored: nobles mood +10, commons mood -18.";
   }
   if (nobles) nobles.mood = clamp(nobles.mood - 26, -100, 100);
   if (commons) commons.mood = clamp(commons.mood + 12, -100, 100);
   p.order.legitimacy = clamp(p.order.legitimacy - 6, 0, 100);
-  return "Serfdom is lifted. Boyars lose the bound harvest. This is a real injury to their power.";
+  return "Serfdom lifted: nobles mood -26, commons mood +12, legitimacy -6.";
 }
 
 export function patronizeSecondRite(p: Player): string {
@@ -453,7 +453,7 @@ export function patronizeSecondRite(p: Player): string {
   p.nation.sectarian = clamp(p.nation.sectarian - 16, 0, 100);
   const clergy = p.order.factions.find((f) => f.id === "clergy");
   if (clergy) clergy.mood = clamp(clergy.mood - 8, -100, 100);
-  return "A second rite is funded. Tension eases. The temple patrons who were already favored are not pleased.";
+  return "Second rite funded: -35 gold, sectarian tension -16, clergy mood -8.";
 }
 
 function moveShare(p: Player, from: string, to: string, amount: number) {
@@ -485,7 +485,7 @@ export function freshNation(civId: string) {
 
 /** @deprecated Paths live in faithpath.ts. This no longer jumps a folk rite to a finished church. */
 export function adoptFaith(): string {
-  return "Faith does not jump. Open the path and take the next stage.";
+  return "Open the Faiths screen and take the next stage.";
 }
 
 export function shapeChurch(p: Player) {

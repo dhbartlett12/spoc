@@ -158,7 +158,7 @@ export function reportError(text: string) {
     box.id = "crash";
     document.body.appendChild(box);
   }
-  box.innerHTML = `<h2>The record stopped</h2><pre style="white-space:pre-wrap">${text.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]!))}</pre><p>The previous save was not deleted.</p>`;
+  box.innerHTML = `<h2>The game stopped</h2><pre style="white-space:pre-wrap">${text.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]!))}</pre><p>The previous save was not deleted.</p>`;
 }
 
 export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
@@ -305,7 +305,7 @@ function paint(root: HTMLElement) {
   const noted = g.log.filter((line) => line.toast || line.kind === "war" || line.kind === "bad");
   const notes: typeof noted = [];
   for (const line of noted) if (notes[notes.length - 1]?.text !== line.text) notes.push(line);
-  notes.splice(0, Math.max(0, notes.length - 4));
+  notes.splice(0, Math.max(0, notes.length - 3));
   hud.innerHTML = `
     <div class="topbar ${ui.screen === "none" ? "" : "hide"}" title="${esc(meterTip(p))}">
       <span>Gold <b>${Math.round(p.gold)}</b> <small>${led.net >= 0 ? "+" : ""}${Math.round(led.net)}</small></span>
@@ -314,8 +314,8 @@ function paint(root: HTMLElement) {
       <span>${esc(eraName(g.turn, p))}</span>
       <span>Turn <b>${g.turn}</b></span>
     </div>
-    <div class="clerk ${ui.screen === "none" ? "" : "hide"}" title="${esc(decision?.advice ?? "")}">${esc(g.victory ? g.victory.text : decision ? `${decision.prompt} ${decision.advice}` : clerk(g, p))}</div>
-    ${ui.war ? `<div class="warask"><b>Declare war?</b><p>True legitimacy −8. Consent −6. The attack resolves on the same confirm.</p><button data-act="war-yes">Declare and attack</button> <button data-act="war-no">Stand down</button></div>` : ""}
+    ${(() => { const clerkText = g.victory ? g.victory.text : decision ? `${decision.prompt}${decision.advice ? " " + decision.advice : ""}` : clerk(g, p); return clerkText ? `<div class="clerk ${ui.screen === "none" ? "" : "hide"}" title="${esc(decision?.advice ?? "")}">${esc(clerkText)}</div>` : ""; })()}
+    ${ui.war ? `<div class="warask"><b>Declare war?</b><p>True legitimacy −8. Consent −6. The attack happens when you confirm.</p><button data-act="war-yes">Declare and attack</button> <button data-act="war-no">Stand down</button></div>` : ""}
     <div class="advisors ${ui.screen === "city" ? "hide" : ""}">
       <button data-act="treasury" title="Domestic. Tax, budget, and the treasury.">Domestic</button>
       <button data-act="trade" title="Trade advisor. Routes and gold.">Trade</button>
@@ -324,17 +324,17 @@ function paint(root: HTMLElement) {
       <button data-act="creed" title="Cultural advisor. Creeds and policies.">Cultural</button>
       <button data-act="tech" title="Science advisor. Research.">Science</button>
       <button data-act="faith" title="Faiths and the state rite.">Faiths</button>
-      <button data-act="institutions" title="Institutions and their levers.">Institutions</button>
+      <button data-act="institutions" title="Institutions.">Institutions</button>
       <button data-act="watch" title="Counter-intelligence.">Watch</button>
       <button data-act="regime" title="Regime, telos, and factions.">Regime</button>
       <button data-act="people" title="The People. Count, identity, diaspora.">People</button>
       <button data-act="saves" title="Save and load.">Saves</button>
-      <button data-act="record" title="The record of this game.">Record</button>
+      <button data-act="record" title="Victory conditions and game status.">Status</button>
       <button data-act="volume" title="Sound. Full, soft, or muted.">${volumeLabel()}</button>
       <button data-act="anim" title="Animation speed. Normal, fast, or off.">${animLabel()}</button>
       <button data-act="grid" title="Faint hex grid. Off by default.">${gridVisible() ? "Grid on" : "Grid"}</button>
     </div>
-    <div class="notices ${ui.screen === "city" ? "hide" : ""}">${notes.map((line) => `<div class="notice" title="${esc(line.text)}">${esc(line.text)}</div>`).join("")}</div>
+    <div class="notices ${ui.screen === "city" ? "hide" : ""}">${notes.map((line, i) => `<div class="notice${i === 0 && notes.length > 2 ? " old" : ""}" title="${esc(line.text)}">${esc(line.text)}</div>`).join("")}</div>
     <div class="corner ${ui.screen === "city" ? "hide" : ""}">
       <button class="enter" data-act="end" title="${esc(decision?.advice ?? "End the turn.")}">${decision ? esc(decision.button) : "End Turn"}</button>
       <canvas id="minimap" width="220" height="140" title="Minimap. Terrain, borders, and cities."></canvas>
@@ -521,11 +521,11 @@ function faithSheet(g: Game, p: Player) {
     </div>
     ${folkMeter(p)}
     <h3>The path</h3>
-    <p class="mini" title="Households stay on the old rite. A rotten shared institution opens a reform. A neighbor's conversion does not.">Each stage is a choice. Households keep the old rite.</p>
+    <p class="mini" title="Households can stay on the old rite. High rot in a shared institution opens a reform.">Each stage is a choice. Some households keep their earlier faith.</p>
     <ol class="path">
       ${pathOutline(p.faithRoot || p.stateFaith).map((row, i) => `<li><b>${i + 1}. ${esc(row.title)}</b><br><span class="mini">${esc(row.note)}</span></li>`).join("")}
     </ol>
-    ${p.faithCrisis === "reformation" ? `<h3>The Reformation</h3><p>The Catholic institution's rot has come due. Wealth, simony, spoiled clergy, and thin true legitimacy. Choose.</p><div class="row"><button data-act="reform" data-id="reform">Back the reform</button><button data-act="reform" data-id="rome">Back Rome</button><button data-act="reform" data-id="compromise">Compromise</button></div>` : ""}
+    ${p.faithCrisis === "reformation" ? `<h3>The Reformation</h3><p>The Catholic institution has high rot. Choose a response.</p><div class="row"><button data-act="reform" data-id="reform">Back the reform</button><button data-act="reform" data-id="rome">Back Rome</button><button data-act="reform" data-id="compromise">Compromise</button></div>` : ""}
     ${p.faithCrisis === "indic-reform" ? `<h3>A reform of the Brahmin order</h3><div class="row"><button data-act="indic-reform" data-id="buddhist">Buddhism</button><button data-act="indic-reform" data-id="jain">Jainism</button></div>` : ""}
     <h3>Open now</h3>
     ${edgesFor(g, p).filter((row) => row.open).map((row) => `<div class="panel" title="${esc(row.why)}"><h3>${esc(row.edge.title)}</h3><p>Faith ${row.edge.faithCost}${row.edge.goldCost ? ` · gold ${row.edge.goldCost}` : ""}</p><button data-act="faith-step" data-id="${row.edge.id}">Take this stage</button></div>`).join("") || `<p class="mini">Nothing further is open from ${esc(faith?.name ?? p.stateFaith)}.</p>`}
@@ -539,28 +539,28 @@ function folkMeter(p: Player) {
   return `<h3>${esc(folk.name)}</h3>
     <p class="mini">${esc(folk.office)} · health ${Math.round(folk.health)} · belief ${Math.round(folk.belief)}${folk.pressure ? ` · pressing: ${esc(folk.pressure)}` : ""}${folk.omens ? ` · failed omens ${folk.omens}` : ""}${folk.propped ? ` · propped ${folk.propped}t` : ""}</p>
     <div class="bar folkbar" title="Decay ${Math.round(folk.corruption)}. The next faith opens at ${FOLK_THRESHOLD}."><i style="width:${Math.max(0, Math.min(100, folk.corruption))}%"></i><em class="mark" style="left:${FOLK_THRESHOLD}%"></em></div>
-    <p class="mini">Decay ${Math.round(folk.corruption)} / ${FOLK_THRESHOLD}. The mark is the threshold. Urban life, foreign faiths, wealth, war, failed omens, spoiled elders, and thin legitimacy push it. A missionary speeds the rot and names what would replace it. Paying faith does not open the door by itself.</p>
+    <p class="mini">Decay ${Math.round(folk.corruption)} / ${FOLK_THRESHOLD}. The rite is replaced when decay reaches the threshold. Decay rises with urban life, foreign faiths, wealth, war, failed omens, spoiled elders, and low legitimacy.</p>
     ${canProp ? `<button data-act="prop-folk" title="12 faith or 30 gold. Decay falls. Growth and science are thinner for 6 turns.">Prop up the rite</button>` : `<p class="mini">Propping the rite up costs 12 faith or 30 gold.</p>`}`;
 }
 
 function churchPushes(p: Player) {
   const buttons = [
-    p.gold >= 30 ? `<button data-act="church-push" data-id="donate" title="30 gold. Shared rot falls a little. Wealth rises for every member.">Donate</button>` : "",
-    p.gold >= 25 ? `<button data-act="church-push" data-id="lobby" title="25 gold. Legitimacy rises, and so does the smell of politics.">Lobby</button>` : "",
-    p.gold >= 40 ? `<button data-act="church-push" data-id="council" title="40 gold. Helps if the body's legitimacy is still high.">Council</button>` : "",
-    p.gold >= 20 ? `<button data-act="church-push" data-id="bishops" title="20 gold. Your bishops warm to you. The shared church rots.">Bishops</button>` : "",
-    `<button data-act="church-push" data-id="tax" title="Take local gold. Clergy sour, and shared rot rises.">Tax clergy</button>`,
+    p.gold >= 30 ? `<button data-act="church-push" data-id="donate" title="30 gold. Shared rot -2, wealth +6, clergy mood +4.">Donate</button>` : "",
+    p.gold >= 25 ? `<button data-act="church-push" data-id="lobby" title="25 gold. Church legitimacy +4, rot +2.">Lobby</button>` : "",
+    p.gold >= 40 ? `<button data-act="church-push" data-id="council" title="40 gold. If legitimacy is 60 or more: rot -8, legitimacy +3. Otherwise: rot +8, legitimacy -4.">Council</button>` : "",
+    p.gold >= 20 ? `<button data-act="church-push" data-id="bishops" title="20 gold. Church attitude +10, independence -8, corruption +4. International church rot +5.">Bishops</button>` : "",
+    `<button data-act="church-push" data-id="tax" title="+18 gold, clergy mood -10, unrest +4. Shared rot +6.">Tax clergy</button>`,
   ];
   return buttons.filter(Boolean).join("");
 }
 
 function churchBlock(g: Game, p: Player) {
   const id = churchIdFor(p.stateFaith);
-  if (!id) return `<p class="mini">No international church holds you yet. Early Christianity and a folk rite are not the papacy.</p>`;
+  if (!id) return `<p class="mini">No international church.</p>`;
   const body = (g.churches ?? []).find((c) => c.id === id);
   if (!body) return "";
   const members = membersOf(g, id);
-  return `<h3>${esc(body.name)}</h3><p>Shared rot ${Math.round(body.rot)} · wealth ${Math.round(body.wealth)} · legitimacy ${Math.round(body.legitimacy)}. Members: ${members.map((m) => esc(m.stateName)).join(", ") || "you"}.</p><p class="mini">What you donate, lobby, or tax is felt by every member. You influence this body. You do not own it.</p>
+  return `<h3>${esc(body.name)}</h3><p>Shared rot ${Math.round(body.rot)} · wealth ${Math.round(body.wealth)} · legitimacy ${Math.round(body.legitimacy)}. Members: ${members.map((m) => esc(m.stateName)).join(", ") || "you"}.</p><p class="mini">Donating, lobbying, or taxing this body affects every member. You can influence it but do not control it.</p>
     <p>
       ${churchPushes(p)}
     </p>`;
@@ -583,7 +583,7 @@ function orderSheet(g: Game, p: Player) {
   const bar = (n: number) => `<div class="bar"><i style="width:${Math.max(0, Math.min(100, n))}%"></i></div>`;
   return `<button class="ghost" data-act="close">Close</button>
     <h2>Order</h2>
-    <p>True legitimacy is whether the laws pass the tests: reasonable, for the common good, within the writ, and public. Consent is what each group believes. A just law can be hated. A popular one can still be rotting the realm. Unrest follows consent, not the tests.</p>
+    <p>True legitimacy: whether the laws pass four tests (reasonable, common good, authority, public). Consent: what each faction thinks of the laws. Unrest depends on consent, not on the tests.</p>
     <div class="grid4">
       ${stat("True legitimacy", Math.round(o.legitimacy), bar(o.legitimacy))}
       ${stat("Consent", Math.round(o.consent), bar(o.consent))}
@@ -597,9 +597,9 @@ function orderSheet(g: Game, p: Player) {
       ${stat("Unrest", o.unrest, bar(o.unrest))}
     </div>
     <h3>Vice</h3>
-    <p class="mini">Gaming houses, bawdy shows, blood sports, and drink. Suppress them and you spend legitimacy, especially under Liberty. Indulge them and the treasury sings while families thin.</p>
+    <p class="mini">Gaming houses, bawdy shows, blood sports, and drink. Suppressing vice costs legitimacy, more under Liberty. Indulging vice raises gold and lowers family.</p>
     <div class="row">
-      ${g.turn >= o.viceLock ? (["suppress", "tolerate", "indulge"] as const).filter((v) => v !== o.vice).map((v) => `<button data-act="vice" data-id="${v}">${v}</button>`).join("") : `<span class="mini">The censors are still out.</span>`}
+      ${g.turn >= o.viceLock ? (["suppress", "tolerate", "indulge"] as const).filter((v) => v !== o.vice).map((v) => `<button data-act="vice" data-id="${v}">${v}</button>`).join("") : `<span class="mini">Vice law can be changed in ${o.viceLock - g.turn} turns.</span>`}
     </div>
     <h3>The host · ${esc(host.label)} · ${formatMen(host.fielded)} / ${formatMen(host.cap)}</h3>
     <p class="mini">${esc(host.detail)} Iron sources ${host.iron}. Horse sources ${host.horses}. Strain ${Math.round(ctx.strain * 100)}%.</p>
@@ -609,7 +609,7 @@ function orderSheet(g: Game, p: Player) {
       ${o.feudal && p.gold >= 90 && o.legitimacy >= 40 ? `<button data-act="writ">Restore the writ (90g)</button>` : ""}
     </div>
     <h3>The laws, and who believes them</h3>
-    <p class="mini">Merit does not move when you pay a crier. Consent does, for a few turns.</p>
+    <p class="mini">Proclaiming laws (25 gold) changes consent for a few turns. Merit does not change.</p>
     ${p.gold >= 25 ? `<button data-act="proclaim">Proclaim the laws (25g)</button>` : ""}
     <div class="grid4" style="margin-top:12px">
       ${(["tax", "vice", "coin", "muster"] as const).map((slot) => {
@@ -636,7 +636,7 @@ function joinSheet(g: Game, p: Player) {
   const city = g.cities.find((c) => c.id === item.cityId);
   return `<button class="ghost" data-act="close">Close</button>
     <h2>Incorporation · ${esc(city?.name ?? "City")}</h2>
-    <p>${esc(item.fromName)} lived here. Cultural distance <b>${item.distance}</b>. Close peoples accept equality. Distant ones keep a separate identity unless you pay in resentment.</p>
+    <p>${esc(item.fromName)} lived here. Cultural distance <b>${item.distance}</b>. Peoples with low cultural distance accept equal rights more readily. Distant peoples keep a separate identity.</p>
     <p class="mini">Chosen terms: ${item.charter ?? "not yet"}. Chosen name: ${item.name ?? "not yet"}.</p>
     <h3>Terms</h3>
     <div class="row">
@@ -644,7 +644,7 @@ function joinSheet(g: Game, p: Player) {
       <button data-act="charter" data-id="${item.id}" data-kind="autonomy">Autonomy</button>
       <button data-act="charter" data-id="${item.id}" data-kind="subject">Crush and extract</button>
     </div>
-    <p class="mini">Rights raise loyalty and anger your own grandees. Autonomy is stable and leaves a separatist seed, worse when distance is high. A crush pays gold and labor now, hits legitimacy, and is remembered.</p>
+    <p class="mini">Equal rights raise loyalty and lower your grandees' mood. Autonomy is stable but leaves separatist support, more at high distance. Crush and extract gives gold and labor now and lowers legitimacy.</p>
     <h3>The state's name</h3>
     <p>History so far: ${(p.nameHistory ?? []).map((h) => `${esc(h.name)} (turn ${h.turn})`).join(" · ") || esc(p.stateName)}</p>
     <div class="row">
@@ -652,7 +652,7 @@ function joinSheet(g: Game, p: Player) {
       <button data-act="rename" data-id="${item.id}" data-kind="merged">A merged name</button>
       <button data-act="rename" data-id="${item.id}" data-kind="grand">Proclaim a realm</button>
     </div>
-    <p class="mini">Keeping the name pleases the core and leaves newcomers cold. A merged name eases union and nicks custom. A grand title boosts legitimacy only if the realm is already strong.</p>`;
+    <p class="mini">Keeping the name raises core mood. A merged name eases union and lowers consent slightly. A grand title raises legitimacy only if the realm is strong.</p>`;
 }
 
 function institutionSheet(g: Game, p: Player) {
@@ -662,17 +662,17 @@ function institutionSheet(g: Game, p: Player) {
     return `<div class="panel"><h3>${title}</h3>
       <p class="mini">${body.founded ? `Standing · agenda ${body.agenda}` : "Not yet founded."}</p>
       <p>Power ${Math.round(body.power)} · independence ${Math.round(body.independence)} · health ${Math.round(body.health)} · corruption ${Math.round(body.corruption)} · attitude ${Math.round(body.attitude)}</p>
-      <p class="mini">${body.attitude > 20 ? "Goodwill lets them repeat your laws." : body.attitude < -20 ? "Hostility can block a law or starve the schools." : "They have not chosen the court."}</p>
+      <p class="mini">${body.attitude > 20 ? "Attitude above 20: supports your laws." : body.attitude < -20 ? "Attitude below -20: can block laws or reduce schools." : "Neutral attitude."}</p>
       <div class="row">${instActs(p, id, body)}</div>
     </div>`;
   };
   return `<button class="ghost" data-act="close">Close</button>
     <h2>Institutions</h2>
-    <p class="mini">Church, Universities, Army, Nobility, Merchants, and Press. Loyalty and independence, with Fund, Control, Honor, and Leave free on the Treasury.</p>
-    <p>These are not buildings you own. They have an agenda, a competence, and a view of you. Funding makes them healthier and less obedient. Appointment buys a speech and breeds corruption. Pressure works once and costs the seal. A privilege buys their blessing and their independence.</p>
+    <p class="mini">Church, Universities, Army, Nobility, Merchants, and Press. Each has loyalty and independence. Manage them with Fund, Control, Honor, and Leave free on the Treasury screen.</p>
+    <p>Institutions are not buildings. Each has its own agenda, competence, and attitude. Funding raises health and independence. Appointment raises attitude and corruption. Pressure lowers independence. A privilege raises attitude and independence.</p>
     <div class="grid3">${card("church")}${card("university")}</div>
     <h3>International churches</h3>
-    <p class="mini">One body for every member realm. Your bishops are only the local branch.</p>
+    <p class="mini">One church shared by all member realms. Your bishops are the local branch.</p>
     ${["latin", "orthodox", "ulama", "sangha", "brahmin"].map((id) => {
       const body = (g.churches ?? []).find((c) => c.id === id);
       if (!body) return "";
@@ -680,13 +680,13 @@ function institutionSheet(g: Game, p: Player) {
       if (!members.length && churchIdFor(p.stateFaith) !== id) return "";
       const mine = churchIdFor(p.stateFaith) === id;
       return `<div class="panel"><h3>${esc(body.name)}</h3>
-        <p>Shared rot ${Math.round(body.rot)} · wealth ${Math.round(body.wealth)} · legitimacy ${Math.round(body.legitimacy)}${body.wave ? " · the break is open" : ""}</p>
+        <p>Shared rot ${Math.round(body.rot)} · wealth ${Math.round(body.wealth)} · legitimacy ${Math.round(body.legitimacy)}${body.wave ? " · schism underway" : ""}</p>
         <p class="mini">Members: ${members.length ? members.map((m) => esc(m.stateName)).join(", ") : "none yet"}</p>
         ${mine ? `<div class="row">${churchPushes(p)}</div>` : ""}
       </div>`;
-    }).join("") || `<p class="mini">No realm has entered one yet. A folk rite is not the papacy.</p>`}
+    }).join("") || `<p class="mini">No realm has entered one yet. </p>`}
     <h3>Foreign hands</h3>
-    <p class="mini">This is state against state. A captured church or university shifts its agenda toward the foreign court. The press is a lever, not yet its own body.</p>
+    <p class="mini">A foreign state can control your church or university. A controlled institution shifts its agenda toward that state.</p>
     ${(p.craft?.holds ?? []).length ? (p.craft.holds).map((h) => {
       const who = g.players.find((o) => o.id === h.fromId);
       return `<p>${esc(h.target)} · ${esc(who ? civName(who) : "a state")} · strength ${Math.round(h.strength)}</p>`;
@@ -698,7 +698,7 @@ function institutionSheet(g: Game, p: Player) {
       ${p.gold >= 22 || p.culture >= 15 ? `<button data-act="defend" data-id="loyalty">National loyalty</button>` : ""}
       <button data-act="defer" data-id="institution">Not this turn</button>
     </div>
-    <p class="mini">Guilds, banks, and courts are later bodies. Patronage and purge are how you answer a foreign patron now.</p>`;
+    <p class="mini">Guilds, banks, and courts are not available yet. Use patronage or purge against foreign control.</p>`;
 }
 
 function meterHud(g: Game, p: Player) {
@@ -710,7 +710,7 @@ function meterHud(g: Game, p: Player) {
 
 function meterTip(p: Player) {
   const m = mindOf(p).meters;
-  return `Mood ${m.mood.toFixed(1)}, loyalty ${m.loyalty.toFixed(1)}, trust ${m.trust.toFixed(1)}, virtue ${m.virtue.toFixed(1)}, vitality ${m.vitality.toFixed(1)}. Tax ${mindOf(p).tax}%. Gold is what you spend. The People are never spent.`;
+  return `Mood ${m.mood.toFixed(1)}, loyalty ${m.loyalty.toFixed(1)}, trust ${m.trust.toFixed(1)}, virtue ${m.virtue.toFixed(1)}, vitality ${m.vitality.toFixed(1)}. Tax ${mindOf(p).tax}%.`;
 }
 
 function treasurySheet(g: Game, p: Player) {
@@ -721,7 +721,7 @@ function treasurySheet(g: Game, p: Player) {
     <div class="row">${[0, 10, 20, 30, 40, 50, 60].map((n) => `<button data-act="taxrate" data-id="${n}">${n}%</button>`).join("")}</div>
     <p class="mini">Budget shares: army ${mind.budget.army}, church ${mind.budget.church}, universities ${mind.budget.universities}, intelligence ${mind.budget.intelligence}, works ${mind.budget.works}, court ${mind.budget.court}.</p>
     ${mind.bodies.map((b) => `<div class="panel"><h3>${b.id}</h3><p>Loyalty ${Math.round(b.loyalty)} · independence ${Math.round(b.independence)} · health ${Math.round(b.health)} · corruption ${Math.round(b.corruption)} · ${b.control}${b.auto ? " · auto" : ""}</p>
-      <p class="mini" title="Fund: 20 gold, loyalty +3, independence -1, corruption +2. Control lowers loyalty. Honor costs legitimacy. Leave free lets it recover and follow its own agenda.">The trap: control breeds disloyalty, gold buys loyalty, gold breeds corruption, corruption costs trust.</p>
+      <p class="mini" title="Fund: 20 gold, loyalty +3, independence -1, corruption +2. Control lowers loyalty. Honor costs legitimacy. Leave free lets it recover and act on its own agenda."></p>
       <div class="row"><button data-act="lever" data-kind="${b.id}" data-id="fund">Fund</button><button data-act="lever" data-kind="${b.id}" data-id="control">Control</button><button data-act="lever" data-kind="${b.id}" data-id="honor">Honor</button><button data-act="lever" data-kind="${b.id}" data-id="free">Leave free</button><button data-act="auto" data-id="${b.id}">${b.auto ? "Auto on" : "Auto-manage"}</button></div></div>`).join("")}`;
 }
 
@@ -737,7 +737,7 @@ function peopleSheet(g: Game, p: Player) {
     <h3>Persuasion</h3>
     ${Object.keys((p as Player & { pockets?: Record<string, unknown> }).pockets ?? {}).map((id) => `<p>${esc(id)}: appeal ${appealOf(g, p, id)} vs resistance ${resistanceOf(p, id)}.</p>`).join("") || "<p class=\"mini\">No minority to persuade yet.</p>"}
     <h3>Policy cards</h3>
-    <p class="mini">These cards show the cost before you confirm. They give no reward. The same rules bind every people and the AI.</p>
+    <p class="mini">Each card shows its cost before you confirm.</p>
     <button data-act="policy-card" data-id="enslave">Read the enslavement card</button>
     <button data-act="policy-confirm" data-id="enslave">Confirm enslavement</button>
     <button data-act="policy-card" data-id="erase">Read the removal card</button>
@@ -748,15 +748,15 @@ function peopleSheet(g: Game, p: Player) {
 
 function regimeSheet(g: Game, p: Player) {
   const r = p.regime;
-  if (!r) return `<button class="ghost" data-act="close">Close</button><p>The founding regime still holds the seal.</p>`;
+  if (!r) return `<button class="ghost" data-act="close">Close</button><p>The founding regime is still in power.</p>`;
   return `<button class="ghost" data-act="close">Close</button>
     <h2>${esc(r.name)}</h2>
-    <p>Generation ${r.generation}, since turn ${r.since}. You are the nation's continuity, not the person who held the seal.</p>
+    <p>Generation ${r.generation}, since turn ${r.since}. The regime is the current government.</p>
     <p><b>${esc(r.basis)}</b></p>
     <p>${esc(r.notice || "The same regime still holds.")}</p>
     <p class="mini">Locked creeds: ${r.locked.length ? r.locked.join(", ") : "none"}. Counter-revolution ${r.resistance} turns, led by ${esc(r.faces[r.resist]?.name ?? r.resist)}.</p>
     <h3>Telos compass</h3>
-    <p class="mini">The purpose emerges from what the nation does. A proclamation costs ${proclamationCost(p, g.turn)} legitimacy.</p>
+    <p class="mini">Telos points come from the nation's actions. A proclamation costs ${proclamationCost(p, g.turn)} legitimacy.</p>
     ${Object.entries(mindOf(p).telosPoints).map(([id, n]) => `<p>${esc(id)} <b>${n.toFixed(1)}</b> ${p.telos === id ? "· leading" : ""} <button data-act="proclaim" data-id="${id}">Proclaim</button></p>`).join("")}
     <p>Structure ${esc(p.structure || "chiefdom")}. Telos ${esc(p.telos || "survival")}.</p>
     ${(p as Player & { revolt?: boolean }).revolt ? `<div class="row"><button data-act="side" data-id="old">Back the old regime</button><button data-act="side" data-id="rebels">Back the revolutionaries</button></div>` : ""}
@@ -774,7 +774,7 @@ function creedSheet(g: Game, p: Player) {
   const cost = p.freePolicy ? 0 : policyCost(n);
   return `<button class="ghost" data-act="close">Close</button>
     <h2>Creeds</h2>
-    <p>Culture ${p.culture} / ${cost}${p.freePolicy ? " · a policy is free" : ""}. No path is the correct one. Each can carry a realm, and each can rot it.</p>
+    <p>Culture ${p.culture} / ${cost}${p.freePolicy ? " · a policy is free" : ""}. </p>
     <button data-act="defer" data-id="policy">Not this turn</button>
     <div class="grid3">
       ${TREES.map((tree) => {
@@ -786,7 +786,7 @@ function creedSheet(g: Game, p: Player) {
 
 function techSheet(g: Game, p: Player) {
   const avail = new Set(availableTechs(p).map((t) => t.id));
-  return `<button class="ghost" data-act="close">Close</button><h2>The record of arts</h2>
+  return `<button class="ghost" data-act="close">Close</button><h2>Technology</h2>
     <div class="techs">${TECHS.map((t) => {
       const on = p.techs.includes(t.id);
       const now = p.research === t.id;
@@ -811,11 +811,11 @@ function ledgerSheet(g: Game, p: Player) {
       <div class="panel"><h3>Tax</h3>
         <p>Now: ${p.tax}.</p>
         ${(["tithe", "assessment", "levy"] as const).filter((t) => t !== p.tax).map((t) => `<p><button data-act="tax" data-id="${t}">${t}</button></p>`).join("")}
-        <p class="mini">Tithe pleases the commons and starves the treasury. Levy does the opposite and the merchants remember.</p></div>
+        <p class="mini">Tithe: lower tax. Levy: higher tax.</p></div>
       <div class="panel"><h3>Coin</h3>
         <p>Now: ${p.stance === "hard" ? "Hard coin" : p.stance === "sound" ? "Sound standard" : "Open mint"}.</p>
         ${(["hard", "sound", "open"] as const).filter((t) => t !== p.stance).map((t) => `<p><button data-act="stance" data-id="${t}">${t === "hard" ? "Hard coin" : t === "sound" ? "Sound standard" : "Open mint"}</button></p>`).join("")}
-        <p class="mini" title="Open mint hurries workshops and feeds unrest. Hard coin keeps trade and slows the army.">Debt ${p.debt}.</p>
+        <p class="mini" title="Open mint: production +15%, growth +10% while inflation is under 35, rising inflation. Hard coin: inflation falls, unit upkeep -15%, production -10%, trade gold +20%.">Debt ${p.debt}.</p>
         ${p.techs.includes("currency") && p.debt + RULES.bond <= RULES.debtCap ? `<button data-act="borrow">Issue ${RULES.bond} bond</button>` : ""}
         ${p.debt > 0 && p.gold > 0 ? `<button data-act="repay">Repay</button>` : ""}
         ${p.austerity ? `<p>Austerity ${p.austerity} turns.</p>` : ""}
@@ -889,10 +889,10 @@ function instActs(p: Player, id: "church" | "university", body: Player["order"][
   const out: string[] = [];
   if (id === "university" && !body.founded && p.gold >= 45) out.push(`<button data-act="influence" data-kind="${id}" data-id="found">Endow a hall</button>`);
   if (!body.founded) return out.join("");
-  if (p.gold >= 40) out.push(`<button data-act="influence" data-kind="${id}" data-id="endow" title="40 gold. Healthier, and less obedient.">Endow</button>`);
-  if (p.gold >= 30) out.push(`<button data-act="influence" data-kind="${id}" data-id="appoint" title="30 gold. A friend in the chair. Competence falls.">Appoint</button>`);
-  if (p.gold >= 15) out.push(`<button data-act="influence" data-kind="${id}" data-id="pressure" title="15 gold. They go quiet, and the seal looks smaller.">${id === "church" ? "Pressure" : "Censor"}</button>`);
-  if (p.gold >= 20) out.push(`<button data-act="influence" data-kind="${id}" data-id="privilege" title="20 gold. Their blessing, and more independence.">Privilege</button>`);
+  if (p.gold >= 40) out.push(`<button data-act="influence" data-kind="${id}" data-id="endow" title="40 gold. Health +8, power +4, independence +4, attitude +8, corruption +6.">Endow</button>`);
+  if (p.gold >= 30) out.push(`<button data-act="influence" data-kind="${id}" data-id="appoint" title="30 gold. Attitude +16, independence -10, loyalty -6, corruption +12, health -3, legitimacy -2.">Appoint</button>`);
+  if (p.gold >= 15) out.push(`<button data-act="influence" data-kind="${id}" data-id="pressure" title="15 gold. Attitude -14, independence -8, loyalty -8, health -6, legitimacy -5, cohesion -3.">${id === "church" ? "Pressure" : "Censor"}</button>`);
+  if (p.gold >= 20) out.push(`<button data-act="influence" data-kind="${id}" data-id="privilege" title="20 gold. Independence +12, attitude +10, power +4, legitimacy +1.">Privilege</button>`);
   return out.join("");
 }
 
@@ -923,8 +923,8 @@ function tradeSheet(g: Game, p: Player) {
 }
 
 function recordSheet(g: Game, p: Player) {
-  return `<button class="ghost" data-act="close">Close</button><h2>The record</h2>
-    <p>Domination: hold every original capital. Science: research the Continuity Thesis and build the Engine. Culture and a congress are not yet commissioned.</p>
+  return `<button class="ghost" data-act="close">Close</button><h2>Victory and status</h2>
+    <p>Domination: hold every original capital. Science: research the Continuity Thesis and build the Engine. Culture and congress victories are not available.</p>
     ${g.players.map((o) => `<p><b>${esc(civName(o))}</b> · score ${scoreOf(g, o)} · cities ${citiesOf(g, o.id).length} · techs ${o.techs.length} · host ${formatMen(hostOf(g, o).cap)} cap${o.eliminated ? " · fallen" : ""}</p>`).join("")}
     <h3>Tourism</h3>
     ${g.players.filter((o) => o.id !== p.id).map((o) => {
@@ -943,7 +943,7 @@ function saveSheet() {
     return `<div class="slot">
       <div><b>Slot ${n}</b> · ${summary ? `${esc(summary.name)} · turn ${summary.turn} · ${esc(summary.era)} · ${esc(formatWhen(summary.savedAt))}` : "Empty"}</div>
       <div class="row">
-        ${asking && ask.kind === "save" ? `<span class="mini">Overwrite slot ${n}? The record stored there will be replaced.</span><button data-act="save-slot" data-id="${n}">Overwrite</button><button data-act="cancel-confirm">Cancel</button>` : ""}
+        ${asking && ask.kind === "save" ? `<span class="mini">Overwrite slot ${n}? The save stored there will be replaced.</span><button data-act="save-slot" data-id="${n}">Overwrite</button><button data-act="cancel-confirm">Cancel</button>` : ""}
         ${asking && ask.kind === "delete" ? `<span class="mini">Delete slot ${n}? This removes it from this browser.</span><button data-act="delete-slot" data-id="${n}">Delete</button><button data-act="cancel-confirm">Cancel</button>` : ""}
         ${asking ? "" : `<button data-act="save-slot" data-id="${n}">Save here</button>${summary ? `<button data-act="load-slot" data-id="${n}">Load</button><button data-act="delete-slot" data-id="${n}">Delete</button>` : ""}`}
       </div>
@@ -951,7 +951,7 @@ function saveSheet() {
   };
   return `<button class="ghost" data-act="close">Close</button>
     <h2>Save / load</h2>
-    <p>Ten slots, plus an autosave written at the end of every turn. They stay in this browser. A newer version of the game fills in missing fields and does not throw a record away.</p>
+    <p>Ten slots, plus an autosave written at the end of every turn. They stay in this browser. Saves from older versions are updated when loaded.</p>
     ${ui.note ? `<p><b>${esc(ui.note)}</b></p>` : ""}
     <div class="slot">
       <div><b>Autosave</b> · ${auto ? `${esc(auto.name)} · turn ${auto.turn} · ${esc(auto.era)} · ${esc(formatWhen(auto.savedAt))}` : "None yet"}</div>
@@ -963,12 +963,12 @@ function saveSheet() {
 function titleScreen() {
   const saved = hasContinue();
   return `<div class="title-card">
-    <div class="kicker">A record of rule</div>
+    <div class="kicker">A 4X strategy game</div>
     <p class="mono">SPOC</p>
     <h1>Security, Prosperity, Order, and Continuity</h1>
-    <p class="lede">Found a realm, then try to keep it. Coin, creed, and the host all spend the same legitimacy. Nothing you raise is free of rot.</p>
+    <p class="lede">Found cities, research technologies, manage your government, and defeat rival realms.</p>
     <div class="startbar">
-      <div>Selected: <b>${esc(TRIBES.find((t) => t.id === ui.civ)?.name ?? ui.civ)}</b><br><span class="mini">${esc(folkLabel(TRIBES.find((t) => t.id === ui.civ) ?? TRIBES[0]))}. Organized churches and law-schools come later.</span></div>
+      <div>Selected: <b>${esc(TRIBES.find((t) => t.id === ui.civ)?.name ?? ui.civ)}</b><br><span class="mini">${esc(folkLabel(TRIBES.find((t) => t.id === ui.civ) ?? TRIBES[0]))}.</span></div>
       <label>Seed <input id="seed" value="${esc(ui.seed)}" /></label>
       <button class="end" data-act="begin">Start Game</button>
       <button class="end soft" data-act="saves">Load</button>
@@ -1132,7 +1132,7 @@ function act(name: string, t: HTMLElement) {
     else {
       p.gold -= 20;
       body.loyalty = Math.min(100, body.loyalty + 3);
-      toast(g, body.loyalty > 70 && body.independence < 25 ? "The watch is funded. Past this point it becomes a secret police and drains trust." : "The watch is funded. Rival states find your institutions harder to buy.");
+      toast(g, body.loyalty > 70 && body.independence < 25 ? "Watch funded: -20 gold, watch loyalty +3." : "Watch funded: -20 gold, watch loyalty +3.");
     }
   }
   else if (name === "union") { const o = playerBy(g, id); if (o) toast(g, peacefulUnion(g, p, o)); }
@@ -1256,7 +1256,7 @@ function archiveAct(name: string, t: HTMLElement) {
   }
   if (name === "save-slot") {
     if (!ui.g) {
-      ui.note = "Open a record before saving into a slot.";
+      ui.note = "Start or load a game before saving into a slot.";
       ui.screen = "saves";
       return;
     }
@@ -1266,7 +1266,7 @@ function archiveAct(name: string, t: HTMLElement) {
       return;
     }
     const err = writeSlot(ui.g, n);
-    ui.note = err ?? `Slot ${n} now holds this record.`;
+    ui.note = err ?? `Slot ${n} now holds this game.`;
     ui.confirm = null;
     ui.screen = "saves";
     return;
