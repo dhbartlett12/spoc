@@ -3,7 +3,8 @@ import { createServer } from "node:http";
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { extname, join } from "node:path";
 
-const turns = Number(process.argv[2] || 30);
+const turns = Number(process.argv[2] || 300);
+const size = process.argv[3] || "normal";
 const root = new URL("../dist", import.meta.url).pathname;
 const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2" };
 
@@ -35,7 +36,7 @@ page.on("console", (msg) => {
 await page.goto("http://127.0.0.1:4197/", { waitUntil: "networkidle" });
 const title = await page.locator("text=Start Game").count();
 if (!title) errors.push("tribe picker did not render");
-await page.evaluate(() => window.__spoc.begin("franks", "play", "small"));
+await page.evaluate((mapSize) => window.__spoc.begin("franks", "play", mapSize), size);
 await page.waitForTimeout(400);
 await page.evaluate(() => window.__spoc.found());
 await page.waitForTimeout(200);
@@ -44,6 +45,7 @@ const started = await page.evaluate(() => {
   return g ? { turn: g.turn, players: g.players.length, w: g.w } : null;
 });
 if (!started) errors.push("game did not start");
+if (size === "normal" && started && (started.w !== 144 || started.players !== 30)) errors.push(`expected Normal 144 with 30 tribes, got ${started.w} and ${started.players}`);
 mkdirSync("/opt/cursor/artifacts", { recursive: true });
 await page.screenshot({ path: "/opt/cursor/artifacts/spoc-hud.png" });
 let last = started?.turn ?? 0;
@@ -56,9 +58,14 @@ for (let i = 0; i < turns; i++) {
     api.turns(1);
     const next = api.game();
     const you = next.players[0];
-    return { done: !!next.victory, turn: next.turn, gold: you.gold, people: you.people, mood: you.mind?.meters?.mood };
+    return { done: !!next.victory, turn: next.turn, gold: you.gold, people: you.people, mood: you.mind?.meters?.mood, count: next.cities.filter((c) => c.ownerId === you.id).reduce((s, c) => s + c.pop, 0) };
   });
   if (!Number.isFinite(state.gold) || !Number.isFinite(state.people)) errors.push(`NaN meter at turn ${state.turn}`);
+  if (state.gold < -50) errors.push(`treasury collapsed below -50 at turn ${state.turn}`);
+  if (state.gold > 2500) errors.push(`runaway gold ${state.gold} at turn ${state.turn}`);
+  if (state.mood != null && (state.mood < 0 || state.mood > 100)) errors.push(`mood out of range at turn ${state.turn}`);
+  if (state.mood === 100 && state.turn > 40) errors.push(`mood pinned at 100 on turn ${state.turn}`);
+  if (state.gold > 1500) errors.push(`treasury ${Math.round(state.gold)} is past a careful few hundred at turn ${state.turn}`);
   if (state.turn === last) stuck += 1;
   else stuck = 0;
   last = state.turn;

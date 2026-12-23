@@ -1,4 +1,3 @@
-import { eraBand } from "./eras";
 import { citiesOf, human } from "./model";
 import type { Game, Player } from "./types";
 
@@ -92,9 +91,10 @@ export function peopleCount(g: Game, p: Player): number {
   const id = mindOf(p).peopleId || p.tribeId;
   let n = 0;
   for (const c of g.cities) {
-    const mix = (c as CityMix).mix;
+    const realm = (c as CityMix & { realm?: { mix: Record<string, number> } }).realm;
+    const mix = realm?.mix ?? (c as CityMix).mix;
     if (mix?.[id]) n += mix[id];
-    else if (c.ownerId === p.id) n += c.pop;
+    else if (c.ownerId === p.id && (!mix || mix[id] == null)) n += c.pop;
   }
   for (const com of mindOf(p).communities) n += com.size;
   return Math.round(n * 10) / 10;
@@ -197,15 +197,14 @@ export function tickNation(g: Game, p: Player): string[] {
   const pop = cities.reduce((s, c) => s + c.pop, 0);
 
   if (mind.tax > 30) mind.meters.mood = clamp(mind.meters.mood - 2 * Math.floor((mind.tax - 30) / 10 + 1));
-  else mind.meters.mood = clamp(mind.meters.mood + 0.4);
-  const income = Math.round(pop * mind.tax * 0.15);
-  p.gold += income;
+  else {
+    const room = Math.max(0, 88 - mind.meters.mood);
+    mind.meters.mood = clamp(mind.meters.mood + room * 0.04);
+  }
+  if (mind.meters.mood > 74) mind.meters.virtue = clamp(mind.meters.virtue - (mind.meters.mood - 74) * 0.03);
   const roads = g.tiles.filter((t) => t.ownerId === p.id && t.road).length;
   p.gold -= Math.floor(roads / 4);
-  if (eraBand(g.turn).id !== "tribal") {
-    const strain = mind.crisis === "strain" ? 0.9 : 1;
-    p.gold += Math.round(income * (strain - 1));
-  }
+  if (p.gold > 420) p.gold -= Math.max(1, Math.round((p.gold - 420) * 0.03));
 
   for (const body of mind.bodies) {
     if (body.auto) {
@@ -243,6 +242,7 @@ export function tickNation(g: Game, p: Player): string[] {
   mind.meters.virtue = clamp(mind.meters.virtue - (p.gold > 200 ? 0.15 : 0));
   if (mind.meters.virtue < 8) mind.meters.virtue = 8;
   mind.meters.vitality = clamp(mind.meters.vitality + (mind.meters.virtue - 50) * 0.02);
+  if (cities.length && mind.meters.vitality < 18) mind.meters.vitality = 18;
   mind.meters.loyalty = clamp(mind.meters.loyalty + (p.order.legitimacy - 50) * 0.02);
   mind.meters.trust = clamp(mind.meters.trust + (mind.meters.virtue - mind.meters.trust) * 0.03);
 
@@ -290,7 +290,10 @@ export function tickNation(g: Game, p: Player): string[] {
   }
 
   p.people = Math.round((mind.meters.mood + mind.meters.loyalty + mind.meters.trust + mind.meters.virtue + mind.meters.vitality) / 5);
-  mind.identity = clamp(mind.identity + (grade === "zealous" || p.stateFaith === "judaism" || p.tribeId === "samaritans" ? 0.1 : -0.05));
+  const rooted = grade === "zealous" || grade === "reverent" || grade === "devout" || p.stateFaith === "judaism" || p.tribeId === "samaritans";
+  if (rooted && mind.meters.virtue >= 45) mind.identity = clamp(mind.identity + 0.12);
+  else if (mind.meters.virtue < 35 || mind.meters.mood < 30) mind.identity = clamp(mind.identity - 0.08);
+  else mind.identity = clamp(mind.identity + 0.02);
   return notes;
 }
 
@@ -447,18 +450,44 @@ export function checkEnd(g: Game) {
 
 function telosMet(g: Game, p: Player, telos: string): boolean {
   const mind = mindOf(p);
+  if (telos === "survival") return false;
   if (telos === "harmony") {
     const m = mind.meters;
-    return m.mood >= 90 && m.loyalty >= 90 && m.trust >= 90 && m.virtue >= 90 && m.vitality >= 90 && !p.warWith.length && mind.crisis === "calm";
+    const band = mind.bodies.every((b) => b.loyalty >= 60 && b.loyalty <= 80 && b.independence >= 30 && b.independence <= 60);
+    return m.mood >= 90 && m.loyalty >= 90 && m.trust >= 90 && m.virtue >= 90 && m.vitality >= 90 && band && !p.warWith.length && mind.crisis === "calm";
   }
   if (telos === "empire") {
-    const caps = g.cities.filter((c) => c.capital).length || 1;
-    const mine = g.cities.filter((c) => c.capital && c.ownerId === p.id).length;
-    return mine / caps >= 2 / 3;
+    const caps = g.players.filter((o) => !o.eliminated || g.cities.some((c) => c.capital && c.ownerId === o.id));
+    const held = g.players.filter((o) => {
+      const cap = g.cities.find((c) => c.capital && (c.ownerId === o.id || (o as Player & { vassalOf?: string }).vassalOf === p.id));
+      return !!cap && (cap.ownerId === p.id || (o as Player & { vassalOf?: string }).vassalOf === p.id);
+    }).length;
+    return caps.length > 0 && held / Math.max(1, g.players.length) >= 2 / 3;
   }
-  if (telos === "glory-god") return (p.faithGrade === "reverent" || p.faithGrade === "zealous") && mind.meters.virtue > 80;
-  if (telos === "excellence") return p.techs.includes("massMedia") && (p.uniGrade === "academic" || p.uniGrade === "scholastic");
-  if (telos === "equality") return mind.meters.trust >= 70 && mind.tax <= 25;
-  if (telos === "liberation") return mind.bodies.every((b) => b.independence >= 40);
+  if (telos === "glory-god") {
+    let mine = 0;
+    let all = 0;
+    for (const c of g.cities) {
+      all += c.pop;
+      const owner = g.players.find((o) => o.id === c.ownerId);
+      if (owner?.stateFaith === p.stateFaith) mine += c.pop;
+    }
+    const vice = 100 - mind.meters.virtue;
+    return all > 0 && mine / all >= 2 / 3 && (p.faithGrade === "reverent" || p.faithGrade === "zealous") && vice < 20;
+  }
+  if (telos === "excellence") {
+    const works = Object.keys(g.wonders).filter((id) => g.cities.some((c) => c.id === g.wonders[id] && c.ownerId === p.id)).length;
+    return p.techs.includes("massMedia") && works >= 5 && (p.uniGrade === "academic" || p.uniGrade === "scholastic");
+  }
+  if (telos === "equality") {
+    const others = g.players.filter((o) => !o.eliminated && o.telos === "equality").length;
+    return mind.meters.trust >= 90 && others >= 3;
+  }
+  if (telos === "liberation") {
+    const subjects = (p as Player & { subjects?: Record<string, string> }).subjects ?? {};
+    const allFree = Object.values(subjects).every((s) => s === "full");
+    const freed = (p as Player & { freed?: number }).freed ?? 0;
+    return allFree && freed >= 5;
+  }
   return false;
 }

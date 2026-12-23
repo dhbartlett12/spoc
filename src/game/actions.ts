@@ -1,6 +1,6 @@
 import { BLDG_BY, CIV_BY, IMPROVEMENTS, PANTHEONS, POLICIES, POLICY_BY, RESOURCES, RULES, TECH_BY, UNITS, policyCost } from "./data";
 import { formatMen, hostOf, hostRoom, shedHost } from "./host";
-import { dirIndex, hexKey } from "./hex";
+import { dirIndex, hexDist, hexKey } from "./hex";
 import {
   appease,
   applyLawShock,
@@ -21,6 +21,9 @@ import { tickFaithPath } from "./faithpath";
 import { tickGovernment } from "./government";
 import { tickPeople } from "./people";
 import { checkEnd, tickNation } from "./nation";
+import { tickUnify } from "./unify";
+import { levantTick, tickRealmSystems } from "./realm";
+import { fortsOf } from "./zoc";
 import { enemyZoc, roadBonusBlocked } from "./zoc";
 import { tribeOf } from "./peoples";
 import { makeRng } from "./rng";
@@ -1651,6 +1654,10 @@ export function resolvePlayer(g: Game, p: Player) {
   for (const line of tickFaithPath(g, p)) note(g, line, "war", true);
   for (const line of tickPeople(g, p)) note(g, line, "info", true);
   for (const line of tickNation(g, p)) note(g, line, "war", p.isHuman);
+  for (const line of tickUnify(g, p)) note(g, line, "good", p.isHuman);
+  for (const line of tickRealmSystems(g, p)) note(g, line, "info", p.isHuman);
+  for (const line of levantTick(g, p)) note(g, line, "info", p.isHuman);
+  tolls(g, p);
   for (const line of tickGovernment(g, p)) note(g, line, "war", true);
   p.order.unrest = Math.round(p.order.unrest);
   p.order.legitimacy = Math.round(p.order.legitimacy);
@@ -1768,6 +1775,29 @@ function cityBombard(g: Game, city: City) {
   if (best.hp <= 0) {
     const dead = best;
     eliminateUnit(g, dead);
+  }
+}
+
+function tolls(g: Game, p: Player) {
+  for (const route of g.routes) {
+    if (route.ownerId !== p.id || route.left <= 0) continue;
+    const from = g.cities.find((c) => c.id === route.fromId);
+    const to = g.cities.find((c) => c.id === route.toId);
+    if (!from || !to) continue;
+    for (const fort of fortsOf(g)) {
+      if (fort.ownerId === p.id) continue;
+      const near = hexDist(fort.q, fort.r, from.q, from.r) <= fort.radius + 2 || hexDist(fort.q, fort.r, to.q, to.r) <= fort.radius + 2;
+      if (!near) continue;
+      const owner = g.players.find((o) => o.id === fort.ownerId);
+      if (!owner) continue;
+      if (owner.warWith.includes(p.id)) {
+        route.left = 0;
+        if (p.isHuman) note(g, "A fort in the way has closed the trade road.", "bad", true);
+      } else {
+        p.gold -= 1;
+        owner.gold += 1;
+      }
+    }
   }
 }
 

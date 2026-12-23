@@ -96,6 +96,8 @@ import type { City, Game, Player, QueueItem, Tile, Unit } from "./game/types";
 import { artCulture, unitArtUrl } from "./render/art";
 import { ROSTER, ROSTER_BY } from "./game/roster";
 import { chooseSide, lever, mindOf, peopleCount, proclaim, proclamationCost, setTax as setNationTax, statelessAct, toggleAuto, trend, type InstId, type Lever } from "./game/nation";
+import { offerMarriage, offerVassal, peacefulUnion, unifyDistance } from "./game/unify";
+import { appealOf, crushPolicy, mixLine, resistanceOf, setStance as setDiaspora, setStatus, setTenure, spawnExile, statelessExtra, subjectLine } from "./game/realm";
 import { burst, cycleVolume, flash, ghost, loadVolume, lunge, play, ripple, showToast, skip, slide, volumeLabel } from "./ui/juice";
 import { centerOn, drawMap, drawMinimap, tileAtScreen, type Cam } from "./render/map";
 
@@ -273,37 +275,37 @@ function paint(root: HTMLElement) {
   const decision = nextDecision(g, p, { defer: ui.skip, crisis: ui.ack });
   const faithName = FAITH_BY[p.stateFaith]?.name ?? "Faith";
   hud.innerHTML = `
-    <div class="top">
-      <div class="brand">SPOC</div>
-      <div class="turnchip"><span>Turn</span><b>${g.turn}</b></div>
-      <button class="stat" data-act="ledger" title="Treasury ${p.gold}. This turn ${led.net >= 0 ? "+" : ""}${led.net}. Inflation ${p.inflation.toFixed(1)}%.">${svg("gold")}<b>${Math.round(p.gold)}</b><small>${led.net >= 0 ? "+" : ""}${Math.round(led.net)}</small></button>
-      <button class="stat" data-act="tech" title="${tech ? `${tech.name}, ${turns ?? "?"} turns` : "Choose a technology"}.">${svg("science")}<b>${Math.round(led.science)}</b></button>
-      <button class="stat" data-act="faith" title="${faithName}. Faith in the treasury.">${svg("faith")}<b>${Math.round(p.faith)}</b></button>
-      <button class="stat" data-act="creed" title="Culture per turn${policyReady(p) ? ". A creed is waiting." : "."}">${svg("culture")}<b>${Math.round(led.culture)}</b></button>
-      <button class="stat" data-act="order" title="Cohesion ${Math.round(p.order.cohesion)}. Unrest ${p.order.unrest}. Host ${formatMen(host.fielded)} of ${formatMen(host.cap)}.">${svg("order")}<b>${Math.round(p.order.cohesion)}</b></button>
-      <button class="stat" data-act="order" title="True legitimacy ${Math.round(p.order.legitimacy)}. Consent ${Math.round(p.order.consent)}.">${svg("law")}<b>${Math.round(p.order.legitimacy)}</b></button>
-      <div class="spacer"></div>
-      <div class="topnav">
-        <button class="end soft" data-act="treasury" title="Tax, budget, and control.">Treasury</button>
-        <button class="end soft" data-act="people" title="Mood, loyalty, trust, virtue, vitality.">People</button>
-        <button class="end soft" data-act="institutions">Institutions</button>
-        <button class="end soft" data-act="regime">Regime</button>
-        <button class="end soft" data-act="diplo">Diplomacy</button>
-        <button class="end soft" data-act="trade">Trade</button>
-        <button class="end soft" data-act="faith">Faiths</button>
-        <button class="end soft" data-act="tech">Tech</button>
-        <button class="end soft" data-act="saves">Saves</button>
-        <button class="end soft" data-act="record">Record</button>
-        <button class="end soft" data-act="volume">${volumeLabel()}</button>
-      </div>
-    </div>
-    <div class="peoplehud" title="${esc(meterTip(p))}">${meterHud(g, p)}</div>
+    <div class="peoplehud" title="${esc(meterTip(p))}">${meterHud(g, p)} <span>Gold <b>${Math.round(p.gold)}</b></span> <span>Turn <b>${g.turn}</b></span></div>
     <div class="clerk" title="${esc(decision?.advice ?? "")}">${esc(g.victory ? g.victory.text : decision ? `${decision.prompt} ${decision.advice}` : clerk(g, p))}</div>
     ${ui.war ? `<div class="warask"><b>Declare war?</b><p>True legitimacy −8. Consent −6. The attack resolves on the same confirm.</p><button data-act="war-yes">Declare and attack</button> <button data-act="war-no">Stand down</button></div>` : ""}
-    <div class="dock">
-      <canvas id="minimap" width="188" height="128"></canvas>
-      <div class="log">${g.log.slice(-3).map((l) => `<div>${esc(l.text)}</div>`).join("")}</div>
-      <div class="command">${dockCard(g, p)}<button class="end nextturn" data-act="end" title="${esc(decision?.advice ?? "Nothing is waiting. End the turn.")}">${decision ? esc(decision.button) : "Next turn"}</button></div>
+    <div class="civbar">
+      <div class="advisors">
+        <button data-act="treasury" title="Domestic. Tax and budget.">Domestic</button>
+        <button data-act="trade" title="Trade advisor.">Trade</button>
+        <button data-act="order" title="Military advisor.">Military</button>
+        <button data-act="diplo" title="Foreign advisor.">Foreign</button>
+        <button data-act="creed" title="Cultural advisor.">Cultural</button>
+        <button data-act="tech" title="Science advisor.">Science</button>
+        <button data-act="faith">Faiths</button>
+        <button data-act="institutions">Institutions</button>
+        <button data-act="watch" title="Counter-intelligence. State against state.">Watch</button>
+        <button data-act="regime">Regime</button>
+        <button data-act="people">People</button>
+        <button data-act="saves">Saves</button>
+        <button data-act="record">Record</button>
+        <button data-act="volume">${volumeLabel()}</button>
+      </div>
+      <div class="panelrow">
+        <canvas id="minimap" width="168" height="112" title="Minimap"></canvas>
+        <div class="advisorface" title="The advisor. ${esc(faithName)}."><span>Advisor</span></div>
+        <div class="infobox">${dockCard(g, p)}</div>
+        <div class="readout">
+          <div>Gold <b>${Math.round(p.gold)}</b> <small>${led.net >= 0 ? "+" : ""}${Math.round(led.net)}</small></div>
+          <div>Science <b>${Math.round(led.science)}</b></div>
+          <div>Host <b>${formatMen(host.fielded)}</b></div>
+          <button class="enter" data-act="end" title="${esc(decision?.advice ?? "End the turn.")}">${decision ? esc(decision.button) : "Press Enter"}</button>
+        </div>
+      </div>
     </div>`;
   modal.innerHTML = ui.screen === "none" ? "" : `<div class="sheet">${sheet(g, p)}</div>`;
 }
@@ -359,6 +361,9 @@ function diploActs(g: Game, p: Player, o: Player) {
   const pact = !!p.craft?.pacts?.includes(o.id) || !!o.craft?.pacts?.includes(p.id);
   const bits: string[] = [];
   if (!war) bits.push(`<button data-act="war" data-id="${o.id}">Declare war</button>`);
+  if (!war) bits.push(`<button data-act="union" data-id="${o.id}" title="Peaceful union. Distance must be under 40. Trust and legitimacy at least 50. Costs 40 gold.">Peaceful union</button>`);
+  if (!war) bits.push(`<button data-act="vassal" data-id="${o.id}">Ask vassalage</button>`);
+  if (!war) bits.push(`<button data-act="marriage" data-id="${o.id}">Marriage</button>`);
   if (war) bits.push(`<button data-act="peace" data-id="${o.id}">Offer peace</button>`);
   if (p.gold >= 20) bits.push(`<button data-act="deal" data-id="${o.id}">Offer favor</button>`);
   if (!war && !pact && p.gold >= 20) bits.push(`<button data-act="defend" data-id="pact" data-kind="${o.id}">Pact</button>`);
@@ -665,7 +670,20 @@ function peopleSheet(g: Game, p: Player) {
   const mind = mindOf(p);
   return `<button class="ghost" data-act="close">Close</button><h2>The People</h2><p>${esc(meterTip(p))}</p><p>Count ${peopleCount(g, p)}. Identity ${Math.round(mind.identity)}. ${mind.stateless ? "Stateless. The people continue." : "A state still holds."}</p>
     ${mind.stateless ? `<div class="row"><button data-act="stateless" data-id="preserve">Preserve</button><button data-act="stateless" data-id="petition">Petition</button><button data-act="stateless" data-id="migrate">Migrate</button><button data-act="stateless" data-id="rise">Rise</button><button data-act="stateless" data-id="return">Return</button></div>` : ""}
-    ${mind.collapseNote ? `<p>${esc(mind.collapseNote)}</p>` : ""}`;
+    ${mind.collapseNote ? `<p>${esc(mind.collapseNote)}</p>` : ""}
+    <h3>Subject peoples</h3><p>${esc(subjectLine(p))}</p>
+    <div class="row"><button data-act="status-up" data-id="${esc(Object.keys((p as Player & { pockets?: Record<string, unknown> }).pockets ?? {})[0] || "")}">Raise status</button>
+    <button data-act="status-down" data-id="${esc(Object.keys((p as Player & { pockets?: Record<string, unknown> }).pockets ?? {})[0] || "")}">Lower status</button>
+    <button data-act="stance" data-id="loyal">Loyal</button><button data-act="stance" data-id="quiet">Quiet</button><button data-act="stance" data-id="disloyal">Disloyal</button></div>
+    <h3>Persuasion</h3>
+    ${Object.keys((p as Player & { pockets?: Record<string, unknown> }).pockets ?? {}).map((id) => `<p>${esc(id)}: appeal ${appealOf(g, p, id)} vs resistance ${resistanceOf(p, id)}.</p>`).join("") || "<p class=\"mini\">No minority to persuade yet.</p>"}
+    <h3>Policy cards</h3>
+    <p class="mini">These cards show the cost before you confirm. They give no reward. The same rules bind every people and the AI.</p>
+    <button data-act="policy-card" data-id="enslave">Read the enslavement card</button>
+    <button data-act="policy-confirm" data-id="enslave">Confirm enslavement</button>
+    <button data-act="policy-card" data-id="erase">Read the removal card</button>
+    <button data-act="policy-confirm" data-id="erase">Confirm the campaign</button>
+    ${mind.stateless ? `<div class="row"><button data-act="stateless" data-id="agitate">Agitate</button><button data-act="stateless" data-id="sabotage">Sabotage</button><button data-act="exile">Exile court</button></div>` : ""}`;
 }
 
 function regimeSheet(g: Game, p: Player) {
@@ -757,6 +775,11 @@ function citySheet(g: Game, p: Player) {
     ${city.queue.length ? "" : `<button data-act="idle-city" data-id="${city.id}">Leave the workshops idle</button>`}
     <p>Pop ${city.pop} · food ${rep.yields.food} (eats ${rep.eat}) · hammers in ${rep.prod} · gold ${rep.yields.gold} · science ${rep.yields.sci} · culture ${rep.yields.cul} · faith ${rep.yields.faith} · strength ${rep.strength}</p>
     <p>Queue: ${city.queue.map((q, i) => `${nameOf(q)} <button data-act="dequeue" data-id="${i}">remove</button>`).join(" · ") || "empty"}</p>
+    <p class="mini">Culture mix: ${esc(mixLine(g, city.id) || "not yet counted")}. Tenure:
+      <button data-act="tenure" data-id="free">Free holdings</button>
+      <button data-act="tenure" data-id="noble">Noble estates</button>
+      <button data-act="tenure" data-id="church">Church lands</button>
+      <button data-act="tenure" data-id="crown">Crown lands</button></p>
     <div class="grid3">
       <div class="panel"><h3>Units</h3>${units.map((u) => rowBuild(g, p, city.id, { kind: "unit", id: u.id }, `${u.name} · ${cohortMen(u.id) ? formatMen(cohortMen(u.id)) : ""}`)).join("")}</div>
       <div class="panel"><h3>Buildings</h3>${bldgs.filter(b => !b.wonder && !b.project).map((b) => rowBuild(g, p, city.id, { kind: "bldg", id: b.id }, b.name)).join("")}</div>
@@ -804,7 +827,7 @@ function diploSheet(g: Game, p: Player) {
     <div class="grid3">${others.map((o) => {
       const met = p.met.includes(o.id);
       return `<div class="panel"><h3 style="color:${CIV_BY[o.civId]?.color}">${esc(civName(o))}</h3>
-        <div class="mini">${met ? `${CIV_BY[o.civId]?.leader} · mood ${p.opinion[o.id] ?? 0} · power ${power(g, o)}` : "Not yet met."}</div>
+        <div class="mini">${met ? `${CIV_BY[o.civId]?.leader} · mood ${p.opinion[o.id] ?? 0} · power ${power(g, o)} · distance ${unifyDistance(p, o)}` : "Not yet met."}</div>
         ${met ? `<div class="row">${diploActs(g, p, o)}</div>` : ""}
       </div>`;
     }).join("")}</div>`;
@@ -997,7 +1020,39 @@ function act(name: string, t: HTMLElement) {
   else if (name === "auto") toast(g, toggleAuto(p, (id as InstId) || "church"));
   else if (name === "proclaim") toast(g, proclaim(g, p, id));
   else if (name === "side") toast(g, chooseSide(g, p, id === "rebels" ? "rebels" : "old"));
+  else if (name === "stateless" && (id === "agitate" || id === "sabotage")) toast(g, statelessExtra(g, p, id));
   else if (name === "stateless") toast(g, statelessAct(g, p, id, ui.city || ""));
+  else if (name === "tenure") toast(g, setTenure(g, p, ui.city || p.capitalId || "", (id as "free") || "free"));
+  else if (name === "status-up") toast(g, setStatus(p, id, 1));
+  else if (name === "status-down") toast(g, setStatus(p, id, -1));
+  else if (name === "stance") {
+    const first = Object.keys((p as Player & { pockets?: Record<string, unknown> }).pockets ?? {})[0];
+    toast(g, first ? setDiaspora(p, first, id as "loyal") : "No subject community.");
+  }
+  else if (name === "policy-card") {
+    const first = Object.keys((p as Player & { pockets?: Record<string, unknown> }).pockets ?? {})[0] || p.tribeId;
+    const text = crushPolicy(g, p, first, id === "erase" ? "erase" : "enslave", false);
+    ui.note = text;
+    toast(g, text);
+  }
+  else if (name === "policy-confirm") {
+    const first = Object.keys((p as Player & { pockets?: Record<string, unknown> }).pockets ?? {})[0] || "";
+    if (first) toast(g, crushPolicy(g, p, first, id === "erase" ? "erase" : "enslave", true));
+  }
+  else if (name === "exile") toast(g, spawnExile(g, p));
+  else if (name === "watch") {
+    const body = mindOf(p).bodies.find((b) => b.id === "watch");
+    if (!body) return;
+    if (p.gold < 20) toast(g, "The watch costs 20 gold.");
+    else {
+      p.gold -= 20;
+      body.loyalty = Math.min(100, body.loyalty + 3);
+      toast(g, body.loyalty > 70 && body.independence < 25 ? "The watch is funded. Past this point it becomes a secret police and drains trust." : "The watch is funded. Rival states find your institutions harder to buy.");
+    }
+  }
+  else if (name === "union") { const o = playerBy(g, id); if (o) toast(g, peacefulUnion(g, p, o)); }
+  else if (name === "vassal") { const o = playerBy(g, id); if (o) toast(g, offerVassal(g, p, o)); }
+  else if (name === "marriage") { const o = playerBy(g, id); if (o) toast(g, offerMarriage(g, p, o)); }
   else if (name === "war-no") ui.war = null;
   else if (name === "war-yes" && ui.war) {
     const foe = playerBy(g, ui.war.ownerId);

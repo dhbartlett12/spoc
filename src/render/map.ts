@@ -249,7 +249,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
     ctx.save();
     ctx.globalAlpha = Math.max(0, 1 - age);
     const img = sprite(unitArtUrl(gh.culture, gh.kind));
-    const hgt = 57 * cam.z * (1 - age * 0.35);
+    const hgt = 68 * cam.z * (1 - age * 0.35);
     if (img) {
       const wdt = hgt * (img.naturalWidth / img.naturalHeight);
       ctx.drawImage(img, x - wdt / 2, y - hgt, wdt, hgt);
@@ -378,7 +378,7 @@ function drawUnit(ctx: CanvasRenderingContext2D, g: Game, u: Unit, x: number, y:
   const col = u.ownerId === "barb" ? "#6b5344" : owner ? ownerColor(owner) : "#ccc";
   const culture = u.ownerId === "barb" ? "norse" : artCulture(owner);
   const img = sprite(unitArtUrl(culture, u.kind));
-  const hgt = 57 * z;
+  const hgt = 68 * z;
   ctx.fillStyle = "rgba(0,0,0,0.28)";
   ctx.beginPath();
   ctx.ellipse(x, y + 8 * z, 11 * z, 4 * z, 0, 0, Math.PI * 2);
@@ -420,22 +420,46 @@ function drawResource(ctx: CanvasRenderingContext2D, id: string, x: number, y: n
   ctx.beginPath();
   ctx.ellipse(0, s * 0.28, s * 0.7, s * 0.28, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = kind === "luxury" ? "#8a5a12" : kind === "strategic" ? "#3d4654" : "#2f6a32";
-  ctx.beginPath();
-  if (id === "fish") ctx.ellipse(0, 0, s * 0.42, s * 0.22, 0.4, 0, Math.PI * 2);
-  else if (id === "horses" || id === "cattle" || id === "sheep" || id === "deer" || id === "ivory") {
-    ctx.arc(-s * 0.08, s * 0.05, s * 0.22, 0, Math.PI * 2);
+  ctx.lineWidth = Math.max(1.2, s * 0.08);
+  ctx.strokeStyle = "#2a2118";
+  if (id === "fish") {
+    ctx.fillStyle = "#d8e6ee";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, s * 0.46, s * 0.2, 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (id === "wheat" || id === "cotton") {
+    ctx.strokeStyle = id === "wheat" ? "#c4a036" : "#efe6c8";
+    for (const dx of [-0.18, 0, 0.18]) {
+      ctx.beginPath();
+      ctx.moveTo(s * dx, s * 0.28);
+      ctx.lineTo(s * dx, -s * 0.32);
+      ctx.stroke();
+    }
+  } else if (id === "horses" || id === "cattle" || id === "sheep" || id === "deer") {
+    ctx.fillStyle = id === "horses" ? "#6b4423" : id === "sheep" ? "#efe6d2" : "#8a5a32";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, s * 0.38, s * 0.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(s * 0.22, -s * 0.28, s * 0.12, s * 0.28);
   } else if (id === "iron" || id === "goldOre" || id === "gems" || id === "stone" || id === "marble" || id === "salt") {
-    ctx.moveTo(0, -s * 0.36);
-    ctx.lineTo(s * 0.32, s * 0.22);
-    ctx.lineTo(-s * 0.32, s * 0.22);
+    ctx.fillStyle = id === "goldOre" ? "#e0b84a" : id === "gems" ? "#6a4ea0" : id === "iron" ? "#6d7380" : "#cfc3a4";
+    ctx.beginPath();
+    ctx.moveTo(0, -s * 0.4);
+    ctx.lineTo(s * 0.34, s * 0.08);
+    ctx.lineTo(s * 0.12, s * 0.32);
+    ctx.lineTo(-s * 0.28, s * 0.18);
     ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
   } else {
-    ctx.moveTo(0, s * 0.28);
-    ctx.quadraticCurveTo(-s * 0.2, 0, 0, -s * 0.36);
-    ctx.quadraticCurveTo(s * 0.2, 0, 0, s * 0.28);
+    ctx.fillStyle = kind === "luxury" ? "#8a3d62" : "#3f7a38";
+    ctx.beginPath();
+    ctx.arc(0, -s * 0.04, s * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#2f5a28";
+    ctx.fillRect(-s * 0.04, s * 0.1, s * 0.08, s * 0.22);
   }
-  ctx.fill();
   ctx.restore();
 }
 

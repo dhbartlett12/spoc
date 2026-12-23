@@ -799,6 +799,8 @@ export function forecast(g: Game, p: Player, tax: Tax = p.tax, stance: Stance = 
   let cityGoldTaxed = cityGold;
   if (tax === "tithe") cityGoldTaxed = Math.round(cityGold * 0.7);
   if (tax === "levy") cityGoldTaxed = Math.round(cityGold * 1.4);
+  const taxRate = (p as Player & { mind?: { tax: number } }).mind?.tax;
+  if (typeof taxRate === "number") cityGoldTaxed = Math.round(cityGoldTaxed * (taxRate / 20));
   const vGold = viceGold(p, cities.length) + faithMods(p).gold;
   let gross = Math.round((cityGoldTaxed + tradeGold + connGold) * goldCut(p) * peopleTaxFactor(p)) + vGold;
   const inflFactor = Math.max(0.48, 1 - p.inflation / 130);
@@ -825,7 +827,7 @@ export function forecast(g: Game, p: Player, tax: Tax = p.tax, stance: Stance = 
       if (!b) continue;
       if (id === "library" && mods.libraryMaintFree) continue;
       if (id === "mint" && mods.mintMaintFree) continue;
-      bldgUpkeep += b.maint;
+      bldgUpkeep += Math.max(0, Math.round(b.maint * 0.45));
     }
   }
   let rate = stance === "hard" ? 0.03 : stance === "sound" ? 0.05 : 0.08;

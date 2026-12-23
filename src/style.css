@@ -361,13 +361,32 @@ h1 { font-family: Fraunces, Georgia, serif; font-weight: 600; font-size: 30px; m
   padding: 2px 7px;
 }
 .clamp {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  display: block;
+  overflow: visible;
   color: #d9d0bc;
   font-size: 14px;
+  line-height: 1.35;
+  white-space: normal;
 }
+.civ { min-height: 148px; align-content: start; grid-template-columns: 1fr; }
+.civbar {
+  position: absolute; left: 8px; right: 8px; bottom: 8px;
+  background: linear-gradient(#6a5840, #3a2e20 42%, #2a2118);
+  border: 3px solid #c4a36a; border-radius: 8px;
+  box-shadow: inset 0 0 0 2px #1a140e, 0 10px 28px rgba(0,0,0,0.45);
+  color: #f4ead7; padding: 6px;
+}
+.advisors, .panelrow, .readout { display: flex; gap: 6px; align-items: center; }
+.advisors { flex-wrap: wrap; margin-bottom: 6px; }
+.advisors button, .readout button { background: #4a3b28; color: #f4ead7; border: 1px solid #c4a36a; border-radius: 4px; padding: 4px 8px; }
+.panelrow { align-items: stretch; }
+.civbar #minimap { width: 168px; height: 112px; border: 2px solid #1a140e; background: #10160f; }
+.advisorface { width: 72px; background: #1c1610; border: 2px solid #8a7044; display: grid; place-items: end center; color: #f0e2b0; font-size: 12px; padding-bottom: 6px; }
+.infobox { flex: 1; min-width: 220px; }
+.infobox .unitcard, .infobox .card { width: auto; }
+.readout { flex-direction: column; align-items: stretch; min-width: 140px; }
+.readout .enter { background: #c4a36a; color: #1c140c; font-family: Fraunces, Georgia, serif; font-size: 16px; padding: 8px; }
+.sheet { top: 72px; bottom: 168px; }
 .slot { border-top: 1px solid var(--line); padding: 10px 0; }
 .slot b { font-family: Fraunces, Georgia, serif; }
 .kicker { letter-spacing: 0.16em; text-transform: uppercase; font-size: 12px; color: var(--brass-2); }
