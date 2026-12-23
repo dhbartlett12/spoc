@@ -9,7 +9,7 @@ import type { Game, Player } from "./types";
 import { SAVE_VERSION } from "./types";
 
 /** Envelope version. Independent of older single-key saves. */
-export const SAVE_FORMAT = 2;
+export const SAVE_FORMAT = 3;
 export const SLOT_COUNT = 10;
 
 const LEGACY_KEY = "spoc-save-v1";
@@ -289,6 +289,127 @@ export function summarize(g: Game, savedAt = Date.now()): SaveSummary {
   };
 }
 
+function rle(values: Array<string | number | boolean | null>): Array<string | number | boolean | null> {
+  const out: Array<string | number | boolean | null> = [];
+  for (let i = 0; i < values.length; ) {
+    const v = values[i];
+    let n = 1;
+    while (i + n < values.length && values[i + n] === v && n < 65535) n++;
+    out.push(n, v);
+    i += n;
+  }
+  return out;
+}
+
+function unrle(packed: Array<string | number | boolean | null>, n: number): Array<string | number | boolean | null> {
+  const out: Array<string | number | boolean | null> = [];
+  for (let i = 0; i < packed.length && out.length < n; i += 2) {
+    const count = Number(packed[i]) || 0;
+    const v = packed[i + 1] ?? null;
+    for (let k = 0; k < count && out.length < n; k++) out.push(v);
+  }
+  return out;
+}
+
+function q(n: number): number {
+  return Math.round(n * 1000);
+}
+
+/** Column store. Terrain stays with the save so a later generator change cannot rewrite an old map. */
+function packGame(g: Game): unknown {
+  const tiles = g.tiles;
+  const jobs: Array<[number, string, number, string]> = [];
+  for (const t of tiles) if (t.job) jobs.push([t.i, t.job.kind, t.job.left, t.job.unitId]);
+  const { index, tiles: _tiles, players, ...rest } = g;
+  void index;
+  void _tiles;
+  return {
+    pack: 1,
+    ...rest,
+    tiles: {
+      n: tiles.length,
+      terrain: rle(tiles.map((t) => t.terrain)),
+      elev: rle(tiles.map((t) => t.elev)),
+      feature: rle(tiles.map((t) => t.feature)),
+      resource: rle(tiles.map((t) => t.resource)),
+      improvement: rle(tiles.map((t) => t.improvement)),
+      pillaged: rle(tiles.map((t) => (t.pillaged ? 1 : 0))),
+      road: rle(tiles.map((t) => (t.road ? 1 : 0))),
+      river: rle(tiles.map((t) => t.riverEdges)),
+      height: tiles.map((t) => q(t.height)),
+      moist: tiles.map((t) => q(t.moist)),
+      temp: tiles.map((t) => q(t.temp)),
+      owner: rle(tiles.map((t) => t.ownerId)),
+      city: rle(tiles.map((t) => t.cityId)),
+      natural: rle(tiles.map((t) => t.natural)),
+      jobs,
+    },
+    players: players.map((p) => ({ ...p, vis: rle(p.vis) })),
+  };
+}
+
+function unpackGame(raw: unknown): unknown {
+  if (!raw || typeof raw !== "object") return raw;
+  const bag = raw as { pack?: number; tiles?: Record<string, unknown>; players?: Array<Record<string, unknown>>; w?: number; h?: number };
+  if (bag.pack !== 1 || !bag.tiles || !Array.isArray(bag.players)) return raw;
+  const tilesBag = bag.tiles;
+  const n = Number(tilesBag.n) || 0;
+  const w = Number(bag.w) || 0;
+  const terrain = unrle(tilesBag.terrain as Array<string | number | boolean | null>, n);
+  const elev = unrle(tilesBag.elev as Array<string | number | boolean | null>, n);
+  const feature = unrle(tilesBag.feature as Array<string | number | boolean | null>, n);
+  const resource = unrle(tilesBag.resource as Array<string | number | boolean | null>, n);
+  const improvement = unrle(tilesBag.improvement as Array<string | number | boolean | null>, n);
+  const pillaged = unrle(tilesBag.pillaged as Array<string | number | boolean | null>, n);
+  const road = unrle(tilesBag.road as Array<string | number | boolean | null>, n);
+  const river = unrle(tilesBag.river as Array<string | number | boolean | null>, n);
+  const owner = unrle(tilesBag.owner as Array<string | number | boolean | null>, n);
+  const city = unrle(tilesBag.city as Array<string | number | boolean | null>, n);
+  const natural = unrle(tilesBag.natural as Array<string | number | boolean | null>, n);
+  const height = tilesBag.height as number[];
+  const moist = tilesBag.moist as number[];
+  const temp = tilesBag.temp as number[];
+  const jobs = new Map<number, { kind: string; left: number; unitId: string }>();
+  for (const row of (tilesBag.jobs as Array<[number, string, number, string]>) ?? []) {
+    jobs.set(row[0], { kind: row[1], left: row[2], unitId: row[3] });
+  }
+  const tiles = [];
+  for (let i = 0; i < n; i++) {
+    const col = w ? i % w : i;
+    const row = w ? Math.floor(i / w) : 0;
+    const q0 = col - (row - (row & 1)) / 2;
+    tiles.push({
+      i,
+      q: q0,
+      r: row,
+      terrain: String(terrain[i] ?? "ocean"),
+      elev: (elev[i] as "flat" | "hill" | "mountain") ?? "flat",
+      feature: String(feature[i] ?? "none"),
+      resource: (resource[i] as string | null) ?? null,
+      improvement: (improvement[i] as string | null) ?? null,
+      pillaged: !!pillaged[i],
+      road: !!road[i],
+      riverEdges: Number(river[i]) || 0,
+      height: (Number(height?.[i]) || 0) / 1000,
+      moist: (Number(moist?.[i]) || 0) / 1000,
+      temp: (Number(temp?.[i]) || 0) / 1000,
+      ownerId: (owner[i] as string | null) ?? null,
+      cityId: (city[i] as string | null) ?? null,
+      natural: (natural[i] as string | null) ?? null,
+      job: jobs.get(i) ?? null,
+    });
+  }
+  const players = bag.players.map((p) => ({
+    ...p,
+    vis: Array.isArray(p.vis) && p.vis.length === n ? p.vis : unrle((p.vis as Array<string | number | boolean | null>) ?? [], n).map((v) => Number(v) || 0),
+  }));
+  const { pack: _pack, tiles: _tiles, players: _players, ...rest } = bag;
+  void _pack;
+  void _tiles;
+  void _players;
+  return { ...rest, tiles, players };
+}
+
 function pack(g: Game, savedAt = Date.now()): string {
   const { index, ...rest } = g;
   void index;
@@ -297,7 +418,7 @@ function pack(g: Game, savedAt = Date.now()): string {
     format: SAVE_FORMAT,
     savedAt,
     summary: summarize(game as Game, savedAt),
-    game,
+    game: packGame(game as Game),
   };
   return JSON.stringify(envelope);
 }
@@ -309,7 +430,7 @@ function readEnvelope(store: Store, key: string): SaveEnvelope | null {
     const parsed = JSON.parse(raw) as SaveEnvelope | Game;
     if (parsed && typeof parsed === "object" && "game" in parsed && "summary" in parsed) {
       const env = parsed as SaveEnvelope;
-      const game = migrateGame(env.game);
+      const game = migrateGame(unpackGame(env.game));
       if (!game) return { ...env, game: env.game };
       const stale = env.format !== SAVE_FORMAT;
       env.game = game;
@@ -317,14 +438,14 @@ function readEnvelope(store: Store, key: string): SaveEnvelope | null {
       env.summary = { ...env.summary, ...summarize(game, env.summary?.savedAt ?? env.savedAt) };
       if (stale) {
         try {
-          store.setItem(key, JSON.stringify(env));
+          store.setItem(key, JSON.stringify({ ...env, game: packGame(game) }));
         } catch {
           /* The new bytes did not fit. The previous save stays on disk. */
         }
       }
       return env;
     }
-    const game = migrateGame(parsed);
+    const game = migrateGame(unpackGame(parsed));
     if (!game) return null;
     const savedAt = Date.now();
     return { format: SAVE_FORMAT, savedAt, summary: summarize(game, savedAt), game };
@@ -404,7 +525,8 @@ export function readSlot(n: number, store: Store = browserStore() ?? memoryFallb
 export function readAutosave(store: Store = browserStore() ?? memoryFallback()): Game | null {
   importLegacy(store);
   const env = readEnvelope(store, AUTO_KEY);
-  if (env?.game && typeof env.game === "object" && Array.isArray((env.game as Game).tiles)) return env.game as Game;
+  const loaded = env?.game ? migrateGame(unpackGame(env.game)) : null;
+  if (loaded) return loaded;
   const legacy = store.getItem(LEGACY_KEY);
   if (!legacy) return null;
   try {

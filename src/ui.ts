@@ -102,7 +102,8 @@ import { chooseSide, lever, mindOf, peopleCount, proclaim, proclamationCost, set
 import { offerMarriage, offerVassal, peacefulUnion, unifyDistance } from "./game/unify";
 import { appealOf, crushPolicy, mixLine, resistanceOf, setStance as setDiaspora, setStatus, setTenure, spawnExile, statelessExtra, subjectLine } from "./game/realm";
 import { animLabel, beginSettle, burst, cycleAnim, cycleVolume, flash, ghost, loadVolume, lunge, play, ripple, settleTarget, showToast, skip, slide, volumeLabel } from "./ui/juice";
-import { centerOn, drawMap, drawMinimap, tileAtScreen, type Cam } from "./render/map";
+import { centerOn, drawMap, drawMinimap, forceLook, gridVisible, setGrid, tileAtScreen, type Cam } from "./render/map";
+import { atlasEntries, citySprite, fortSprite, portraitFrame, treeSprite, type CityLook } from "./render/paint";
 
 type Screen = "none" | "city" | "tech" | "order" | "creed" | "ledger" | "diplo" | "trade" | "record" | "faith" | "institutions" | "regime" | "saves" | "join" | "treasury" | "people";
 
@@ -178,7 +179,9 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
           ui.cam.y += (p.y - ui.cam.y) * 0.08;
         }
         const city = ui.screen === "city" ? ui.g.cities.find((c) => c.id === (ui.city ?? human(ui.g!).capitalId)) : null;
+        const drawT = performance.now();
         drawMap(ctx, ui.g, ui.cam, { hover: ui.hover, reach: reach(), attack: attacks(), pulse: t / 400, selected: ui.sel, worked: city ? new Set(city.worked) : undefined });
+        (window as unknown as { __spocDraw?: number }).__spocDraw = performance.now() - drawT;
       }
       if (ui.dirty) {
         paint(root);
@@ -299,12 +302,15 @@ function paint(root: HTMLElement) {
   const turns = researchTurns(g, p);
   const decision = nextDecision(g, p, { defer: ui.skip, crisis: ui.ack });
   const faithName = FAITH_BY[p.stateFaith]?.name ?? "Faith";
-  const notes = g.log.filter((line) => line.toast || line.kind === "war" || line.kind === "bad").slice(-4);
+  const noted = g.log.filter((line) => line.toast || line.kind === "war" || line.kind === "bad");
+  const notes: typeof noted = [];
+  for (const line of noted) if (notes[notes.length - 1]?.text !== line.text) notes.push(line);
+  notes.splice(0, Math.max(0, notes.length - 4));
   hud.innerHTML = `
-    <div class="topbar" title="${esc(meterTip(p))}">
+    <div class="topbar ${ui.screen === "none" ? "" : "hide"}" title="${esc(meterTip(p))}">
       <span>Gold <b>${Math.round(p.gold)}</b> <small>${led.net >= 0 ? "+" : ""}${Math.round(led.net)}</small></span>
-      <span>Science <b>${Math.round(led.science)}</b>${tech ? ` · ${esc(tech.name)} ${turns}t` : ""}</span>
-      ${meterHud(g, p)}
+      <span>Science <b>${Math.round(led.science)}</b>${tech && ui.screen === "none" ? ` · ${esc(tech.name)} ${turns}t` : ""}</span>
+      <span title="${esc(meterTip(p))}">Mood <b>${Math.round(mindOf(p).meters.mood)}</b></span>
       <span>${esc(eraName(g.turn, p))}</span>
       <span>Turn <b>${g.turn}</b></span>
     </div>
@@ -326,6 +332,7 @@ function paint(root: HTMLElement) {
       <button data-act="record" title="The record of this game.">Record</button>
       <button data-act="volume" title="Sound. Full, soft, or muted.">${volumeLabel()}</button>
       <button data-act="anim" title="Animation speed. Normal, fast, or off.">${animLabel()}</button>
+      <button data-act="grid" title="Faint hex grid. Off by default.">${gridVisible() ? "Grid on" : "Grid"}</button>
     </div>
     <div class="notices ${ui.screen === "city" ? "hide" : ""}">${notes.map((line) => `<div class="notice" title="${esc(line.text)}">${esc(line.text)}</div>`).join("")}</div>
     <div class="corner ${ui.screen === "city" ? "hide" : ""}">
@@ -373,7 +380,7 @@ function dockCard(g: Game, p: Player) {
       <div class="ustats">
         <h3>${esc(def.name)}</h3>
         <div class="hp" title="Health ${u.hp}"><i style="width:${Math.max(0, Math.min(100, u.hp))}%"></i></div>
-        <div class="mini">${u.hp} health · ${u.moves} moves${u.fortify ? " · fortified" : ""}${cohortMen(u.kind) ? ` · ${formatMen(cohortMen(u.kind))}` : ""}</div>
+        <div class="mini ustatline"><span>${u.hp} health</span><span>${u.moves} moves</span>${u.fortify ? "<span>fortified</span>" : ""}${cohortMen(u.kind) ? `<span>${formatMen(cohortMen(u.kind))}</span>` : ""}</div>
         ${strike ? `<div class="mini">${esc(strike)}</div>` : ""}
       </div>
       <div class="uacts">${orders.map((o) => `<button class="ubtn" data-act="${o.act}" ${o.id ? `data-id="${esc(o.id)}"` : ""} title="${esc(o.hint)}">${svg(o.act)}</button>`).join("")}</div>
@@ -485,7 +492,7 @@ function sheet(g: Game, p: Player) {
   if (ui.screen === "institutions") return institutionSheet(g, p);
   if (ui.screen === "join") return joinSheet(g, p);
   if (ui.screen === "regime") return regimeSheet(g, p);
-  if (ui.screen === "treasury") return treasurySheet(p);
+  if (ui.screen === "treasury") return treasurySheet(g, p);
   if (ui.screen === "people") return peopleSheet(g, p);
   if (ui.screen === "saves") return saveSheet();
   return "";
@@ -706,10 +713,11 @@ function meterTip(p: Player) {
   return `Mood ${m.mood.toFixed(1)}, loyalty ${m.loyalty.toFixed(1)}, trust ${m.trust.toFixed(1)}, virtue ${m.virtue.toFixed(1)}, vitality ${m.vitality.toFixed(1)}. Tax ${mindOf(p).tax}%. Gold is what you spend. The People are never spent.`;
 }
 
-function treasurySheet(p: Player) {
+function treasurySheet(g: Game, p: Player) {
   const mind = mindOf(p);
   return `<button class="ghost" data-act="close">Close</button><h2>Treasury</h2>
     <p>Gold ${Math.round(p.gold)}. Tax ${mind.tax}%. Each 10% above 30 costs mood. Gold is the only currency.</p>
+    <p class="mini">${esc(meterTip(p))} Loyalty ${Math.round(mind.meters.loyalty)}, trust ${Math.round(mind.meters.trust)}, virtue ${Math.round(mind.meters.virtue)}, vitality ${Math.round(mind.meters.vitality)}. People ${peopleCount(g, p)}. Crisis ${mind.crisis}.</p>
     <div class="row">${[0, 10, 20, 30, 40, 50, 60].map((n) => `<button data-act="taxrate" data-id="${n}">${n}%</button>`).join("")}</div>
     <p class="mini">Budget shares: army ${mind.budget.army}, church ${mind.budget.church}, universities ${mind.budget.universities}, intelligence ${mind.budget.intelligence}, works ${mind.budget.works}, court ${mind.budget.court}.</p>
     ${mind.bodies.map((b) => `<div class="panel"><h3>${b.id}</h3><p>Loyalty ${Math.round(b.loyalty)} · independence ${Math.round(b.independence)} · health ${Math.round(b.health)} · corruption ${Math.round(b.corruption)} · ${b.control}${b.auto ? " · auto" : ""}</p>
@@ -1041,7 +1049,13 @@ function clickTile(tile: Tile) {
     ripple(tile.q, tile.r);
     play("click");
     const before = { q: u.q, r: u.r };
+    const standing = g.units.map((unit) => ({ id: unit.id, kind: unit.kind, ownerId: unit.ownerId, q: unit.q, r: unit.r }));
     const msg = orderUnit(g, u.id, tile.q, tile.r);
+    for (const unit of standing) {
+      if (g.units.some((live) => live.id === unit.id)) continue;
+      const owner = g.players.find((pl) => pl.id === unit.ownerId);
+      ghost({ kind: unit.kind, culture: artCulture(owner), color: owner ? (tribeOf(owner)?.color ?? "#ccc") : "#6b5344", q: unit.q, r: unit.r, t0: performance.now() });
+    }
     if (u.q !== before.q || u.r !== before.r) { slide(u.id, [before, { q: u.q, r: u.r }]); play("move"); }
     if (msg && (msg.startsWith("Attack") || msg.includes("damage") || msg === "Struck." || msg === "Shot fired.")) { lunge(u.id, tile.q, tile.r); play("clash"); }
     if (msg && msg !== "Moved." && msg !== "On the way." && msg !== "Struck." && msg !== "Shot fired.") toast(g, msg);
@@ -1085,6 +1099,7 @@ function act(name: string, t: HTMLElement) {
   else if (name === "tech" || name === "order" || name === "creed" || name === "ledger" || name === "record" || name === "diplo" || name === "trade" || name === "faith" || name === "institutions" || name === "regime" || name === "saves" || name === "join" || name === "treasury" || name === "people") ui.screen = name as Screen;
   else if (name === "volume") { cycleVolume(); }
   else if (name === "anim") { cycleAnim(); }
+  else if (name === "grid") { setGrid(!gridVisible()); }
   else if (name === "taxrate") toast(g, setNationTax(p, Number(id)));
   else if (name === "lever") toast(g, lever(p, (t.dataset.kind as InstId) || "church", (id as Lever) || "fund"));
   else if (name === "auto") toast(g, toggleAuto(p, (id as InstId) || "church"));
@@ -1369,6 +1384,22 @@ void RESOURCES;
   game() {
     return ui.g;
   },
+  warmArt() {
+    const looks = ["med", "north", "steppe", "east", "africa", "americas"] as const;
+    const eras = ["tribal", "ancient", "medieval", "renaissance", "industrial"];
+    for (const look of looks) {
+      for (const era of eras) {
+        for (const pop of [2, 5, 10, 16]) {
+          citySprite(look, era, pop, "#c4a36a", pop > 8, ["walls", "temple"], false);
+        }
+      }
+    }
+    for (const kind of ["forest", "conifer", "palm", "hill", "mountain"] as const) {
+      for (let v = 0; v < 6; v++) treeSprite(kind, v);
+    }
+    for (const kind of ["fort", "castle", "starfort"]) fortSprite(kind, "#c4a36a");
+    return atlasEntries().map((e) => ({ key: e.key, png: e.canvas.toDataURL("image/png") }));
+  },
   open(screen: Screen) {
     ui.screen = screen;
     ui.dirty = true;
@@ -1417,7 +1448,38 @@ void RESOURCES;
     ui.dirty = true;
     return "join";
   },
-  pose(kind: "city" | "era" | "grow" | "tribe", value: string | number) {
+  async poses() {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const im = new Image();
+      im.onload = () => resolve(im);
+      im.onerror = () => reject(new Error("unit art"));
+      im.src = "./art/units/norse/warrior.png";
+    });
+    const poses = ["idle", "walk", "attack", "hit", "death", "fortify", "found"];
+    const c = document.createElement("canvas");
+    c.width = 700;
+    c.height = 160;
+    const ctx = c.getContext("2d")!;
+    ctx.fillStyle = "#243024";
+    ctx.fillRect(0, 0, 700, 160);
+    poses.forEach((pose, i) => {
+      const frame = portraitFrame(img, "#3d6ea8", pose, pose === "walk" ? 1 : 0, 92);
+      ctx.drawImage(frame, 18 + i * 96, 18);
+      ctx.fillStyle = "#f4ead7";
+      ctx.font = "12px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(pose, 50 + i * 96, 148);
+    });
+    return c.toDataURL("image/png");
+  },
+  look(q: number, r: number, z = 1.7) {
+    if (!ui.g) return "no game";
+    centerOn(ui.cam, q, r);
+    ui.cam.z = z;
+    ui.dirty = true;
+    return "ok";
+  },
+  pose(kind: "city" | "era" | "grow" | "tribe" | "look", value: string | number) {
     const g = ui.g;
     if (!g) return "no game";
     const p = human(g);
@@ -1434,6 +1496,7 @@ void RESOURCES;
       city.capital = true;
     }
     if (kind === "era") g.turn = Number(value) || g.turn;
+    if (kind === "look") forceLook(String(value) as CityLook);
     ui.cam.z = 1.55;
     ui.dirty = true;
     return "ok";

@@ -28,6 +28,8 @@ npm run playtest -- 300 normal
 
 Cities are drawn as raised settlements. They grow with size and change with the era and the people's building tradition. Founding plays a short rise, a banner, and a drum-and-horn call unless sound is muted. The Anim button cycles unit animation speed.
 
+Terrain is painted as one blended ground, with no hex outlines unless the Grid button is on. Rivers follow hex edges. Autosave stores a packed Normal map so it fits in the browser.
+
 ## How a turn feels
 
 Pick a tribe. Every people starts in its own folk rite. Catholic, Orthodox, Hindu, Confucian, and Islamic practice are adopted later from the Faiths screen. The **Start Game** button stays on screen while you scroll the list. You begin with a settler and a warrior among related neighbors. Found a city on fresh water. Right-drag the map to pan, scroll to zoom, click a unit and then a destination.
