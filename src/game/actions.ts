@@ -473,6 +473,15 @@ export function civName(p: Player): string {
   return tribeOf(p)?.name ?? CIV_BY[p.civId]?.name ?? p.civId;
 }
 
+export function civLabel(p: Player): string {
+  const name = civName(p);
+  return /^(The|A|An) /.test(name) ? name : `The ${name}`;
+}
+
+function civVerb(p: Player, one: string, many: string): string {
+  return /s$/.test(civName(p)) ? many : one;
+}
+
 function combatPower(g: Game, unit: Unit, mode: "melee" | "ranged", defending: boolean): number {
   const d = UNITS[unit.kind];
   if (!d) return 1;
@@ -543,7 +552,10 @@ export function attackUnit(g: Game, att: Unit, def: Unit): string {
     att.marched = true;
     att.fortify = 0;
     att.sleep = false;
-    if (def.hp <= 0) eliminateUnit(g, def, att);
+    if (def.hp <= 0) {
+      eliminateUnit(g, def, att);
+      if (att.ownerId !== "barb") att.promoReady = true;
+    }
     else if (d === 1 && dd.str > 0) {
       const back = Math.max(4, Math.round(harm(ds, Math.max(1, combatPower(g, att, "melee", true)), g) * 0.5));
       att.hp -= back;
@@ -569,6 +581,7 @@ export function attackUnit(g: Game, att: Unit, def: Unit): string {
   fx(g, def.q, def.r, `−${dealt}`, "#e25b4a");
   if (def.hp <= 0) {
     eliminateUnit(g, def, att);
+    if (att.ownerId !== "barb") att.promoReady = true;
     if (g.units.includes(att)) stepInto(g, att, to);
     att.moves = 0;
     att.marched = true;
@@ -746,7 +759,15 @@ export function orderUnit(g: Game, unitId: string, q: number, r: number): string
   if (dest && !canEnd(g, unit, dest) && reachMap(g, unit).end.has(hexKey(q, r)) === false) {
     /* travel may still step closer */
   }
-  return travel(g, unit, q, r);
+  const msg = travel(g, unit, q, r);
+  if (unit.q === q && unit.r === r) {
+    unit.gotoQ = undefined;
+    unit.gotoR = undefined;
+  } else if (msg === "On the way." || msg === "The way is blocked." || msg === "No way through.") {
+    unit.gotoQ = q;
+    unit.gotoR = r;
+  }
+  return msg;
 }
 
 function travel(g: Game, unit: Unit, q: number, r: number): string {
@@ -755,26 +776,36 @@ function travel(g: Game, unit: Unit, q: number, r: number): string {
   if (reach.end.has(hexKey(q, r))) path = pathFrom(g, unit, q, r, reach);
   else path = astar(g, unit, q, r) ?? [];
   if (!path.length) {
-    let best: Tile | null = null;
-    let bd = dist(unit.q, unit.r, q, r);
-    for (const n of neighborsOf(g, unit.q, unit.r)) {
-      if (!passable(g, unit, n) || blocked(g, unit, n) || !canEnd(g, unit, n)) continue;
-      const d = dist(n.q, n.r, q, r);
-      if (d < bd) {
-        bd = d;
-        best = n;
+    let steps = 0;
+    while (unit.moves > 0 && (unit.q !== q || unit.r !== r)) {
+      let best: Tile | null = null;
+      let bd = dist(unit.q, unit.r, q, r);
+      for (const n of neighborsOf(g, unit.q, unit.r)) {
+        if (!passable(g, unit, n) || blocked(g, unit, n) || !canEnd(g, unit, n)) continue;
+        const d = dist(n.q, n.r, q, r);
+        if (d < bd) {
+          bd = d;
+          best = n;
+        }
       }
+      if (!best || !stepInto(g, unit, best)) break;
+      steps += 1;
     }
-    if (best && stepInto(g, unit, best)) {
-      afterMove(g, unit);
-      return "On the way.";
-    }
-    return "No way through.";
+    if (steps) afterMove(g, unit);
+    if (!steps) return "No way through.";
+    if (unit.q === q && unit.r === r) return "Moved.";
+    return "On the way.";
   }
   let steps = 0;
   for (const tile of path) {
     if (unit.moves <= 0) break;
     if (!stepInto(g, unit, tile)) break;
+    steps += 1;
+  }
+  while (unit.moves > 0 && (unit.q !== q || unit.r !== r)) {
+    const again = astar(g, unit, q, r) ?? [];
+    const next = again[0];
+    if (!next || !stepInto(g, unit, next)) break;
     steps += 1;
   }
   if (steps) afterMove(g, unit);
@@ -964,7 +995,7 @@ export function queueReason(g: Game, p: Player, city: City, item: QueueItem): st
   if (item.kind === "unit") {
     const u = UNITS[item.id];
     if (!u || !u.build) return "Unknown unit.";
-    if (u.tech && !hasTech(p, u.tech)) return "Missing the technology.";
+    if (u.tech && !hasTech(p, u.tech)) return `Requires ${TECH_BY[u.tech]?.name ?? u.tech}.`;
     if (u.domain === "sea" && !neighborsOf(g, city.q, city.r).some((t) => isWater(t))) return "No harbor.";
     if (u.cls !== "civilian" && !hostRoom(g, p, u.id)) {
       const host = hostOf(g, p);
@@ -974,7 +1005,7 @@ export function queueReason(g: Game, p: Player, city: City, item: QueueItem): st
   }
   const b = BLDG_BY[item.id];
   if (!b) return "Unknown work.";
-  if (!hasTech(p, b.tech)) return "Missing the technology.";
+  if (!hasTech(p, b.tech)) return `Requires ${TECH_BY[b.tech]?.name ?? b.tech}.`;
   if (b.project) {
     if (!city.capital) return "Only the capital can build this.";
     return null;
@@ -1081,7 +1112,11 @@ function complete(g: Game, p: Player, city: City, item: QueueItem) {
     };
   }
   if (p.isHuman) note(g, `${city.name} completes ${b.name}.`, b.wonder || b.project ? "good" : "info", true);
-  else if (b.wonder) note(g, `${civName(p)} completes ${b.name}.`, "info", true);
+  else if (b.wonder) {
+    const you = g.players.find((o) => o.isHuman);
+    const met = !!you && (you.id === p.id || you.met.includes(p.id));
+    note(g, met ? `${civLabel(p)} ${civVerb(p, "completes", "complete")} ${b.name}.` : `${b.name} has been completed in a far-off land.`, "info", true);
+  }
 }
 
 function grantFreeTech(g: Game, p: Player) {
@@ -1488,7 +1523,8 @@ export function makePeace(g: Game, a: Player, b: Player) {
   const until = g.turn + 10;
   a.truceUntil[b.id] = until;
   b.truceUntil[a.id] = until;
-  note(g, `${civName(a)} and ${civName(b)} make peace.`, "info", true);
+  g.demands = (g.demands ?? []).filter((d) => !((d.fromId === a.id && d.toId === b.id) || (d.fromId === b.id && d.toId === a.id)));
+  note(g, `${civLabel(a)} and ${civLabel(b)} make peace.`, "info", true);
 }
 
 export function declareWar(g: Game, a: Player, b: Player): string {
@@ -1511,7 +1547,7 @@ export function declareWar(g: Game, a: Player, b: Player): string {
   });
   a.luxDeals = a.luxDeals.filter((d) => d.otherId !== b.id);
   b.luxDeals = b.luxDeals.filter((d) => d.otherId !== a.id);
-  note(g, `${civName(a)} declares war on ${civName(b)}.`, "war", true);
+  note(g, `${civLabel(a)} ${civVerb(a, "declares", "declare")} war on ${civLabel(b)}.`, "war", true);
   const humanSide = a.isHuman ? a : b.isHuman ? b : null;
   const foe = humanSide === a ? b : a;
   if (humanSide) {
@@ -1866,8 +1902,21 @@ export function refreshPlayer(g: Game, p: Player) {
     const def = UNITS[u.kind];
     const tile = at(g, u.q, u.r);
     u.embarked = !!tile && !!def && def.domain === "land" && isWater(tile);
-    u.moves = u.embarked ? 1 : (def?.moves ?? 2);
+    u.moves = u.embarked ? 1 : (def?.moves ?? 2) + (u.promo.includes("march") ? 1 : 0);
     u.marched = false;
+    if (p.isHuman && u.gotoQ !== undefined && u.gotoR !== undefined && !u.sleep && u.moves > 0) {
+      const before = `${u.q},${u.r}`;
+      orderUnit(g, u.id, u.gotoQ, u.gotoR);
+      const live = g.units.find((x) => x.id === u.id);
+      if (live && `${live.q},${live.r}` === before) {
+        live.stuck = (live.stuck ?? 0) + 1;
+        if ((live.stuck ?? 0) >= 1) {
+          live.stuck = 0;
+          const alt = neighborsOf(g, live.q, live.r).find((t) => t.elev !== "mountain" && t.terrain !== "ocean");
+          if (alt && live.gotoQ !== undefined && live.gotoR !== undefined) orderUnit(g, live.id, live.gotoQ, live.gotoR);
+        }
+      } else if (live) live.stuck = 0;
+    }
     if (u.sleep && tile) {
       const threat = neighborsOf(g, u.q, u.r).some((n) => {
         if (unitsAt(g, n.q, n.r).some((o) => isMil(o) && isHostile(g, u.ownerId, o.ownerId))) return true;

@@ -2,7 +2,7 @@ import { availableTechs, policyReady } from "./model";
 import type { Game, Player } from "./types";
 
 export interface Decision {
-  kind: "unit" | "research" | "city" | "join" | "faction" | "institution" | "policy" | "crisis" | "regime" | "faith";
+  kind: "event" | "unit" | "research" | "city" | "promo" | "join" | "faction" | "institution" | "policy" | "crisis" | "regime" | "faith";
   id: string;
   button: string;
   prompt: string;
@@ -23,16 +23,12 @@ function unitNeeds(g: Game, id: string, unitId: string): boolean {
 }
 
 export function nextDecision(g: Game, p: Player, skip: GuideSkip): Decision | null {
-  const units = g.units.filter((u) => unitNeeds(g, p.id, u.id)).sort((a, b) => a.id.localeCompare(b.id));
-  if (units[0]) {
-    const u = units[0];
-    return {
-      kind: "unit",
-      id: u.id,
-      button: units.length > 1 ? `Unit needs orders (${units.length})` : "Unit needs orders",
-      prompt: "Unit needs orders.",
-      advice: "",
-    };
+  if (g.ruinPick) {
+    return { kind: "event", id: "ruin", button: "Make a decision", prompt: "Make a decision.", advice: "A ruin is waiting for a choice." };
+  }
+  const demand = (g.offers ?? []).find((o) => o.toId === p.id);
+  if (demand) {
+    return { kind: "event", id: demand.id, button: "Make a decision", prompt: "Make a decision.", advice: demand.text };
   }
   if (!p.research && availableTechs(p).length > 0) {
     return {
@@ -52,6 +48,21 @@ export function nextDecision(g: Game, p: Player, skip: GuideSkip): Decision | nu
       prompt: `What should ${idle[0].name} build?`,
       advice: "",
     };
+  }
+  const units = g.units.filter((u) => unitNeeds(g, p.id, u.id)).sort((a, b) => a.id.localeCompare(b.id));
+  if (units[0]) {
+    const u = units[0];
+    return {
+      kind: "unit",
+      id: u.id,
+      button: units.length > 1 ? `Unit needs orders (${units.length})` : "Unit needs orders",
+      prompt: "Unit needs orders.",
+      advice: "",
+    };
+  }
+  const promo = g.units.find((u) => u.ownerId === p.id && u.promoReady);
+  if (promo) {
+    return { kind: "promo", id: promo.id, button: "Promotion available", prompt: "Promotion available.", advice: "" };
   }
   const join = (g.pending ?? []).find((j) => g.cities.find((c) => c.id === j.cityId)?.ownerId === p.id);
   if (join) {

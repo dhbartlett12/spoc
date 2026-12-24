@@ -105,6 +105,9 @@ export interface Unit {
   marched: boolean;
   auto?: boolean;
   stuck?: number;
+  gotoQ?: number;
+  gotoR?: number;
+  promoReady?: boolean;
 }
 
 export interface City {
@@ -473,6 +476,8 @@ export interface Ledger {
   unitUpkeep: number;
   bldgUpkeep: number;
   interest: number;
+  roadUpkeep: number;
+  courtUpkeep: number;
   rate: number;
   net: number;
   prodMod: number;

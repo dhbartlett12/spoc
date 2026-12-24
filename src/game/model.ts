@@ -748,6 +748,18 @@ export function cityStrength(g: Game, city: City): number {
   return Math.max(6, Math.round(s));
 }
 
+export function roadBill(g: Game, p: Player): number {
+  return Math.floor(g.tiles.filter((t) => t.ownerId === p.id && t.road).length / 4);
+}
+
+export function courtBill(g: Game, p: Player): number {
+  const cities = citiesOf(g, p.id);
+  const pop = cities.reduce((s, c) => s + c.pop, 0);
+  const era = g.turn >= 261 ? 4 : g.turn >= 216 ? 3 : g.turn >= 171 ? 2 : g.turn >= 121 ? 2 : 1;
+  const bodies = (p as Player & { mind?: { bodies: { funded: number }[] } }).mind?.bodies ?? [];
+  return Math.round(cities.length * era + pop * (g.turn >= 171 ? 0.12 : 0.06) + bodies.filter((b) => b.funded > 0).length + Math.max(0, p.gold - 420) * 0.08);
+}
+
 export function forecast(g: Game, p: Player, tax: Tax = p.tax, stance: Stance = p.stance): Ledger {
   const mods = gatherMods(g, p);
   const cities = citiesOf(g, p.id);
@@ -855,10 +867,12 @@ export function forecast(g: Game, p: Player, tax: Tax = p.tax, stance: Stance = 
   let interest = p.debt > 0 ? Math.max(1, Math.round(Math.min(p.debt, 480) * rate)) : 0;
   if (p.gold < 20 && afterInflation > 0) interest = Math.min(interest, Math.max(0, Math.floor(afterInflation * 0.25)));
   if (p.gold < 15 && afterInflation > unitUpkeep + interest) {
-    const room = Math.max(0, afterInflation - unitUpkeep - interest - 2);
+    const room = Math.max(0, afterInflation - unitUpkeep - interest - roadBill(g, p) - courtBill(g, p) - 2);
     if (bldgUpkeep > room) bldgUpkeep = room;
   }
-  const net = afterInflation - unitUpkeep - bldgUpkeep - interest;
+  const roadUpkeep = roadBill(g, p);
+  const courtUpkeep = courtBill(g, p);
+  const net = afterInflation - unitUpkeep - bldgUpkeep - interest - roadUpkeep - courtUpkeep;
 
   const effects: string[] = [];
   if (p.order.unrest > 60) effects.push("Unrest over 60: growth and production reduced.");
@@ -904,6 +918,8 @@ export function forecast(g: Game, p: Player, tax: Tax = p.tax, stance: Stance = 
     unitUpkeep,
     bldgUpkeep,
     interest,
+    roadUpkeep,
+    courtUpkeep,
     rate,
     net,
     prodMod: prodM,

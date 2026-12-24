@@ -10,7 +10,7 @@ interface Cam {
   z: number;
 }
 
-const SCALE = 0.8;
+const SCALE = 2;
 const CHUNK = 8;
 const OVERLAP = 4;
 const textures = new Map<string, { data: Uint8ClampedArray; w: number; h: number }>();
@@ -50,11 +50,10 @@ function groundKind(t: Tile): string {
   if (t.terrain === "lake") return "lake";
   if (t.terrain === "ocean") return "ocean";
   if (t.terrain === "coast") return "coast";
-  if (t.elev === "mountain" || t.feature === "ice") return "mountain";
+  if (t.feature === "ice") return "snow";
   if (t.feature === "marsh") return "marsh";
   if (t.feature === "jungle") return "jungle";
   if (t.feature === "forest") return "forestfloor";
-  if (t.elev === "hill") return t.terrain === "desert" ? "desert" : t.terrain === "tundra" || t.terrain === "snow" ? "tundra" : "hill";
   return t.terrain;
 }
 
@@ -126,22 +125,8 @@ function paintTexture(kind: string, variant: number): HTMLCanvasElement {
     }
   }
   if (kind === "forestfloor" || kind === "jungle") {
-    const dark = kind === "jungle" ? "#123820" : "#1c3e1a";
-    const mid = kind === "jungle" ? "#2f7a3a" : "#3d6e30";
-    const lit = kind === "jungle" ? "#4c9a48" : "#5a8a3c";
-    for (let i = 0; i < 220; i++) {
-      const x = hash(i * 5 + variant * 17) * 128;
-      const y = hash(i * 9 + variant * 3) * 128;
-      const rad = 1.4 + hash(i + variant) * 1.6;
-      ctx.fillStyle = dark;
-      ctx.beginPath();
-      ctx.arc(x + 0.6, y + 0.7, rad, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = hash(i * 2 + variant) > 0.45 ? lit : mid;
-      ctx.beginPath();
-      ctx.arc(x, y, rad * 0.82, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.fillStyle = kind === "jungle" ? "#1a4630" : "#244820";
+    ctx.fillRect(0, 0, 128, 128);
   }
   if (kind === "hill") {
     for (let i = 0; i < 18; i++) {
@@ -316,7 +301,7 @@ function paintView(g: Game, you: Player, minX: number, minY: number, worldW: num
   const ctx = canvas.getContext("2d")!;
   const img = ctx.createImageData(w, h);
   const out = img.data;
-  const reach = HEX_SIZE * 1.18;
+  const band = HEX_SIZE * 0.22;
   const prepared = new Map<number, Prep>();
   const edgeN = new Float32Array(w * h);
   for (let py = 0; py < h; py++) {
@@ -337,30 +322,30 @@ function paintView(g: Game, you: Player, minX: number, minY: number, worldW: num
     const wy = minY + (py + 0.5) / SCALE;
     for (let px = 0; px < w; px++) {
       const wx = minX + (px + 0.5) / SCALE;
-      const home = pixelToHex(wx, wy, HEX_SIZE);
-      const nEdge = edgeN[py * w + px];
-      let wr = 0;
-      let wg = 0;
-      let wb = 0;
-      let ws = 0;
-      let waterW = 0;
-      let landW = 0;
-      for (let k = -1; k < 6; k++) {
-        const q = k < 0 ? home.q : home.q + DIRS[k][0];
-        const r = k < 0 ? home.r : home.r + DIRS[k][1];
-        const tile = lookup(q, r);
+      const warpX = (fbm(wx * 0.035, wy * 0.035) - 0.5) * HEX_SIZE * 0.38;
+      const warpY = (fbm(wx * 0.035 + 17, wy * 0.035 + 9) - 0.5) * HEX_SIZE * 0.38;
+      const home = pixelToHex(wx + warpX, wy + warpY, HEX_SIZE);
+      const owner = lookup(home.q, home.r);
+      let near: Prep | null = null;
+      let nearD = Infinity;
+      let ownerD = owner ? Math.hypot(wx + warpX - owner.cx, wy + warpY - owner.cy) : 0;
+      for (let k = 0; k < 6; k++) {
+        const tile = lookup(home.q + DIRS[k][0], home.r + DIRS[k][1]);
         if (!tile) continue;
-        const dist = Math.hypot(wx - tile.cx, wy - tile.cy) + (nEdge - 0.5) * HEX_SIZE * 0.48;
-        let wgt = 1 - dist / reach;
-        if (wgt <= 0) continue;
-        wgt = wgt * wgt * (3 - 2 * wgt);
+        const d = Math.hypot(wx + warpX - tile.cx, wy + warpY - tile.cy);
+        if (d < nearD) {
+          nearD = d;
+          near = tile;
+        }
+      }
+      const sample = (tile: Prep) => {
         let cr = 20;
         let cg = 28;
         let cb = 22;
         if (tile.vis > 0) {
           const packed = tex(tile.kind, tile.variant);
-          const sx = wx * 0.085 + tile.ox;
-          const sy = wy * 0.085 + tile.oy;
+          const sx = wx * 0.55 + tile.ox;
+          const sy = wy * 0.55 + tile.oy;
           let u = (sx * tile.rotc - sy * tile.rots) % packed.w;
           let v = (sx * tile.rots + sy * tile.rotc) % packed.h;
           if (u < 0) u += packed.w;
@@ -369,27 +354,33 @@ function paintView(g: Game, you: Player, minX: number, minY: number, worldW: num
           cr = packed.data[i] * tile.shade;
           cg = packed.data[i + 1] * tile.shade;
           cb = packed.data[i + 2] * tile.shade;
-          if (tile.elev === "hill" || tile.elev === "mountain") {
-            const lx = (wx - tile.cx) / HEX_SIZE;
-            const ly = (wy - tile.cy) / HEX_SIZE;
-            const light = -lx * 0.42 - ly * 0.62;
-            const amt = tile.elev === "mountain" ? 34 : 18;
-            cr += light * amt;
-            cg += light * amt * 0.92;
-            cb += light * amt * 0.78;
-            if (tile.elev === "mountain") {
-              cr = cr * 0.72 + 118;
-              cg = cg * 0.72 + 112;
-              cb = cb * 0.7 + 104;
-            }
-          }
         }
+        return [cr, cg, cb] as const;
+      };
+      let wr = 0;
+      let wg = 0;
+      let wb = 0;
+      let ws = 0;
+      let waterW = 0;
+      let landW = 0;
+      const add = (tile: Prep | null, wgt: number) => {
+        if (!tile || wgt <= 0) return;
+        const [cr, cg, cb] = sample(tile);
         wr += cr * wgt;
         wg += cg * wgt;
         wb += cb * wgt;
         ws += wgt;
         if (tile.vis > 0 && tile.water) waterW += wgt;
         else if (tile.vis > 0) landW += wgt;
+      };
+      const gap = near ? nearD - ownerD : band;
+      if (owner && near && gap < band && owner.kind !== near.kind) {
+        const t = Math.max(0, Math.min(1, gap / band));
+        const s = t * t * (3 - 2 * t);
+        add(owner, 0.35 + s * 0.65);
+        add(near, 0.65 - s * 0.65);
+      } else {
+        add(owner, 1);
       }
       const o = (py * w + px) * 4;
       if (ws <= 0) {
@@ -402,16 +393,19 @@ function paintView(g: Game, you: Player, minX: number, minY: number, worldW: num
       let rr = wr / ws;
       let gg = wg / ws;
       let bb = wb / ws;
-      if (waterW > 0.05 && landW > 0.05) {
-        const foam = Math.max(0, 1 - Math.abs(waterW - landW) * 1.7);
-        rr = rr * (1 - foam * 0.4) + 232 * foam * 0.4;
-        gg = gg * (1 - foam * 0.36) + 236 * foam * 0.36;
-        bb = bb * (1 - foam * 0.26) + 220 * foam * 0.26;
-        if (landW >= waterW) {
-          rr = rr * 0.8 + 214 * 0.2;
-          gg = gg * 0.82 + 190 * 0.18;
-          bb = bb * 0.88 + 132 * 0.12;
-        }
+      if (waterW > 0.02 && landW > 0.02) {
+        const shore = waterW / (waterW + landW);
+        rr = rr * (1 - shore * 0.35) + 78 * shore * 0.35;
+        gg = gg * (1 - shore * 0.35) + 168 * shore * 0.35;
+        bb = bb * (1 - shore * 0.25) + 196 * shore * 0.25;
+        const foam = Math.max(0, 1 - Math.abs(shore - 0.5) * 6);
+        rr = rr * (1 - foam) + 236 * foam;
+        gg = gg * (1 - foam) + 244 * foam;
+        bb = bb * (1 - foam) + 236 * foam;
+      } else if (waterW > landW) {
+        rr *= 0.82;
+        gg *= 0.88;
+        bb = Math.min(255, bb * 0.92 + 8);
       }
       out[o] = rr;
       out[o + 1] = gg;
@@ -449,7 +443,7 @@ export function drawGround(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, vie
   const cq1 = Math.floor((maxQ + 1) / CHUNK);
   const cr0 = Math.floor((minR - 1) / CHUNK);
   const cr1 = Math.floor((maxR + 1) / CHUNK);
-  ctx.imageSmoothingEnabled = false;
+  ctx.imageSmoothingEnabled = true;
   const live = new Set<string>();
   for (let cr = cr0; cr <= cr1; cr++) {
     for (let cq = cq0; cq <= cq1; cq++) {

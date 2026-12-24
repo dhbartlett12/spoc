@@ -41,7 +41,7 @@ Terrain is painted as one blended ground, with no hex outlines unless the Grid b
 
 ## How a turn feels
 
-Pick a tribe. Every people starts in its own folk rite. Catholic, Orthodox, Hindu, Confucian, and Islamic practice are adopted later from the Faiths screen. The **Start Game** button stays on screen while you scroll the list. You begin with a settler and a warrior among related neighbors. Found a city on fresh water. Right-drag the map to pan, scroll to zoom, click a unit and then a destination.
+Pick a tribe. Every people starts in its own folk rite. Catholic, Orthodox, Hindu, Confucian, and Islamic practice are adopted later from the Faiths screen. The **Start Game** button stays on screen while you scroll the list. You begin with a settler and a warrior among related neighbors. Found a city on fresh water. Drag the map to pan and scroll to zoom. Right click selects a unit, city, or tile. Left click moves the selected unit. Enter moves to the next thing that needs orders, or ends the turn.
 
 **Enter** or **Next Turn** does not skip work. The button names the next decision: a unit, research, city production, an incorporation, a faction, an institution, a creed, or a crisis. The line under the top bar is the plain status. For the first 20 turns a separate objective line names the next goal.
 

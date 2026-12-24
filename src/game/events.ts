@@ -102,7 +102,7 @@ export function finishCampQuest(g: Game, p: Player, q: number, r: number) {
 }
 
 export function spawnNearCamp(g: Game) {
-  if (g.turn !== 10) return;
+  if (g.turn < 8 || g.turn > 12) return;
   const you = human(g);
   const home = citiesOf(g, you.id)[0];
   if (!home) return;

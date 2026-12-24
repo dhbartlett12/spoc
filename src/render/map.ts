@@ -40,6 +40,7 @@ export interface DrawOpts {
   worked?: Set<number>;
   yields?: boolean;
   labels?: boolean;
+  path?: { q: number; r: number }[];
 }
 
 const KEY = (q: number, r: number) => (q + 512) * 1024 + (r + 512);
@@ -91,8 +92,8 @@ function seenRes(p: Player, t: Tile) {
 }
 
 export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: DrawOpts) {
-  const w = ctx.canvas.width;
-  const h = ctx.canvas.height;
+  const w = ctx.canvas.clientWidth || ctx.canvas.width;
+  const h = ctx.canvas.clientHeight || ctx.canvas.height;
   const sky = ctx.createLinearGradient(0, 0, 0, h);
   sky.addColorStop(0, "#1a2218");
   sky.addColorStop(1, "#0e1410");
@@ -122,26 +123,18 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
       continue;
     }
     if (isWater(t)) {
-      const shimmer = 0.07 + 0.05 * Math.sin(now / 700 + t.q * 0.7 + t.r * 0.4);
-      ctx.fillStyle = `rgba(230, 246, 250, ${shimmer})`;
-      ctx.fillRect(x - r * 0.35, y - r * 0.12 + Math.sin(now / 900 + t.r) * 2, r * 0.62, 1.3);
-      if (t.terrain === "coast") {
-        ctx.strokeStyle = "rgba(236, 246, 248, 0.7)";
-        ctx.lineWidth = Math.max(1.2, 1.6 * cam.z);
-        for (let i = 0; i < 6; i++) {
-          const n = step(g, t, i);
-          if (!n || n.terrain === "ocean" || n.terrain === "coast" || n.terrain === "lake") continue;
-          const a0 = (Math.PI / 180) * (60 * i - 30);
-          const a1 = (Math.PI / 180) * (60 * (i + 1) - 30);
-          ctx.beginPath();
-          ctx.moveTo(x + r * 0.86 * Math.cos(a0), y + r * 0.86 * Math.sin(a0));
-          ctx.lineTo(x + r * 0.86 * Math.cos(a1), y + r * 0.86 * Math.sin(a1));
-          ctx.stroke();
-        }
+      ctx.strokeStyle = "rgba(220, 236, 242, 0.16)";
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 3; i++) {
+        const yy = y - 4 * cam.z + i * 4 * cam.z;
+        ctx.beginPath();
+        ctx.moveTo(x - 6 * cam.z, yy);
+        ctx.lineTo(x + 5 * cam.z, yy + 0.6 * cam.z);
+        ctx.stroke();
       }
     }
     drawImprovement(ctx, t, x, y, r, cam.z);
-    if (vis >= 1 && t.resource && seenRes(you, t)) drawResource(ctx, t.resource, x - r * 0.18, y + r * 0.12, Math.max(10, r * 0.55));
+    if (vis >= 1 && t.resource && seenRes(you, t)) drawResource(ctx, t.resource, x - r * 0.18, y + r * 0.12, Math.max(13, r * 0.72));
     if (vis >= 1 && g.camps.some((c) => c.q === t.q && c.r === t.r)) {
       ctx.strokeStyle = "#6b4423";
       ctx.lineWidth = Math.max(1.2, 1.6 * cam.z);
@@ -167,8 +160,8 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
       ctx.fill();
     }
     if (t.road) {
-      ctx.strokeStyle = "rgba(122, 86, 48, 0.92)";
-      ctx.lineWidth = Math.max(2, 2.8 * cam.z);
+      ctx.strokeStyle = "#2a1c10";
+      ctx.lineWidth = Math.max(3.4, 4.2 * cam.z);
       ctx.lineCap = "round";
       let linked = false;
       for (let i = 0; i < 6; i++) {
@@ -187,6 +180,19 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
         ctx.beginPath();
         ctx.moveTo(x - r * 0.34, y + r * 0.1);
         ctx.quadraticCurveTo(x, y - r * 0.04, x + r * 0.34, y + r * 0.02);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = "#e6c98a";
+      ctx.lineWidth = Math.max(1.6, 2.1 * cam.z);
+      for (let i = 0; i < 6; i++) {
+        const n = step(g, t, i);
+        if (!n || (!n.road && !g.cities.some((c) => c.q === n.q && c.r === n.r))) continue;
+        const np = hexToPixel(n.q, n.r);
+        const nx = (np.x - cam.x) * cam.z + w / 2;
+        const ny = (np.y - cam.y) * cam.z + h / 2;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo((x + nx) / 2, (y + ny) / 2);
         ctx.stroke();
       }
     }
@@ -251,6 +257,19 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
       ctx.stroke();
     }
   }
+  if (opts.path && opts.path.length) {
+    ctx.strokeStyle = "rgba(246, 241, 228, 0.9)";
+    ctx.lineWidth = Math.max(2, 2.4 * cam.z);
+    ctx.beginPath();
+    opts.path.forEach((step, i) => {
+      const p = hexToPixel(step.q, step.r);
+      const x = (p.x - cam.x) * cam.z + w / 2;
+      const y = (p.y - cam.y) * cam.z + h / 2;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  }
   type Piece = { y: number; draw: () => void };
   const pieces: Piece[] = [];
   const later: Piece[] = [];
@@ -262,7 +281,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
     const y = (p.y - cam.y) * cam.z + h / 2;
     if (x < -r * 3 || y < -r * 3 || x > w + r * 3 || y > h + r * 3) continue;
     const cityHere = g.cities.some((c) => c.q === t.q && c.r === t.r);
-    if (!cityHere && (t.elev === "hill" || t.elev === "mountain") && t.feature !== "forest" && t.feature !== "jungle") {
+    if (!cityHere && (t.elev === "hill" || t.elev === "mountain")) {
       const seed = (t.q * 13 + t.r * 7) & 15;
       pieces.push({
         y: t.elev === "mountain" ? y + 6 : y,
@@ -271,7 +290,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
             drawRange(ctx, g, t, x, y, r, cam.z, "mountain");
             return;
           }
-          if (t.elev === "hill" && t.feature !== "forest" && t.feature !== "jungle") {
+          if (t.elev === "hill") {
             drawRange(ctx, g, t, x, y, r, cam.z, "hill");
             return;
           }
@@ -372,6 +391,16 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
   }
   pieces.sort((a, b) => a.y - b.y);
   for (const piece of pieces) piece.draw();
+  for (const t of g.tiles) {
+    const vis = you.vis[t.i] ?? 0;
+    if (vis < 1 || (t.feature !== "forest" && t.feature !== "jungle")) continue;
+    if (g.cities.some((c) => c.q === t.q && c.r === t.r)) continue;
+    const p = hexToPixel(t.q, t.r);
+    const x = (p.x - cam.x) * cam.z + w / 2;
+    const y = (p.y - cam.y) * cam.z + h / 2;
+    if (x < -r * 2 || y < -r * 2 || x > w + r * 2 || y > h + r * 2) continue;
+    drawCanopy(ctx, t, x, y, r, cam.z);
+  }
   const riverMask = new Map<number, number>();
   for (const t of g.tiles) if (t.riverEdges) riverMask.set(t.i, fillRiver(t.riverEdges));
   for (const t of g.tiles) {
@@ -507,6 +536,15 @@ function drawCity(ctx: CanvasRenderingContext2D, g: Game, c: City, x: number, y:
   ctx.globalAlpha = rise >= 1 ? 1 : Math.min(1, 0.2 + t * 1.05);
   ctx.drawImage(img, x - (wdt * scale) / 2, y - hgt * scale + hexW * 0.28, wdt * scale, hgt * scale);
   ctx.restore();
+  if (rise >= 1) {
+    const roofs = 4 + band * 2;
+    for (let i = 0; i < roofs; i++) {
+      const ox = ((i * 17 + c.pop * 3) % 11) / 11 - 0.5;
+      const oy = ((i * 9 + c.q) % 7) / 7;
+      ctx.fillStyle = i % 2 ? "#8a4030" : "#c4a36a";
+      ctx.fillRect(x + ox * wdt * 0.42, y - hgt * 0.28 + oy * hgt * 0.22, Math.max(2, wdt * 0.08), Math.max(2, hgt * 0.07));
+    }
+  }
   if (z > 0.55 && era !== "tribal") {
     const puff = ((now / 900) % 1);
     ctx.fillStyle = `rgba(230,230,230,${0.22 * (1 - puff)})`;
@@ -614,22 +652,29 @@ function drawSettle(ctx: CanvasRenderingContext2D, settle: { q: number; r: numbe
 function drawImprovement(ctx: CanvasRenderingContext2D, t: Tile, x: number, y: number, r: number, z: number) {
   if (!t.improvement || t.pillaged) return;
   if (t.improvement === "farm" || t.improvement === "irrigation" || t.improvement === "plantation") {
-    const tones = t.improvement === "plantation" ? ["#4e7a32", "#3d6428", "#628a3a"] : ["#c4a24a", "#a88838", "#d4b45a"];
+    const tones = t.improvement === "plantation" ? ["#2f6a28", "#1e4a1c", "#3d7a30"] : ["#f0d060", "#c49220", "#ffe08a"];
+    ctx.strokeStyle = "#2a1c10";
+    ctx.lineWidth = Math.max(1, 1.2 * z);
     for (let row = 0; row < 3; row++) {
       for (let col = 0; col < 3; col++) {
         ctx.fillStyle = tones[(row + col) % 3];
-        ctx.fillRect(x - r * 0.42 + col * r * 0.28, y - r * 0.28 + row * r * 0.2, r * 0.24, r * 0.16);
+        ctx.fillRect(x - r * 0.46 + col * r * 0.3, y - r * 0.32 + row * r * 0.22, r * 0.26, r * 0.18);
+        ctx.strokeRect(x - r * 0.46 + col * r * 0.3, y - r * 0.32 + row * r * 0.22, r * 0.26, r * 0.18);
       }
     }
   } else if (t.improvement === "mine" || t.improvement === "quarry") {
-    ctx.fillStyle = "#6d6458";
+    ctx.fillStyle = "#d9d0c0";
+    ctx.strokeStyle = "#1a140e";
+    ctx.lineWidth = Math.max(1.4, 1.8 * z);
     ctx.beginPath();
-    ctx.moveTo(x - 6 * z, y + 4 * z);
-    ctx.lineTo(x, y - 6 * z);
-    ctx.lineTo(x + 7 * z, y + 4 * z);
+    ctx.moveTo(x - 9 * z, y + 6 * z);
+    ctx.lineTo(x, y - 9 * z);
+    ctx.lineTo(x + 10 * z, y + 6 * z);
+    ctx.closePath();
     ctx.fill();
+    ctx.stroke();
     ctx.fillStyle = "#2a2118";
-    ctx.fillRect(x - 2 * z, y, 4 * z, 4 * z);
+    ctx.fillRect(x - 3 * z, y, 6 * z, 6 * z);
   } else if (t.improvement === "pasture") {
     ctx.strokeStyle = "rgba(90, 64, 32, 0.85)";
     ctx.lineWidth = Math.max(1, 1.2 * z);
@@ -763,6 +808,13 @@ function drawResource(ctx: CanvasRenderingContext2D, id: string, x: number, y: n
   const kind = RESOURCES[id]?.kind;
   ctx.save();
   ctx.translate(x, y);
+  ctx.fillStyle = "rgba(244, 234, 215, 0.92)";
+  ctx.strokeStyle = "#1a140e";
+  ctx.lineWidth = Math.max(1.4, s * 0.08);
+  ctx.beginPath();
+  ctx.arc(0, 0, s * 0.62, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
   ctx.fillStyle = kind === "luxury" ? "rgba(196, 154, 64, 0.55)" : kind === "strategic" ? "rgba(70, 78, 88, 0.5)" : "rgba(62, 107, 50, 0.35)";
   ctx.beginPath();
   ctx.ellipse(0, s * 0.28, s * 0.7, s * 0.28, 0, 0, Math.PI * 2);
@@ -826,6 +878,29 @@ function step(g: Game, t: Tile, i: number) {
   return at(g, t.q + d[0], t.r + d[1]);
 }
 
+function drawCanopy(ctx: CanvasRenderingContext2D, t: Tile, x: number, y: number, r: number, z: number) {
+  const jungle = t.feature === "jungle";
+  const crowns = 150;
+  ctx.save();
+  for (let i = 0; i < crowns; i++) {
+    const hx = featHash(t.q, t.r, i + 1);
+    const hy = featHash(t.q, t.r, i + 40);
+    const px = x + (hx - 0.5) * r * 1.7;
+    const py = y + (hy - 0.5) * r * 1.85;
+    if (Math.hypot(px - x, py - y) > r * 1.12) continue;
+    const rad = (1.5 + featHash(t.q, t.r, i + 80) * 1.4) * Math.max(1, z);
+    ctx.fillStyle = jungle ? "#123820" : "#1a3c18";
+    ctx.beginPath();
+    ctx.arc(px + 0.7 * z, py + 0.8 * z, rad, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = jungle ? (i % 3 ? "#2f7a42" : "#3d9150") : (i % 3 ? "#3f7340" : "#528a48");
+    ctx.beginPath();
+    ctx.arc(px - 0.35 * z, py - 0.35 * z, rad * 0.78, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function drawRange(ctx: CanvasRenderingContext2D, g: Game, t: Tile, x: number, y: number, r: number, z: number, kind: "mountain" | "hill") {
   let mask = 0;
   let linked = 0;
@@ -838,61 +913,106 @@ function drawRange(ctx: CanvasRenderingContext2D, g: Game, t: Tile, x: number, y
     }
   }
   const tall = kind === "mountain";
-  const base = tall ? "#8d8374" : "#8eaa4e";
-  const lit = tall ? "#d9d0c0" : "#d5e08a";
-  const shade = tall ? "#4e463c" : "#4d6828";
-  ctx.fillStyle = tall ? "#7a7166" : "#86a448";
-  ctx.beginPath();
-  ctx.ellipse(x + 2 * z, y + r * 0.12, r * 0.78, r * 0.42, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = tall ? "#cfc6b6" : "#c5d67a";
-  ctx.beginPath();
-  ctx.ellipse(x - r * 0.16, y - r * 0.08, r * 0.42, r * 0.24, -0.4, 0, Math.PI * 2);
-  ctx.fill();
-  for (let i = 0; i < 6; i++) {
-    if ((mask & (1 << i)) === 0) continue;
-    const a = (Math.PI / 180) * (60 * i);
-    const mx = x + Math.cos(a) * r * 0.7;
-    const my = y + Math.sin(a) * r * 0.7;
-    ctx.fillStyle = tall ? "#6e665c" : "#73943e";
-    ctx.beginPath();
-    ctx.ellipse(mx, my, r * 0.46, r * 0.28, a, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  const peaks = linked === 0 ? 3 : 3 + (linked > 3 ? 1 : 0);
-  for (let i = 0; i < peaks; i++) {
-    const h = featHash(t.q, t.r, i + 3);
-    const px = x + (h - 0.5) * r * 0.62;
-    const py = y + (featHash(t.q, t.r, i + 9) - 0.4) * r * 0.38;
-    const ph = (tall ? 22 : 9) * z * (linked >= 3 ? 1.12 : 1) * (0.88 + h * 0.24);
-    const pw = ph * (tall ? 0.9 : 1.2);
-    ctx.fillStyle = shade;
-    ctx.beginPath();
-    ctx.moveTo(px - pw * 0.15, py + ph * 0.15);
-    ctx.lineTo(px + pw * 0.55, py + ph * 0.2);
-    ctx.lineTo(px + pw * 0.2, py - ph);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = base;
-    ctx.beginPath();
-    ctx.moveTo(px - pw * 0.55, py + ph * 0.18);
-    ctx.lineTo(px + pw * 0.15, py + ph * 0.15);
-    ctx.lineTo(px + pw * 0.2, py - ph);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = lit;
-    ctx.beginPath();
-    ctx.moveTo(px - pw * 0.55, py + ph * 0.18);
-    ctx.lineTo(px - pw * 0.1, py - ph * 0.15);
-    ctx.lineTo(px + pw * 0.2, py - ph);
-    ctx.closePath();
-    ctx.fill();
-    if (tall && linked >= 2 && i === 0) {
-      ctx.fillStyle = "#f4f7f8";
+  if (!tall) {
+    const mounds = 2 + (linked > 1 ? 1 : 0);
+    for (let i = 0; i < mounds; i++) {
+      const ox = (featHash(t.q, t.r, i + 2) - 0.5) * r * 0.55;
+      const oy = (featHash(t.q, t.r, i + 8) - 0.4) * r * 0.35;
+      ctx.fillStyle = "rgba(48, 62, 28, 0.16)";
       ctx.beginPath();
-      ctx.moveTo(px - pw * 0.12, py - ph * 0.62);
-      ctx.lineTo(px + pw * 0.2, py - ph);
-      ctx.lineTo(px + pw * 0.32, py - ph * 0.58);
+      ctx.ellipse(x + ox + 4 * z, y + oy + 5 * z, r * (0.48 + featHash(t.q, t.r, i) * 0.18), r * 0.26, featHash(t.q, t.r, i + 3) - 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255, 246, 200, 0.16)";
+      ctx.beginPath();
+      ctx.ellipse(x + ox - 3 * z, y + oy - 3 * z, r * 0.28, r * 0.12, -0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (let i = 0; i < 6; i++) {
+      if ((mask & (1 << i)) === 0) continue;
+      const a = (Math.PI / 180) * (60 * i);
+      ctx.fillStyle = "rgba(48, 62, 28, 0.22)";
+      ctx.beginPath();
+      ctx.ellipse(x + Math.cos(a) * r * 0.62, y + Math.sin(a) * r * 0.62, r * 0.28, r * 0.14, a, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    return;
+  }
+  ctx.fillStyle = "rgba(92, 84, 72, 0.28)";
+  ctx.beginPath();
+  ctx.ellipse(x + 2 * z, y + r * 0.28, r * 0.55, r * 0.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const spots: { px: number; py: number; h: number }[] = [];
+  if (linked === 0) {
+    spots.push({ px: x, py: y - r * 0.06, h: 1.05 });
+    spots.push({ px: x - r * 0.28, py: y + r * 0.1, h: 0.7 });
+    spots.push({ px: x + r * 0.26, py: y + r * 0.12, h: 0.62 });
+  } else {
+    spots.push({ px: x + (featHash(t.q, t.r, 1) - 0.5) * r * 0.2, py: y - r * 0.08, h: linked >= 2 ? 1.2 : 0.95 });
+    for (let i = 0; i < 6; i++) {
+      if ((mask & (1 << i)) === 0) continue;
+      const a = (Math.PI / 180) * (60 * i);
+      const ex = x + Math.cos(a) * r * 0.95;
+      const ey = y + Math.sin(a) * r * 0.95;
+      ctx.fillStyle = "rgba(92, 84, 72, 0.55)";
+      ctx.beginPath();
+      ctx.moveTo(x - Math.sin(a) * r * 0.22, y + Math.cos(a) * r * 0.16);
+      ctx.lineTo(ex - Math.sin(a) * r * 0.18, ey + Math.cos(a) * r * 0.12);
+      ctx.lineTo(ex + Math.sin(a) * r * 0.18, ey - Math.cos(a) * r * 0.12);
+      ctx.lineTo(x + Math.sin(a) * r * 0.22, y - Math.cos(a) * r * 0.16);
+      ctx.closePath();
+      ctx.fill();
+      spots.push({
+        px: x + Math.cos(a) * r * 0.42 + (featHash(t.q, t.r, i + 4) - 0.5) * r * 0.22,
+        py: y + Math.sin(a) * r * 0.36,
+        h: 0.62 + featHash(t.q, t.r, i + 6) * 0.46,
+      });
+    }
+  }
+  spots.sort((a, b) => a.py - b.py);
+  for (const spot of spots) {
+    const ph = (15 + featHash(t.q, t.r, Math.round(spot.py + 3)) * 10) * z * spot.h;
+    const pw = ph * (0.7 + featHash(t.q, t.r, Math.round(spot.px)) * 0.35);
+    const px = spot.px;
+    const py = spot.py;
+    const lean = (featHash(t.q, t.r, Math.round(spot.px + spot.py)) - 0.5) * pw * 0.4;
+    const jag = featHash(t.q, t.r, Math.round(spot.px * 3)) * pw * 0.18;
+    ctx.fillStyle = "#3a342c";
+    ctx.beginPath();
+    ctx.moveTo(px - pw * 0.95, py + ph * 0.28);
+    ctx.lineTo(px - pw * 0.55, py - ph * 0.05);
+    ctx.lineTo(px - pw * 0.22 + lean, py - ph * 0.42);
+    ctx.lineTo(px + pw * 0.08 + lean, py - ph * 0.7);
+    ctx.lineTo(px + pw * 0.3, py - ph * 0.38);
+    ctx.lineTo(px + pw * 0.62 + jag, py - ph * 0.12);
+    ctx.lineTo(px + pw * 0.98, py + ph * 0.22);
+    ctx.lineTo(px + pw * 0.4, py + ph * 0.34);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#6f675c";
+    ctx.beginPath();
+    ctx.moveTo(px - pw * 0.95, py + ph * 0.28);
+    ctx.lineTo(px - pw * 0.4, py + ph * 0.08);
+    ctx.lineTo(px + pw * 0.08 + lean, py - ph * 0.7);
+    ctx.lineTo(px - pw * 0.18, py - ph * 0.28);
+    ctx.lineTo(px - pw * 0.62, py + ph * 0.02);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#d5ccbc";
+    ctx.beginPath();
+    ctx.moveTo(px - pw * 0.7, py + ph * 0.12);
+    ctx.lineTo(px - pw * 0.28, py - ph * 0.22);
+    ctx.lineTo(px + pw * 0.08 + lean, py - ph * 0.7);
+    ctx.lineTo(px - pw * 0.12, py - ph * 0.18);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "rgba(60, 52, 44, 0.35)";
+    ctx.fillRect(px - pw * 0.2, py - ph * 0.1, Math.max(1, z), Math.max(2, ph * 0.25));
+    if (linked >= 2 && spot.h > 1) {
+      ctx.fillStyle = "#f7fafb";
+      ctx.beginPath();
+      ctx.moveTo(px - pw * 0.12, py - ph * 0.58);
+      ctx.lineTo(px + pw * 0.08 + lean, py - ph);
+      ctx.lineTo(px + pw * 0.26, py - ph * 0.5);
       ctx.closePath();
       ctx.fill();
     }
@@ -987,7 +1107,7 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, vi
   const you = human(g);
   let seen = 0;
   for (let i = 0; i < you.vis.length; i++) if (you.vis[i]) seen += 1;
-  const key = `${g.turn}:${seen}:${g.cities.length}:${w}x${h}`;
+  const key = `${g.turn}:${seen}:${g.cities.length}:${g.units.length}:${you.vis.join("")}:${w}x${h}`;
   if (!miniCanvas || miniKey !== key) {
     miniCanvas = document.createElement("canvas");
     miniCanvas.width = w;
@@ -1007,17 +1127,18 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, vi
       const vis = you.vis[t.i] ?? 0;
       const x = pad + (p.x - HEX_SIZE * 0.85 - minX) * sc;
       const y = pad + (p.y - HEX_SIZE * 0.85 - minY) * sc;
-      if (t.elev === "mountain") m.fillStyle = vis ? "#9aa0aa" : "#3a4048";
-      else if (t.feature === "forest" || t.feature === "jungle") m.fillStyle = vis ? "#2f6b32" : "#1a3320";
+      if (vis < 1) continue;
+      if (t.elev === "mountain") m.fillStyle = "#9aa0aa";
+      else if (t.feature === "forest" || t.feature === "jungle") m.fillStyle = "#2f6b32";
       else m.fillStyle = TERRAIN_TINT[t.terrain] ?? "#666";
-      m.globalAlpha = vis ? 1 : 0.38;
+      m.globalAlpha = vis >= 2 ? 1 : 0.45;
       m.fillRect(x, y, cell, cell);
       m.globalAlpha = 1;
-      if (vis > 0 && t.ownerId && t.ownerId !== "barb") {
+      if (t.ownerId && t.ownerId !== "barb") {
         const owner = g.players.find((pl) => pl.id === t.ownerId);
         if (owner) {
           m.fillStyle = ownerColor(owner);
-          m.globalAlpha = 0.45;
+          m.globalAlpha = vis >= 2 ? 0.45 : 0.22;
           m.fillRect(x, y, cell, Math.max(1, cell * 0.28));
           m.globalAlpha = 1;
         }
@@ -1025,9 +1146,11 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, vi
     }
     for (const c of g.cities) {
       const tile = at(g, c.q, c.r);
-      if (!tile || (you.vis[tile.i] ?? 0) < 1) continue;
+      const vis = tile ? (you.vis[tile.i] ?? 0) : 0;
+      if (!tile || vis < 1) continue;
       const owner = g.players.find((pl) => pl.id === c.ownerId);
       const p = hexToPixel(c.q, c.r);
+      m.globalAlpha = vis >= 2 ? 1 : 0.5;
       m.fillStyle = owner ? ownerColor(owner) : "#fff";
       m.beginPath();
       m.arc(pad + (p.x - HEX_SIZE * 0.85 - minX) * sc + cell / 2, pad + (p.y - HEX_SIZE * 0.85 - minY) * sc + cell / 2, Math.max(2.5, cell * 0.7), 0, Math.PI * 2);
@@ -1035,6 +1158,16 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, vi
       m.strokeStyle = "#f6f1e4";
       m.lineWidth = 1;
       m.stroke();
+      m.globalAlpha = 1;
+    }
+    for (const u of g.units) {
+      const tile = at(g, u.q, u.r);
+      if (!tile || (you.vis[tile.i] ?? 0) < 2) continue;
+      if (u.ownerId !== you.id && (you.vis[tile.i] ?? 0) < 2) continue;
+      const owner = g.players.find((pl) => pl.id === u.ownerId);
+      const p = hexToPixel(u.q, u.r);
+      m.fillStyle = owner ? ownerColor(owner) : "#c4b49a";
+      m.fillRect(pad + (p.x - HEX_SIZE * 0.85 - minX) * sc + cell * 0.3, pad + (p.y - HEX_SIZE * 0.85 - minY) * sc + cell * 0.3, Math.max(2, cell * 0.35), Math.max(2, cell * 0.35));
     }
     miniKey = key;
     (miniCanvas as HTMLCanvasElement & { sc?: number; minX?: number; minY?: number; pad?: number }).sc = sc;
@@ -1053,6 +1186,20 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, vi
   ctx.strokeStyle = "#f3ead6";
   ctx.lineWidth = 1;
   ctx.strokeRect(pad + (cam.x - worldW / 2 - HEX_SIZE * 0.85 - minX) * sc, pad + (cam.y - worldH / 2 - HEX_SIZE * 0.85 - minY) * sc, worldW * sc, worldH * sc);
+}
+
+export function miniJump(cam: Cam, mini: HTMLCanvasElement, sx: number, sy: number) {
+  const bag = miniCanvas as (HTMLCanvasElement & { sc?: number; minX?: number; minY?: number; pad?: number }) | null;
+  if (!bag) return;
+  const sc = bag.sc ?? 1;
+  const minX = bag.minX ?? 0;
+  const minY = bag.minY ?? 0;
+  const pad = bag.pad ?? 4;
+  const rect = mini.getBoundingClientRect();
+  const x = ((sx - rect.left) / Math.max(1, rect.width)) * mini.width;
+  const y = ((sy - rect.top) / Math.max(1, rect.height)) * mini.height;
+  cam.x = (x - pad) / sc + minX + HEX_SIZE * 0.85;
+  cam.y = (y - pad) / sc + minY + HEX_SIZE * 0.85;
 }
 
 export function tileAtScreen(g: Game, cam: Cam, w: number, h: number, sx: number, sy: number) {

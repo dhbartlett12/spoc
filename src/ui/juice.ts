@@ -1,6 +1,6 @@
 /** Short, skippable feedback. Nothing here blocks the turn. */
 
-export type Sound = "click" | "move" | "clash" | "coin" | "bell" | "error";
+export type Sound = "click" | "move" | "clash" | "coin" | "bell" | "error" | "research" | "build" | "turn";
 
 const KEY = "spoc-effects";
 const MASTER = "spoc-master";
@@ -48,6 +48,56 @@ export function cycleAnim() {
 
 export function animLabel() {
   return pace === "off" ? "Anim off" : pace === "fast" ? "Anim fast" : "Anim";
+}
+
+let voiceEnabled = false;
+let voiceVol = 0.8;
+let lastVoice = "";
+
+export function loadVoice() {
+  try {
+    voiceEnabled = localStorage.getItem("spoc-voice") === "1";
+    const raw = localStorage.getItem("spoc-voice-vol");
+    const n = raw == null || raw === "" ? NaN : Number(raw);
+    if (Number.isFinite(n)) voiceVol = Math.max(0, Math.min(1, n));
+  } catch { /* private mode */ }
+}
+
+export function voiceOn() {
+  return voiceEnabled;
+}
+
+export function voiceVolume() {
+  return voiceVol;
+}
+
+export function setVoiceOn(on: boolean) {
+  voiceEnabled = on;
+  try { localStorage.setItem("spoc-voice", on ? "1" : "0"); } catch { /* ignore */ }
+  if (!on) cancelVoice();
+}
+
+export function setVoiceVolume(n: number) {
+  voiceVol = Math.max(0, Math.min(1, n));
+  try { localStorage.setItem("spoc-voice-vol", String(voiceVol)); } catch { /* ignore */ }
+}
+
+export function cancelVoice() {
+  try { window.speechSynthesis?.cancel(); } catch { /* unsupported */ }
+}
+
+export function speakPrompt(line: string) {
+  if (!voiceEnabled || !line || line === lastVoice) return;
+  lastVoice = line;
+  try {
+    const synth = window.speechSynthesis;
+    if (!synth) return;
+    synth.cancel();
+    const utter = new SpeechSynthesisUtterance(line);
+    utter.volume = voiceVol * masterVol;
+    utter.rate = 1;
+    synth.speak(utter);
+  } catch { /* unsupported */ }
 }
 
 export function volumeNow() {
@@ -151,6 +201,9 @@ export function play(kind: Sound) {
   else if (kind === "clash") { noise(0.12, 0.22); tone(96, 0.16, "square", 0.08); }
   else if (kind === "coin") { tone(880, 0.07, "sine", 0.14); setTimeout(() => tone(1320, 0.1, "sine", 0.12), 70); }
   else if (kind === "bell") { tone(523, 0.22, "sine", 0.16); tone(784, 0.18, "triangle", 0.06); }
+  else if (kind === "research") { tone(660, 0.08, "sine", 0.12); setTimeout(() => tone(990, 0.12, "triangle", 0.1), 60); }
+  else if (kind === "build") { tone(392, 0.07, "triangle", 0.12); setTimeout(() => tone(523, 0.1, "sine", 0.1), 55); }
+  else if (kind === "turn") { tone(294, 0.1, "sine", 0.1); setTimeout(() => tone(440, 0.14, "triangle", 0.08), 80); }
   else { tone(140, 0.12, "sawtooth", 0.08); tone(110, 0.14, "square", 0.05); }
   if (volume <= 0.05 || !navigator.vibrate) return;
   const pat: Record<Sound, number | number[]> = {
@@ -160,6 +213,9 @@ export function play(kind: Sound) {
     coin: 14,
     bell: 18,
     error: [18, 36, 18],
+    research: 14,
+    build: 14,
+    turn: 16,
   };
   try { navigator.vibrate(pat[kind]); } catch { /* unsupported */ }
 }

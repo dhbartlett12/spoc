@@ -162,6 +162,7 @@ button.pop { animation: juice-pop 180ms ease; }
 .cityleft h2, .cityright h3, .cityleft h3 { font-family: Fraunces, Georgia, serif; margin: 0 0 6px; }
 .cityleft button, .cityright button { background: #3f3426; color: #f4ead7; border: 1px solid #8a7044; border-radius: 6px; padding: 6px 10px; }
 .warask { position: absolute; left: 50%; top: 28%; transform: translateX(-50%); background: #f4ead7; color: #1c1914; border: 2px solid #b08a3e; padding: 16px; border-radius: 10px; z-index: 5; }
+.ruinask { position: absolute; right: 16px; top: 92px; width: 220px; background: #f4ead7; color: #1c1914; border: 2px solid #b08a3e; padding: 12px; border-radius: 8px; z-index: 6; }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 .ghost, .row button, .ubtn, .tech, .civ, .end.soft {
   background: var(--panel);
@@ -321,7 +322,10 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 }
 .tech.on { background: #e7f0dd; }
 .tech.now { outline: 2px solid var(--brass); }
-.tech.lock { color: #5c5348; border-color: #c4b48a; background: #f3ead6; }
+.tech.lock, .locked { opacity: 0.4; filter: grayscale(0.75); cursor: default; }
+.tech.pick, .buildcard.pick, .ychip.pick { outline: 2px solid #e6c56a; box-shadow: 0 0 0 2px rgba(230, 197, 106, 0.45); }
+.newpulse { animation: newpulse 0.9s ease 2; }
+@keyframes newpulse { 50% { box-shadow: 0 0 0 3px #e6c56a; opacity: 1; filter: none; } }
 .techs svg { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
 .techs .tech { z-index: 1; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }

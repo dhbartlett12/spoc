@@ -325,21 +325,19 @@ function thinkDiplo(g: Game, p: Player) {
     const army = unitsOf(g, p.id).filter(isMil).length;
     if (angry && army >= 3 && citiesOf(g, p.id).length >= 1 && personality(p) !== "scholarly" && personality(p) !== "pious") {
         if (g.turn < 30) {
-          if (other.isHuman) sendDemand(g, p, other);
+          sendDemand(g, p, other);
           continue;
         }
-        if (other.isHuman) {
-          const demand = (g.demands ?? []).find((d) => d.fromId === p.id && d.toId === other.id);
-          if (!demand) {
-            sendDemand(g, p, other);
-            continue;
-          }
-          if (demand.state === "paid") continue;
-          if (demand.state === "open") {
-            if (g.offers.some((o) => o.fromId === p.id && o.toId === other.id)) continue;
-            demand.state = "refused";
-          }
+        const demand = (g.demands ?? []).find((d) => d.fromId === p.id && d.toId === other.id);
+        if (!demand || demand.state === "paid") {
+          sendDemand(g, p, other);
+          continue;
         }
+        if (demand.state === "open") {
+          if (g.offers.some((o) => o.fromId === p.id && o.toId === other.id)) continue;
+          demand.state = "refused";
+        }
+        if (demand.state !== "refused") continue;
         declareWar(g, p, other);
         marchToWar(g, p, other);
         continue;
@@ -372,8 +370,10 @@ function offerGoods(g: Game, p: Player, other: Player) {
 
 function sendDemand(g: Game, from: Player, to: Player) {
   g.demands ??= [];
-  if (g.demands.some((d) => d.fromId === from.id && d.toId === to.id)) return;
-  g.demands.push({ fromId: from.id, toId: to.id, gold: 30, state: "open" });
+  const prior = g.demands.find((d) => d.fromId === from.id && d.toId === to.id);
+  if (prior?.state === "open") return;
+  if (prior) prior.state = "open";
+  else g.demands.push({ fromId: from.id, toId: to.id, gold: 30, state: "open" });
   pushOffer(g, from, to, { goldGive: 0, goldAsk: 30, luxGive: null, luxGet: null, peace: false, borders: false }, `${civName(from)} demand 30 gold.`);
 }
 
@@ -451,13 +451,13 @@ function actSettler(g: Game, p: Player, u: Unit) {
       const live = g.units.find((x) => x.id === u.id);
       if (live && `${live.q},${live.r}` === before) {
         live.stuck = (live.stuck ?? 0) + 1;
-        if ((live.stuck ?? 0) >= 3) {
-          live.stuck = 0;
-          if (canFound(g, live)) foundCity(g, live);
-          else {
-            const alt = neighborsOf(g, live.q, live.r).find((t) => canFoundTerrain(t) && cityDistanceOk(g, t.q, t.r));
-            if (alt) orderUnit(g, live.id, alt.q, alt.r);
-          }
+        live.stuck = 0;
+        if (canFound(g, live) && here >= 10) foundCity(g, live);
+        else {
+          const alt = neighborsOf(g, live.q, live.r)
+            .filter((t) => canFoundTerrain(t) && cityDistanceOk(g, t.q, t.r))
+            .sort((a, b) => hexDist(a.q, a.r, best!.q, best!.r) - hexDist(b.q, b.r, best!.q, best!.r))[0];
+          if (alt) orderUnit(g, live.id, alt.q, alt.r);
         }
       } else if (live) live.stuck = 0;
     }
@@ -654,7 +654,7 @@ function nearestFog(g: Game, p: Player, u: Unit): Tile | null {
 
 export function barbAct(g: Game) {
   for (const camp of g.camps) {
-    if (g.turn < 10) continue;
+    if (g.turn < 8) continue;
     camp.spawn -= 1;
     if (camp.spawn > 0) continue;
     const near = g.units.filter((u) => u.ownerId === BARB && hexDist(u.q, u.r, camp.q, camp.r) <= 3).length;
@@ -686,25 +686,52 @@ export function barbAct(g: Game) {
       attackCity(g, u, city);
       continue;
     }
-    const loot = g.tiles.find((t) => t.improvement && !t.pillaged && t.ownerId && t.ownerId !== BARB && hexDist(u.q, u.r, t.q, t.r) <= 6);
-    let best: City | null = null;
+    const you = g.players.find((p) => p.isHuman);
+    let preyQ = 0;
+    let preyR = 0;
     let bd = 99;
-    for (const c of g.cities) {
-      if (c.ownerId === BARB) continue;
-      const d = hexDist(u.q, u.r, c.q, c.r);
-      if (d < bd && d <= 8) {
-        bd = d;
-        best = c;
+    if (you) {
+      for (const c of g.cities) {
+        if (c.ownerId !== you.id) continue;
+        const d = hexDist(u.q, u.r, c.q, c.r);
+        if (d < bd && d <= 8) {
+          bd = d;
+          preyQ = c.q;
+          preyR = c.r;
+        }
+      }
+      for (const o of g.units) {
+        if (o.ownerId !== you.id) continue;
+        const d = hexDist(u.q, u.r, o.q, o.r);
+        if (d < bd && d <= 8) {
+          bd = d;
+          preyQ = o.q;
+          preyR = o.r;
+        }
       }
     }
-    if (loot) orderUnit(g, u.id, loot.q, loot.r);
-    else if (best) orderUnit(g, u.id, best.q, best.r);
+    if (bd < 99 && g.turn <= 22) orderUnit(g, u.id, preyQ, preyR);
     else {
-      const opts = neighborsOf(g, u.q, u.r).filter((t) => t.elev !== "mountain" && t.terrain !== "ocean");
-      if (opts.length) {
-        const n = opts.length;
-        const t = opts[((u.q * 3 + u.r + g.turn) % n + n) % n];
-        orderUnit(g, u.id, t.q, t.r);
+      const loot = g.tiles.find((t) => t.improvement && !t.pillaged && t.ownerId && t.ownerId !== BARB && hexDist(u.q, u.r, t.q, t.r) <= 6);
+      let best: City | null = null;
+      let cityD = 99;
+      for (const c of g.cities) {
+        if (c.ownerId === BARB) continue;
+        const d = hexDist(u.q, u.r, c.q, c.r);
+        if (d < cityD && d <= 8) {
+          cityD = d;
+          best = c;
+        }
+      }
+      if (loot) orderUnit(g, u.id, loot.q, loot.r);
+      else if (best) orderUnit(g, u.id, best.q, best.r);
+      else {
+        const opts = neighborsOf(g, u.q, u.r).filter((t) => t.elev !== "mountain" && t.terrain !== "ocean");
+        if (opts.length) {
+          const n = opts.length;
+          const t = opts[((u.q * 3 + u.r + g.turn) % n + n) % n];
+          orderUnit(g, u.id, t.q, t.r);
+        }
       }
     }
   }

@@ -224,7 +224,6 @@ export function tickNation(g: Game, p: Player): string[] {
     p.opinion[id] = Math.max(-100, Math.min(100, v));
   }
   const cities = citiesOf(g, p.id);
-  const pop = cities.reduce((s, c) => s + c.pop, 0);
 
   if (mind.tax > 30) mind.meters.mood = clamp(mind.meters.mood - 2 * Math.floor((mind.tax - 30) / 10 + 1));
   else {
@@ -232,11 +231,6 @@ export function tickNation(g: Game, p: Player): string[] {
     mind.meters.mood = clamp(mind.meters.mood + room * 0.04);
   }
   if (mind.meters.mood > 74) mind.meters.virtue = clamp(mind.meters.virtue - (mind.meters.mood - 74) * 0.03);
-  const roads = g.tiles.filter((t) => t.ownerId === p.id && t.road).length;
-  p.gold -= Math.floor(roads / 4);
-  const era = g.turn >= 261 ? 4 : g.turn >= 216 ? 3 : g.turn >= 171 ? 2 : g.turn >= 121 ? 2 : 1;
-  const court = Math.round(cities.length * era + pop * (g.turn >= 171 ? 0.12 : 0.06) + mind.bodies.filter((b) => b.funded > 0).length + Math.max(0, p.gold - 420) * 0.08);
-  p.gold -= court;
   if (p.gold < 0) {
     p.debt = Math.min(480, p.debt + Math.round(-p.gold));
     p.gold = 0;

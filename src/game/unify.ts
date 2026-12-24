@@ -23,7 +23,7 @@ function absorb(g: Game, winner: Player, loser: Player, how: string) {
   for (const u of g.units) if (u.ownerId === loser.id) u.ownerId = winner.id;
   loser.eliminated = true;
   loser.capitalId = null;
-  note(g, `${winner.stateName} and ${loser.stateName} become one realm by ${how}.`, "good", winner.isHuman || loser.isHuman);
+  note(g, `${winner.stateName.startsWith("The ") ? winner.stateName : `The ${winner.stateName}`} and ${loser.stateName.startsWith("The ") ? loser.stateName.toLowerCase() : `the ${loser.stateName}`} become one realm by ${how}.`, "good", winner.isHuman || loser.isHuman);
 }
 
 export function peacefulUnion(g: Game, a: Player, b: Player): string {

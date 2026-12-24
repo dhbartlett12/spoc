@@ -413,7 +413,7 @@ export const CIVS: CivDef[] = [
       { id: "hierarchy", name: "Varna order", text: "A legal hierarchy. High rank steadies unrest and slows settlers, science, and cohesion. Easing it angers those who hold rank." },
       { id: "izzat", name: "Family honor", text: "Public scandal — open vice, unrest, decadence — cuts family stability and legitimacy harder than it would elsewhere." },
       { id: "pluralism", name: "Many rites", text: "Shrines are plentiful and sectarian tension rises if one rite is privileged. Patronizing a second rite costs gold and the first clergy's patience." },
-      { id: "sanitation", name: "The wards", text: "Population itself is a health problem. Aqueducts and granaries are sanitation, not luxuries. Sickness steals growth." },
+      { id: "sanitation", name: "The wards", text: "Each point of city population raises sickness. An aqueduct or a granary lowers that sickness. High sickness reduces growth." },
     ],
     cities: ["Pataliputra", "Kashi", "Ujjain", "Mathura", "Rajagriha", "Vidisha", "Kannauj", "Tamralipti", "Pratishthana", "Sanchi"],
     play: "Growth is limited by sanitation. Rank affects unrest. Privileging one rite raises sectarian tension.",
@@ -450,7 +450,7 @@ export const CIVS: CivDef[] = [
     bias: "plains",
     traits: [
       { id: "mandate", name: "Mandate of Heaven", text: "If legitimacy stays low, the mandate is judged failed. The dynasty renews in scandal: unrest, a thinner treasury, decadence cut down." },
-      { id: "exams", name: "Examination elite", text: "Libraries are powerful and politically expensive. Each one adds science and subtracts military production. Scholars are not a barracks." },
+      { id: "exams", name: "Examination elite", text: "Each library adds science and subtracts military production." },
       { id: "steppe", name: "Steppe pressure", text: "On a timer, the grassland asks for tribute. Pay, or lose legitimacy and quiet on the frontier." },
     ],
     cities: ["Luoyang", "Chang'an", "Kaifeng", "Chengdu", "Yangzhou", "Taiyuan", "Xiangyang", "Jingzhou", "Hangzhou", "Ye"],
@@ -470,7 +470,7 @@ export const CIVS: CivDef[] = [
     traits: [
       { id: "serfdom", name: "Serfdom", text: "Bound labor raises food and production and the cost of settlers. It caps the commons and drains cohesion. Freeing them enrages the boyars." },
       { id: "boyars", name: "Boyars", text: "The boyars are a second power beside the crown. A tithe or a mass levy spends extra legitimacy. They are strong even when loyal." },
-      { id: "frontier", name: "The long frontier", text: "Cities far from the capital yield extra food if garrisoned and lose it if empty. Distance is arable and dangerous." },
+      { id: "frontier", name: "The long frontier", text: "A city far from the capital yields extra food while a garrison is present. Without a garrison, that city loses the extra food." },
     ],
     cities: ["Moscow", "Vladimir", "Novgorod", "Tver", "Yaroslavl", "Smolensk", "Ryazan", "Suzdal", "Vologda", "Nizhny"],
     play: "Serfdom raises food and production and raises settler cost. Distant cities yield extra food only while garrisoned.",
