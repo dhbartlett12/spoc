@@ -1,6 +1,6 @@
 import { refreshPlayer, resolvePlayer } from "./actions";
 import { aiAct, automateWorker, barbAct, earlyRaid } from "./ai";
-import { human, note, recomputeVision, updateAllContacts } from "./model";
+import { ensureEarlyContact, human, note, recomputeVision, updateAllContacts } from "./model";
 import { newGame } from "./setup";
 import { eraBand } from "./eras";
 import { checkEnd, mindOf } from "./nation";
@@ -37,6 +37,7 @@ export function endHumanTurn(g: Game) {
     recomputeVision(g, p);
   }
   updateAllContacts(g);
+  ensureEarlyContact(g);
   if (you.eliminated && !g.victory && !mindOf(you).stateless) {
     g.victory = { kind: "defeat", winnerId: "", text: "Your starting people are gone, by destruction or by full assimilation. You are defeated." };
   }

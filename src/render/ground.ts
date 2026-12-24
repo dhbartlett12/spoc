@@ -29,7 +29,7 @@ const RGB: Record<string, [number, number, number]> = {
   hill: [126, 158, 62],
   mountain: [138, 128, 114],
   marsh: [62, 92, 56],
-  fog: [168, 172, 170],
+  fog: [186, 184, 174],
 };
 
 interface ChunkArt {
@@ -186,13 +186,15 @@ function paintChunkGround(g: Game, you: Player, cq: number, cr: number): ChunkAr
       const wy = rect.minY + (sy + 0.5) * STEP;
       let rgb = RGB[names[kind[i]] ?? "fog"] ?? RGB.fog;
       if (seen[i] === 0) {
-        const paper = hash(Math.floor(wx) * 13 + Math.floor(wy) * 29);
-        const contour = Math.abs(Math.sin(wx * 0.045) + Math.cos(wy * 0.038));
-        const edge = Math.max(0, 1 - distRevealed[i] / 7);
-        const vignette = Math.min(18, Math.round(distRevealed[i] * 0.7));
-        rgb = [rgb[0] + Math.round(paper * 8) - vignette, rgb[1] + Math.round(paper * 8) - vignette, rgb[2] + Math.round(paper * 6) - vignette + 4];
-        if (contour < 0.08) rgb = [rgb[0] - 16, rgb[1] - 14, rgb[2] - 10];
-        if (edge > 0) rgb = [rgb[0] + Math.round(edge * 16), rgb[1] + Math.round(edge * 16), rgb[2] + Math.round(edge * 14)];
+        const paper = hash(Math.floor(wx / 5) * 17 + Math.floor(wy / 5) * 31);
+        const fiber = Math.sin(wx * 0.11 + wy * 0.03) * Math.sin(wy * 0.07 - wx * 0.02);
+        const contour = Math.sin(wx * 0.021 + Math.sin(wy * 0.017) * 2.2) + Math.sin(wy * 0.013 + wx * 0.006);
+        const edge = Math.max(0, 1 - distRevealed[i] / 8);
+        const vignette = Math.min(8, Math.round(distRevealed[i] * 0.18));
+        rgb = [186 + Math.round(paper * 8) - vignette, 182 + Math.round(paper * 6) - vignette, 170 + Math.round(paper * 4) - vignette];
+        if (fiber > 0.92) rgb = [rgb[0] - 6, rgb[1] - 5, rgb[2] - 4];
+        if (contour > 1.86) rgb = [rgb[0] - 8, rgb[1] - 10, rgb[2] - 12];
+        if (edge > 0) rgb = [rgb[0] + Math.round(edge * 8), rgb[1] + Math.round(edge * 6), rgb[2] + Math.round(edge * 4)];
       } else if (water[i]) {
         const foam = distLand[i] <= 2.2;
         const shallow = distLand[i] <= 5.6;

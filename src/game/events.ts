@@ -167,6 +167,17 @@ export function spawnNearCamp(g: Game) {
 export function autoExplore(g: Game, p: Player) {
   for (const unit of unitsOf(g, p.id)) {
     if (unit.kind !== "scout" || !unit.auto || unit.moves <= 0 || unit.sleep) continue;
+    const site = nearestKnownSite(g, p, unit);
+    if (site && !(unit.q === site.q && unit.r === site.r)) {
+      let steps = 0;
+      while (unit.moves > 0 && steps < 6 && !(unit.q === site.q && unit.r === site.r)) {
+        steps += 1;
+        const before = `${unit.q},${unit.r}`;
+        orderExplore(g, unit, site);
+        if (`${unit.q},${unit.r}` === before) break;
+      }
+      if (unit.moves <= 0) continue;
+    }
     const goal = nearestFog(g, p, unit);
     if (!goal) {
       unit.auto = false;
@@ -180,6 +191,21 @@ export function autoExplore(g: Game, p: Player) {
       orderExplore(g, unit, next);
     }
   }
+}
+
+function nearestKnownSite(g: Game, p: Player, u: Unit): Tile | null {
+  let best: Tile | null = null;
+  let bestD = 99;
+  for (const t of g.tiles) {
+    if (t.feature !== "ruin" && t.feature !== "village") continue;
+    if ((p.vis[t.i] ?? 0) < 1) continue;
+    const d = hexDist(u.q, u.r, t.q, t.r);
+    if (d < bestD) {
+      bestD = d;
+      best = t;
+    }
+  }
+  return best;
 }
 
 function nearestFog(g: Game, p: Player, u: Unit): Tile | null {

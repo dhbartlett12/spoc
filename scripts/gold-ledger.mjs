@@ -24,8 +24,10 @@ await page.goto("http://127.0.0.1:4255/", { waitUntil: "networkidle" });
 await page.click("button[data-act=setup]");
 await page.waitForTimeout(100);
 await page.click("#seed");
-const focused = await page.evaluate(() => document.activeElement?.id ?? "");
-if (focused !== "seed") errors.push(`seed field focus after one click was ${focused || "none"}`);
+await page.keyboard.type("z");
+const focused = await page.evaluate(() => ({ id: document.activeElement?.id ?? "", value: document.getElementById("seed")?.value ?? "" }));
+if (focused.id !== "seed") errors.push(`seed field focus after one click was ${focused.id || "none"}`);
+if (!focused.value.endsWith("z")) errors.push(`seed field did not take typed text after one click: ${focused.value}`);
 
 const seeds = ["play", "ledger", "fortseed"];
 for (const seed of seeds) {

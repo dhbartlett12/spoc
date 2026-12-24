@@ -44,7 +44,7 @@ import { BLDG_BY, BUILDINGS, CIV_BY, FEATURES, PANTHEONS, POLICIES, POLICY_BY, P
 import { automateWorker } from "./game/ai";
 import { nextDecision, type Decision } from "./game/guide";
 import { chooseCharter, chooseName } from "./game/incorporation";
-import { chooseRuin } from "./game/events";
+import { autoExplore, chooseRuin } from "./game/events";
 import { legalJobs } from "./game/model";
 import { folkLabel, SPHERES, TRIBES, tribeOf } from "./game/peoples";
 import { craftOp, defend } from "./game/statecraft";
@@ -144,6 +144,8 @@ interface UI {
   ack: string;
   size: "small" | "normal" | "large";
   war: { ownerId: string; q: number; r: number } | null;
+  contact: string;
+  contactSeen: string;
   moveArm: boolean;
   menu: MenuPage;
   optTab: "audio" | "video" | "gameplay" | "controls";
@@ -197,6 +199,8 @@ const ui: UI = {
   ack: "",
   size: "normal",
   war: null,
+  contact: "",
+  contactSeen: "",
   moveArm: false,
   menu: "main",
   optTab: "audio",
@@ -334,6 +338,7 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
   });
   addEventListener("pointermove", (e) => {
     if (!ui.drag) {
+      if (!ui.g) return;
       const over = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
       const hud = over && over !== canvas ? over.closest("[title], .ychip, button, .notice") as HTMLElement | null : null;
       const r = canvas.getBoundingClientRect();
@@ -408,13 +413,20 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
           tech?.click();
           return;
         }
-        const modal = document.querySelector(".overlay, .cityhud, .warask, .ruinask");
+        const modal = document.querySelector(".overlay, .cityhud, .warask, .ruinask, .contactask");
         const primary = modal?.querySelector("button[data-act=policy]:not(.locked), button[data-act=research], button[data-act=suggest], button[data-act=ruin], button[data-act=defer], button.end") as HTMLButtonElement | null;
         if (primary) primary.click();
         else {
           ui.screen = "none";
           ui.dirty = true;
         }
+        return;
+      }
+      if (ui.contact) {
+        const line = ui.g.log.find((item) => item.text.startsWith("First contact with "));
+        ui.contactSeen = line?.id ?? line?.text ?? "seen";
+        ui.contact = "";
+        ui.dirty = true;
         return;
       }
       end();
@@ -439,6 +451,10 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
     }
     if ((e.key === "a" || e.key === "A") && selectedUnit()?.kind === "worker") {
       toggleAutomate(selectedUnit()!);
+    }
+    if ((e.key === "e" || e.key === "E") && ui.screen === "none") {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") startExplore();
     }
     if ((e.key === "b" || e.key === "B") && selectedUnit()?.kind === "settler") {
       foundNow(ui.g, selectedUnit()!);
@@ -512,10 +528,20 @@ function paint(root: HTMLElement) {
     title = root.querySelector("#title") as HTMLElement;
   }
   if (!ui.g) {
+    const seed = document.getElementById("seed") as HTMLInputElement | null;
+    const seedFocus = !!seed && document.activeElement === seed;
+    const caret = seedFocus ? seed.selectionStart : null;
+    const caretEnd = seedFocus ? seed.selectionEnd : null;
+    if (seed) ui.seed = seed.value;
     hud.innerHTML = "";
     title.style.display = "";
     title.innerHTML = titleScreen();
     modal.innerHTML = ui.menu === "load" ? `<div class="overlay"><div class="sheet">${saveSheet()}</div></div>` : "";
+    if (seedFocus) {
+      const next = document.getElementById("seed") as HTMLInputElement | null;
+      next?.focus();
+      if (next && caret != null && caretEnd != null) next.setSelectionRange(caret, caretEnd);
+    }
     return;
   }
   title.innerHTML = "";
@@ -527,7 +553,11 @@ function paint(root: HTMLElement) {
   const host = hostOf(g, p);
   const tech = p.research ? TECH_BY[p.research] : null;
   const turns = researchTurns(g, p);
-  const decision = ui.war ? { kind: "event" as const, id: ui.war.ownerId, button: "Make a decision", prompt: "Make a decision.", advice: "A war declaration is waiting." } : nextDecision(g, p, guideSkip());
+  const contactLine = g.log.find((line) => line.text.startsWith("First contact with "));
+  if (contactLine && ui.contactSeen !== (contactLine.id ?? contactLine.text) && !ui.contact) {
+    ui.contact = contactLine.text.replace(/^First contact with /, "").replace(/\. Open Foreign.*$/, "");
+  }
+  const decision = ui.war || ui.contact ? { kind: "event" as const, id: ui.war?.ownerId ?? "contact", button: "Make a decision", prompt: "Make a decision.", advice: ui.contact ? "First contact is waiting." : "A war declaration is waiting." } : nextDecision(g, p, guideSkip());
   if (ui.screen === "none") speakPrompt(voiceLine(decision));
   const faithName = FAITH_BY[p.stateFaith]?.name ?? "Faith";
   const noted = g.log.filter((line) => (line.toast || line.kind === "war" || line.kind === "bad" || line.kind === "good") && line.turn === g.turn && !/Currency stance|stance is now/.test(line.text) && !ui.dismissed.includes(line.id ?? `${line.kind}:${line.text}:${line.turn}`) && visibleNote(g, p, line.text));
@@ -567,6 +597,7 @@ function paint(root: HTMLElement) {
     </div>
     ${ui.banner && ui.banner !== "closed" ? `<div class="moment"><b>${esc(ui.banner)}</b><button data-act="banner-close">Close</button></div>` : ""}
     ${(() => { const goal = objectiveLine(g, p); const clerkText = g.victory ? "" : decision ? decision.prompt : clerk(g, p); const hide = ui.screen === "none" ? "" : "hide"; return `${clerkText ? `<div class="clerk ${hide}">${esc(clerkText)}</div>` : ""}${goal && !g.victory ? `<div class="goal ${hide}">${esc(goal)}</div>` : ""}`; })()}
+    ${!ui.war && !g.ruinPick && ui.contact ? `<div class="warask contactask"><b>First contact with ${esc(ui.contact)}.</b><p>Open Foreign to review relations and diplomacy.</p><button data-act="diplo">Open diplomacy</button> <button data-act="contact-close">Close</button></div>` : ""}
     ${ui.war ? `<div class="warask"><b>Declare war on ${esc(civName(playerBy(g, ui.war.ownerId) ?? p))}?</b><p>This breaks your treaties. True legitimacy −8. Consent −6. Opinion falls by 35 for you and 55 for them.${ui.war.q >= 0 ? " The attack happens when you confirm." : ""}</p><button data-act="war-yes">${ui.war.q >= 0 ? "Declare and attack" : "Declare war"}</button> <button data-act="war-no">Stand down</button></div>` : !ui.war && g.ruinPick ? `<div class="ruinask"><b>Ruin found.</b><p>Choose one reward.</p><button data-act="ruin" data-id="a">Take gold</button> <button data-act="ruin" data-id="b">Take science</button> <button data-act="ruin" data-id="c">Take a warrior</button></div>` : (() => { const offer = (g.offers ?? []).find((o) => o.toId === p.id); return offer ? `<div class="warask"><b>${esc(offer.text)}</b><button data-act="accept" data-id="${offer.id}">Accept</button> <button data-act="reject" data-id="${offer.id}">Refuse</button></div>` : ""; })()}
     ${g.victory ? endScreen(g, p) : ""}
     <div class="advisors ${ui.screen === "city" ? "hide" : ""}">
@@ -1483,7 +1514,7 @@ function optionsPanel(inGame: boolean) {
         ? `<div class="optrow"><span>Auto end turn</span><button data-act="auto-end">${ui.autoEnd ? "On" : "Off"}</button></div>
            <div class="optrow"><span>Opening advisor</span><button data-act="tutorial-toggle">${ui.tutorial ? "On" : "Off"}</button></div>
            <p class="mini">When on, the advisor names the next step for the first 30 turns. Dismiss hides it for this game.</p>`
-        : `<p>Right-click selects a unit, city, tile, camp, or ruin. Right-click again cycles stacked units. Left-click a tile moves the selected unit.</p><p>Enter moves to the next unit or city that needs orders. When nothing needs orders, Enter ends the turn. In a panel, Enter confirms the default button.</p><p>On a touch screen, tap to select, then use Move and tap a destination.</p><p>N or Enter selects the next unit. F fortifies. S sleeps. A automates a worker. B founds a city. G toggles the hex grid. Space skips the selected unit. T opens the tech tree. Esc opens this menu. Drag pans the map. The wheel zooms.</p><p>Hold the pointer still for half a second to open the info pane.</p>`;
+        : `<p>Right-click selects a unit, city, tile, camp, or ruin. Right-click again cycles stacked units. Left-click a tile moves the selected unit.</p><p>Enter moves to the next unit or city that needs orders. When nothing needs orders, Enter ends the turn. In a panel, Enter confirms the default button.</p><p>On a touch screen, tap to select, then use Move and tap a destination.</p><p>N or Enter selects the next unit. F fortifies. S sleeps. A automates a worker. E sends a scout to explore. B founds a city. G toggles the hex grid. Space skips the selected unit. T opens the tech tree. Esc opens this menu. Drag pans the map. The wheel zooms.</p><p>Hold the pointer still for half a second to open the info pane.</p>`;
   return `<div class="optpanel"><h2>Options</h2>
     <div class="tabs">
       <button data-act="opt-tab" data-id="audio" class="${tab === "audio" ? "on" : ""}">Audio</button>
@@ -1664,10 +1695,10 @@ function tutorialLine(g: Game, p: Player) {
     .sort((a, b) => hexDist(a.q, a.r, citiesOf(g, p.id)[0]?.q ?? 0, citiesOf(g, p.id)[0]?.r ?? 0) - hexDist(b.q, b.r, citiesOf(g, p.id)[0]?.q ?? 0, citiesOf(g, p.id)[0]?.r ?? 0))[0];
   if (site && unitsOf(g, p.id).some((u) => u.kind === "scout")) {
     return site.feature === "ruin"
-      ? `Move the Scout to the ruin at ${site.q}, ${site.r}.`
-      : `Move the Scout to the village at ${site.q}, ${site.r}.`;
+      ? `Move the Scout to the ruin at ${site.q}, ${site.r}. Press Explore or E.`
+      : `Move the Scout to the village at ${site.q}, ${site.r}. Press Explore or E.`;
   }
-  if (unitsOf(g, p.id).some((u) => u.kind === "scout")) return "Move the Scout into the fog and look for a ruin or a village.";
+  if (unitsOf(g, p.id).some((u) => u.kind === "scout")) return "Move the Scout into the fog and look for a ruin or a village. Press Explore or E.";
   if (citiesOf(g, p.id).length < 2) return "Found a second city: build a Settler, then press B on open land.";
   const camp = g.camps.find((c) => (p.vis[g.tiles.find((t) => t.q === c.q && t.r === c.r)?.i ?? -1] ?? 0) > 0);
   if (camp) return `A barbarian camp is at ${camp.q}, ${camp.r}. Move a soldier onto it to clear it.`;
@@ -1747,6 +1778,21 @@ function celebrate(g: Game, p: Player, before: ReturnType<typeof snapshotTurn>) 
   }
 }
 
+function startExplore() {
+  const g = ui.g;
+  if (!g) return;
+  const p = human(g);
+  const selected = selectedUnit();
+  const scout = selected?.kind === "scout" ? selected : unitsOf(g, p.id).find((u) => u.kind === "scout");
+  if (!scout) return;
+  ui.sel = scout.id;
+  scout.auto = true;
+  scout.sleep = false;
+  autoExplore(g, p);
+  ui.dirty = true;
+  maybeAdvance();
+}
+
 function toggleAutomate(u: Unit) {
   const g = ui.g;
   if (!g || u.kind !== "worker") return;
@@ -1764,14 +1810,17 @@ function orderPrompt(g: Game, p: Player, decision: Decision | null) {
     : decision?.kind === "unit"
       ? g.units.find((x) => x.id === decision.id)
       : null;
-  if (!u) return lesson ? `<div class="orderprompt solo tutor"><div><b>Advisor</b><p>${esc(lesson)}</p><button data-act="tutor-hide">Dismiss</button></div></div>` : "";
+  const explore = lesson.includes("Explore or E") ? `<button data-act="explore">Explore</button>` : "";
+  if (!u) return lesson ? `<div class="orderprompt solo tutor"><div><b>Advisor</b><p>${esc(lesson)}</p>${explore}<button data-act="tutor-hide">Dismiss</button></div></div>` : "";
   const name = UNITS[u.kind]?.name ?? u.kind;
   const hint = lesson || (u.kind === "worker"
     ? "Right-click selects. Left-click a tile moves the selected unit. Press A to automate."
     : u.kind === "settler"
       ? "Right-click selects. Left-click a tile moves the selected unit. Found a city on open land."
-      : "Right-click selects. Left-click a tile moves the selected unit. Press F to fortify.");
-  return `<div class="orderprompt ${lesson ? "tutor" : ""}"><img src="${unitArtUrl(artCulture(p), u.kind)}" alt=""><div><b>${lesson ? "Advisor" : esc(name)}</b><p>${esc(hint)}</p><p class="mini">S sleeps. Space skips this unit. Enter selects the next unit.</p>${lesson ? `<button data-act="tutor-hide">Dismiss</button>` : ""}</div></div>`;
+      : u.kind === "scout"
+        ? "Right-click selects. Left-click a tile moves the selected unit. Press E to explore."
+        : "Right-click selects. Left-click a tile moves the selected unit. With no unit selected, left-click your unit to select it. Press F to fortify.");
+  return `<div class="orderprompt ${lesson ? "tutor" : ""}"><img src="${unitArtUrl(artCulture(p), u.kind)}" alt=""><div><b>${lesson ? "Advisor" : esc(name)}</b><p>${esc(hint)}</p><p class="mini">S sleeps. Space skips this unit. Enter selects the next unit.</p>${explore}${lesson ? `<button data-act="tutor-hide">Dismiss</button>` : ""}</div></div>`;
 }
 
 function nameOf(q: QueueItem) {
@@ -1813,7 +1862,8 @@ function onClick(ev: Event, canvas: HTMLCanvasElement) {
   }
   const tile = tileAtScreen(ui.g, ui.cam, canvas.clientWidth, canvas.clientHeight, me.clientX - r.left, me.clientY - r.top);
   if (!tile) return;
-  if (ui.touch && !ui.moveArm) selectTile(tile);
+  const own = ui.g.units.some((u) => u.q === tile.q && u.r === tile.r && u.ownerId === human(ui.g!).id);
+  if ((ui.touch && !ui.moveArm) || (!selectedUnit() && own)) selectTile(tile);
   else moveSelected(tile);
   ui.dirty = true;
 }
@@ -1889,11 +1939,23 @@ function start(g: Game) {
   ui.screen = "none";
   ui.skip = [];
   ui.ack = "";
+  ui.contact = "";
+  ui.contactSeen = "";
   const u = g.units.find((x) => x.ownerId === g.humanId && x.kind === "settler");
   if (u) centerOn(ui.cam, u.q, u.r);
   ui.menu = "main";
   ui.unlocks = [];
   ui.unlockPrimed = false;
+  ui.hudTip = "";
+  ui.tipReady = false;
+  ui.tipKey = "";
+  ui.tip = null;
+  ui.hover = null;
+  const title = document.querySelector("#title") as HTMLElement | null;
+  if (title) {
+    title.innerHTML = "";
+    title.style.display = "none";
+  }
   ui.dirty = true;
   playGameMusic(g.turn);
   maybeAdvance();
@@ -2114,10 +2176,25 @@ function act(name: string, t: HTMLElement) {
     ui.tutorial = !ui.tutorial;
     try { localStorage.setItem("spoc-tutorial", ui.tutorial ? "1" : "0"); } catch { /* ignore */ }
   }
+  else if (name === "contact-close") {
+    const line = g.log.find((item) => item.text.startsWith("First contact with "));
+    ui.contactSeen = line?.id ?? line?.text ?? "seen";
+    ui.contact = "";
+  }
+  else if (name === "diplo" && ui.contact) {
+    const line = g.log.find((item) => item.text.startsWith("First contact with "));
+    ui.contactSeen = line?.id ?? line?.text ?? "seen";
+    ui.contact = "";
+    ui.screen = "diplo";
+  }
+  else if (name === "explore") startExplore();
   else if (name === "auto-explore" && selectedUnit()) {
     const u = selectedUnit()!;
-    u.auto = !u.auto;
-    u.sleep = false;
+    if (u.kind !== "scout") return;
+    if (u.auto) {
+      u.auto = false;
+      u.sleep = false;
+    } else startExplore();
   }
   else if (name === "suggest") {
     const city = g.cities.find((c) => c.id === id);
@@ -2277,6 +2354,13 @@ function toast(g: Game, text: string) {
 function end() {
   const g = ui.g;
   if (!g || g.victory) return;
+  if (ui.contact) {
+    const line = g.log.find((item) => item.text.startsWith("First contact with "));
+    ui.contactSeen = line?.id ?? line?.text ?? "seen";
+    ui.contact = "";
+    ui.dirty = true;
+    return;
+  }
   const p = human(g);
   const waiting = nextDecision(g, p, guideSkip());
   if (waiting?.kind === "research") {

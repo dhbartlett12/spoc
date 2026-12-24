@@ -1057,8 +1057,29 @@ function markMet(g: Game, p: Player, o: Player) {
   if (!fresh) return;
   if (p.isHuman || o.isHuman) {
     const name = (p.isHuman ? o.stateName : p.stateName) || CIV_BY[p.isHuman ? o.civId : p.civId]?.name || "A neighbor";
-    note(g, `Envoys meet the ${name}.`, "info", true);
+    note(g, `First contact with ${name}. Open Foreign to review relations.`, "info", true);
   }
+}
+
+export function ensureEarlyContact(g: Game) {
+  if (g.turn < 20) return;
+  const you = human(g);
+  if (!you || you.eliminated || you.met.length) return;
+  const home = citiesOf(g, you.id)[0] ?? unitsOf(g, you.id)[0];
+  if (!home) return;
+  let best: Player | null = null;
+  let bestD = 999;
+  for (const o of g.players) {
+    if (o.id === you.id || o.eliminated || o.id === BARB) continue;
+    const spot = citiesOf(g, o.id)[0] ?? unitsOf(g, o.id)[0];
+    if (!spot) continue;
+    const d = hexDist(home.q, home.r, spot.q, spot.r);
+    if (d < bestD) {
+      bestD = d;
+      best = o;
+    }
+  }
+  if (best) markMet(g, you, best);
 }
 
 export function updateContacts(g: Game, p: Player) {

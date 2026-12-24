@@ -584,6 +584,14 @@ function actMil(g: Game, p: Player, u: Unit) {
     return;
   }
   if (u.kind === "scout") {
+    const you = g.players.find((o) => o.isHuman);
+    if (you && g.turn <= 22 && !p.met.includes(you.id) && nearestRival(g, you)?.id === p.id) {
+      const home = citiesOf(g, you.id)[0] ?? unitsOf(g, you.id)[0];
+      if (home) {
+        orderUnit(g, u.id, home.q, home.r);
+        return;
+      }
+    }
     const fog = nearestFog(g, p, u);
     if (fog) {
       orderUnit(g, u.id, fog.q, fog.r);
@@ -642,6 +650,24 @@ function nearestOwnCity(g: Game, p: Player, u: Unit): City | null {
     if (d < bd) {
       bd = d;
       best = c;
+    }
+  }
+  return best;
+}
+
+function nearestRival(g: Game, you: Player): Player | null {
+  const home = citiesOf(g, you.id)[0] ?? unitsOf(g, you.id)[0];
+  if (!home) return null;
+  let best: Player | null = null;
+  let bestD = 999;
+  for (const o of g.players) {
+    if (o.id === you.id || o.eliminated || o.id === BARB) continue;
+    const spot = citiesOf(g, o.id)[0] ?? unitsOf(g, o.id)[0];
+    if (!spot) continue;
+    const d = hexDist(home.q, home.r, spot.q, spot.r);
+    if (d < bestD) {
+      bestD = d;
+      best = o;
     }
   }
   return best;

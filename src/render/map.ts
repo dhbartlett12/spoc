@@ -120,15 +120,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
     const y = (p.y - cam.y) * cam.z + h / 2;
     if (x < -r * 2 || y < -r * 2 || x > w + r * 2 || y > h + r * 2) continue;
     const vis = you.vis[t.i] ?? 0;
-    if (vis === 0) {
-      if (gridOn) {
-        ctx.strokeStyle = "rgba(40,52,38,0.35)";
-        ctx.lineWidth = 1;
-        poly(ctx, x, y, r);
-        ctx.stroke();
-      }
-      continue;
-    }
+    if (vis === 0) continue;
     drawImprovement(ctx, t, x, y, r, cam.z);
     if (vis >= 1 && t.resource && seenRes(you, t)) drawResource(ctx, t.resource, x + r * 0.28, y + r * 0.34, Math.max(26, r * 0.99));
     if (vis >= 1 && g.camps.some((c) => c.q === t.q && c.r === t.r)) {
@@ -387,24 +379,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
     if (x < -r * 2 || y < -r * 2 || x > w + r * 2 || y > h + r * 2) continue;
     drawCanopy(ctx, t, x, y, r, cam.z);
   }
-  const riverMask = new Map<number, number>();
-  for (const t of g.tiles) if (t.riverEdges) riverMask.set(t.i, fillRiver(t.riverEdges));
-  for (const t of g.tiles) {
-    const vis = you.vis[t.i] ?? 0;
-    if (vis < 1 || isWater(t)) continue;
-    const mask = riverMask.get(t.i) ?? 0;
-    let joined = mask;
-    for (let i = 0; i < 6; i++) {
-      const n = step(g, t, i);
-      if (n && ((riverMask.get(n.i) ?? 0) & (1 << ((i + 3) % 6)))) joined |= 1 << i;
-    }
-    if (!joined) continue;
-    const p = hexToPixel(t.q, t.r);
-    const x = (p.x - cam.x) * cam.z + w / 2;
-    const y = (p.y - cam.y) * cam.z + h / 2;
-    if (x < -r * 2 || y < -r * 2 || x > w + r * 2 || y > h + r * 2) continue;
-    drawRiver(ctx, g, t, joined, x, y, r, cam.z);
-  }
+  drawRivers(ctx, g, you, cam, w, h);
   later.sort((a, b) => a.y - b.y);
   for (const piece of later) piece.draw();
   for (const c of g.cities) {
@@ -707,15 +682,17 @@ function drawUnit(ctx: CanvasRenderingContext2D, g: Game, u: Unit, x: number, y:
   const pose = flashed ? "hit" : striking ? "attack" : hop ? "walk" : u.fortify > 0 ? "fortify" : u.kind === "settler" && liveSettle(now) ? "found" : "idle";
   const frame = pace === "off" ? 0 : Math.floor(pulse * (pace === "fast" ? 3 : 1.4)) % 2;
   const bob = pace === "off" ? 0 : Math.sin(pulse * (hop ? 10 : 3) + u.q) * (hop ? 3.2 : 1.6) * z;
+  const military = (UNITS[u.kind]?.cls ?? "civilian") !== "civilian";
+  const scale = military ? 1.3 : 1;
   const hexH = 64 * z;
-  const hgt = hexH * 0.34;
+  const hgt = hexH * 0.34 * scale;
   ctx.fillStyle = "rgba(0,0,0,0.35)";
   ctx.beginPath();
-  ctx.ellipse(x, y + 6 * z, 12 * z, 4.2 * z, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, y + 6 * z, 12 * z * scale, 4.2 * z * scale, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = col;
   ctx.beginPath();
-  ctx.ellipse(x, y + 5 * z, 11 * z, 3.8 * z, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, y + 5 * z, 11 * z * scale, 3.8 * z * scale, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = "#1a140e";
   ctx.lineWidth = Math.max(1.4, 1.8 * z);
@@ -740,14 +717,14 @@ function drawUnit(ctx: CanvasRenderingContext2D, g: Game, u: Unit, x: number, y:
     ctx.drawImage(sheet, x - sheet.width / 2, y - sheet.height + 10 * z + bob);
   } else {
     const sheet = unitSprite(u.kind, col, frame, pose, medieval ? "medieval" : "ancient");
-    ctx.drawImage(sheet, x - 11 * z, y - 22 * z + bob, 22 * z, 24 * z);
+    ctx.drawImage(sheet, x - 11 * z * scale, y - 22 * z * scale + bob, 22 * z * scale, 24 * z * scale);
   }
   ctx.restore();
   ctx.fillStyle = col;
   ctx.fillRect(x + 6 * z, y - hgt + 2 * z, 2 * z, 8 * z);
   ctx.fillRect(x + 8 * z, y - hgt + 2 * z + (frame % 2), 6 * z, 3.4 * z);
   const hp = Math.max(0, Math.min(1, u.hp / 100));
-  const bw = 16 * z;
+  const bw = 16 * z * scale;
   ctx.fillStyle = "rgba(20,16,12,0.8)";
   ctx.fillRect(x - bw / 2, y + 8 * z, bw, 2.6 * z);
   ctx.fillStyle = hp > 0.55 ? "#7dbe6a" : "#d06048";
@@ -993,39 +970,43 @@ function hillTone(t: Tile) {
 
 function drawHills(ctx: CanvasRenderingContext2D, g: Game, t: Tile, x: number, y: number, r: number, z: number) {
   const tone = hillTone(t);
-  const mounds = 2 + Math.floor(featHash(t.q, t.r, 1) * 3);
-  const spots: { px: number; py: number; rw: number; rh: number }[] = [];
-  for (let i = 0; i < mounds; i++) {
+  const spots: { px: number; py: number; rw: number; rh: number }[] = [{
+    px: x + (featHash(t.q, t.r, 2) - 0.5) * r * 0.28,
+    py: y + (featHash(t.q, t.r, 3) - 0.5) * r * 0.16,
+    rw: r * 1.15,
+    rh: r * 0.62,
+  }];
+  if (featHash(t.q, t.r, 1) > 0.55) {
     spots.push({
-      px: x + (featHash(t.q, t.r, i + 2) - 0.5) * r * 1.05,
-      py: y + (featHash(t.q, t.r, i + 9) - 0.5) * r * 0.7,
-      rw: r * (0.92 + featHash(t.q, t.r, i + 4) * 0.28),
-      rh: r * (0.5 + featHash(t.q, t.r, i + 6) * 0.14),
+      px: x + (featHash(t.q, t.r, 5) - 0.5) * r * 0.7,
+      py: y + r * 0.18,
+      rw: r * 0.78,
+      rh: r * 0.42,
     });
   }
   for (let i = 0; i < 6; i++) {
     const n = step(g, t, i);
-    if (!n || n.elev !== "hill") continue;
+    if (!n || n.elev !== "hill" || n.i < t.i) continue;
     const a = (Math.PI / 180) * (60 * i);
     spots.push({
-      px: x + Math.cos(a) * r * 0.78,
-      py: y + Math.sin(a) * r * 0.78,
-      rw: r * 0.92,
-      rh: r * 0.5,
+      px: x + Math.cos(a) * r * 0.72,
+      py: y + Math.sin(a) * r * 0.72,
+      rw: r * 0.7,
+      rh: r * 0.38,
     });
   }
   spots.sort((a, b) => a.py - b.py);
   ctx.save();
-  ctx.globalAlpha = 0.38;
+  ctx.globalAlpha = 0.72;
   for (const spot of spots) {
-    const body = ctx.createRadialGradient(spot.px - spot.rw * 0.18, spot.py - spot.rh * 0.45, 1, spot.px, spot.py + spot.rh * 0.1, spot.rw);
+    const body = ctx.createRadialGradient(spot.px - spot.rw * 0.38, spot.py - spot.rh * 0.48, 1, spot.px + spot.rw * 0.08, spot.py + spot.rh * 0.12, spot.rw);
     body.addColorStop(0, tone.lit);
-    body.addColorStop(0.38, tone.base);
-    body.addColorStop(0.7, tone.shade);
+    body.addColorStop(0.42, tone.base);
+    body.addColorStop(0.78, tone.shade);
     body.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = body;
     ctx.beginPath();
-    ctx.ellipse(spot.px, spot.py, spot.rw, spot.rh, (featHash(t.q, t.r, 40 + Math.round(spot.py)) - 0.5) * 0.5, 0, Math.PI * 2);
+    ctx.ellipse(spot.px, spot.py, spot.rw, spot.rh, -0.18, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
@@ -1176,103 +1157,38 @@ function drawMountainCluster(ctx: CanvasRenderingContext2D, g: Game, cluster: Ti
   }
   for (const t of cluster) {
     const p = screen(t);
-    const skirt = ctx.createRadialGradient(p.x, p.y + 6 * z, 2, p.x, p.y + 4 * z, HEX_SIZE * z * 1.15);
-    skirt.addColorStop(0, "rgba(122, 104, 84, 0.42)");
-    skirt.addColorStop(0.7, "rgba(110, 96, 78, 0.16)");
-    skirt.addColorStop(1, "rgba(110, 96, 78, 0)");
+    const skirt = ctx.createRadialGradient(p.x - 6 * z, p.y - 2 * z, 2, p.x + 4 * z, p.y + 8 * z, HEX_SIZE * z * 1.35);
+    skirt.addColorStop(0, "rgba(168, 146, 118, 0.55)");
+    skirt.addColorStop(0.45, "rgba(122, 104, 84, 0.38)");
+    skirt.addColorStop(0.78, "rgba(96, 82, 66, 0.16)");
+    skirt.addColorStop(1, "rgba(96, 82, 66, 0)");
     ctx.fillStyle = skirt;
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 8 * z, HEX_SIZE * z * 1.05, HEX_SIZE * z * 0.62, 0, 0, Math.PI * 2);
+    ctx.ellipse(p.x, p.y + 8 * z, HEX_SIZE * z * 1.32, HEX_SIZE * z * 0.78, 0, 0, Math.PI * 2);
     ctx.fill();
-  }
-  if (spine.length > 1) {
-    ctx.beginPath();
-    spine.forEach((p, i) => {
-      const rise = (28 + featHash(seed, i, 8) * 20) * z;
-      const side = (20 + featHash(seed, i, 5) * 12) * z;
-      if (i === 0) ctx.moveTo(p.x - side, p.y - rise * 0.35);
-      ctx.lineTo(p.x + (featHash(seed, i, 4) - 0.5) * 10 * z, p.y - rise);
-    });
-    for (let i = spine.length - 1; i >= 0; i--) {
-      const p = spine[i];
-      const side = (18 + featHash(seed, i, 6) * 8) * z;
-      ctx.lineTo(p.x + side * 0.3, p.y + side * 0.45);
-    }
-    ctx.closePath();
-    ctx.fillStyle = "#6b5c4c";
-    ctx.fill();
-    ctx.beginPath();
-    spine.forEach((p, i) => {
-      const rise = (10 + featHash(seed, i, 14) * 10) * z;
-      if (i === 0) ctx.moveTo(p.x, p.y + 4 * z);
-      else ctx.lineTo(p.x, p.y - rise);
-    });
-    ctx.strokeStyle = "rgba(48, 40, 34, 0.35)";
-    ctx.lineWidth = Math.max(6, 12 * z);
-    ctx.stroke();
-    ctx.beginPath();
-    spine.forEach((p, i) => {
-      const rise = (16 + featHash(seed, i, 11) * 14) * z;
-      if (i === 0) ctx.moveTo(p.x - 6 * z, p.y - rise);
-      else ctx.lineTo(p.x - 4 * z, p.y - rise);
-    });
-    ctx.strokeStyle = "rgba(176, 150, 118, 0.7)";
-    ctx.lineWidth = Math.max(3, 6 * z);
-    ctx.stroke();
   }
   type Peak = { px: number; py: number; scale: number; wide: number; jag: number };
   const peaks: Peak[] = [];
-  const lone = cluster.length === 1;
-  const ridge = lone ? cluster.map(screen) : spine;
-  for (let i = 0; i < ridge.length; i++) {
-    const p = ridge[i];
-    const tall = featHash(seed, i, 21);
-    const crest = ridge.length < 3 ? 1 : 0.72 + Math.sin((i / Math.max(1, ridge.length - 1)) * Math.PI) * 0.38;
-    peaks.push({
-      px: p.x,
-      py: p.y + 4 * z,
-      scale: (lone ? 0.95 : crest) + tall * 0.12,
-      wide: 0.72 + featHash(seed, i, 29) * 0.28,
-      jag: featHash(seed, i, 33),
-    });
-    if (!lone && i % 2 === 0) {
+  const sizes = [0.62, 0.86, 1.12];
+  for (const t of cluster) {
+    const p = screen(t);
+    const count = 2 + (featHash(t.q, t.r, 2) > 0.42 ? 1 : 0);
+    for (let k = 0; k < count; k++) {
       peaks.push({
-        px: p.x + (featHash(seed, i, 5) - 0.5) * HEX_SIZE * z * 0.55,
-        py: p.y + 10 * z,
-        scale: 0.48 + tall * 0.16,
-        wide: 0.8,
-        jag: featHash(seed, i, 8),
+        px: p.x + (featHash(t.q, t.r, 4 + k) - 0.5) * HEX_SIZE * z * 0.7,
+        py: p.y + (k === 0 ? 2 : 8) * z,
+        scale: sizes[k] * (0.78 + featHash(t.q, t.r, 12 + k) * 0.42),
+        wide: 0.58 + featHash(t.q, t.r, 20 + k) * 0.46,
+        jag: featHash(t.q, t.r, 28 + k),
       });
     }
   }
-  peaks.sort((a, b) => a.py - b.py);
+  peaks.sort((a, b) => a.py - b.py || a.scale - b.scale);
   for (const spot of peaks) {
-    const ph = HEX_SIZE * z * (lone ? 1.15 : 1.05) * spot.scale;
+    const ph = HEX_SIZE * z * 1.02 * spot.scale;
     const pw = ph * spot.wide;
     const lean = (spot.jag - 0.5) * pw * 0.28;
-    drawPeak(ctx, spot.px, spot.py, ph, pw, lean, false, spot.jag);
-  }
-  if (!lone && spine.length > 1) {
-    ctx.beginPath();
-    spine.forEach((p, i) => {
-      const rise = HEX_SIZE * z * (0.72 + Math.sin((i / Math.max(1, spine.length - 1)) * Math.PI) * 0.28);
-      if (i === 0) ctx.moveTo(p.x, p.y - rise);
-      else ctx.lineTo(p.x, p.y - rise);
-    });
-    ctx.strokeStyle = "rgba(243, 246, 248, 0.92)";
-    ctx.lineWidth = Math.max(3, 5 * z);
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.stroke();
-  } else if (lone) {
-    const p = screen(cluster[0]);
-    ctx.fillStyle = "#f3f6f8";
-    ctx.beginPath();
-    ctx.moveTo(p.x - 8 * z, p.y - HEX_SIZE * z * 0.72);
-    ctx.lineTo(p.x, p.y - HEX_SIZE * z * 1.05);
-    ctx.lineTo(p.x + 9 * z, p.y - HEX_SIZE * z * 0.7);
-    ctx.closePath();
-    ctx.fill();
+    drawPeak(ctx, spot.px, spot.py, ph, pw, lean, true, spot.jag);
   }
 }
 
@@ -1281,53 +1197,146 @@ function featHash(q: number, r: number, n: number) {
   return x - Math.floor(x);
 }
 
-function fillRiver(mask: number): number {
-  const idx: number[] = [];
-  for (let i = 0; i < 6; i++) if (mask & (1 << i)) idx.push(i);
-  if (idx.length < 2) return mask;
-  const gaps = idx.map((a, k) => (idx[(k + 1) % idx.length] - a + 6) % 6);
-  let skip = 0;
-  for (let k = 1; k < gaps.length; k++) if (gaps[k] > gaps[skip]) skip = k;
-  let out = mask;
-  for (let k = 0; k < idx.length; k++) {
-    if (k === skip) continue;
-    const a = idx[k];
-    for (let s = 1; s < gaps[k]; s++) out |= 1 << ((a + s) % 6);
-  }
-  return out;
+function riverWidth(t: Tile, n: Tile | null, z: number) {
+  const mouth = isWater(t) || (!!n && isWater(n));
+  const high = Math.max(t.height, n?.height ?? t.height);
+  const flow = mouth ? 1 : Math.max(0.34, Math.min(1, 1.02 - high));
+  return (2.1 + flow * 2.6) * z;
 }
 
-function drawRiver(ctx: CanvasRenderingContext2D, g: Game, t: Tile, mask: number, x: number, y: number, r: number, z: number) {
-  const wide = 5.4 + Math.max(0, 0.62 - t.height) * 8;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  for (let i = 0; i < 6; i++) {
-    if ((mask & (1 << i)) === 0) continue;
-    const n = step(g, t, i);
-    if (n && n.i < t.i) continue;
-    const a0 = (Math.PI / 180) * (60 * i - 30);
-    const a1 = (Math.PI / 180) * (60 * (i + 1) - 30);
-    const x0 = x + r * Math.cos(a0);
-    const y0 = y + r * Math.sin(a0);
-    const x1 = x + r * Math.cos(a1);
-    const y1 = y + r * Math.sin(a1);
-    const key = n ? Math.min(t.i, n.i) : t.i;
-    const bend = ((key % 2 === 0 ? 1 : -1) * r * 0.08);
-    const cx = (x0 + x1) / 2 + bend * 0.3;
-    const cy = (y0 + y1) / 2 - bend;
-    ctx.beginPath();
-    ctx.moveTo(x0, y0);
-    ctx.quadraticCurveTo(cx, cy, x1, y1);
-    ctx.strokeStyle = "rgba(92, 74, 42, 0.7)";
-    ctx.lineWidth = Math.max(3.2, (wide + 3.2) * z);
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(36, 118, 196, 0.98)";
-    ctx.lineWidth = Math.max(1.8, wide * z);
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(220, 238, 236, 0.42)";
-    ctx.lineWidth = Math.max(0.8, wide * 0.28 * z);
-    ctx.stroke();
+function drawRivers(ctx: CanvasRenderingContext2D, g: Game, you: Player, cam: Cam, w: number, h: number) {
+  const z = cam.z;
+  const rad = HEX_SIZE * z;
+  type Pt = { x: number; y: number };
+  type Edge = { mid: Pt; width: number; v0: string; v1: string; c0: Pt; c1: Pt };
+  const edges: Edge[] = [];
+  const byVertex = new Map<string, number[]>();
+  const vkey = (x: number, y: number) => `${Math.round(x * 2)}:${Math.round(y * 2)}`;
+  for (const t of g.tiles) {
+    if (!t.riverEdges) continue;
+    const p = hexToPixel(t.q, t.r);
+    const x = (p.x - cam.x) * z + w / 2;
+    const y = (p.y - cam.y) * z + h / 2;
+    if (x < -rad * 3 || y < -rad * 3 || x > w + rad * 3 || y > h + rad * 3) continue;
+    for (let i = 0; i < 6; i++) {
+      if ((t.riverEdges & (1 << i)) === 0) continue;
+      const n = step(g, t, i);
+      if (n && n.i < t.i && (n.riverEdges & (1 << ((i + 3) % 6)))) continue;
+      if ((you.vis[t.i] ?? 0) < 1 && (!n || (you.vis[n.i] ?? 0) < 1)) continue;
+      const a0 = (Math.PI / 180) * (60 * i - 30);
+      const a1 = (Math.PI / 180) * (60 * (i + 1) - 30);
+      const c0 = { x: x + rad * Math.cos(a0), y: y + rad * Math.sin(a0) };
+      const c1 = { x: x + rad * Math.cos(a1), y: y + rad * Math.sin(a1) };
+      const idx = edges.length;
+      const v0 = vkey(p.x + HEX_SIZE * Math.cos(a0), p.y + HEX_SIZE * Math.sin(a0));
+      const v1 = vkey(p.x + HEX_SIZE * Math.cos(a1), p.y + HEX_SIZE * Math.sin(a1));
+      edges.push({
+        mid: { x: (c0.x + c1.x) / 2, y: (c0.y + c1.y) / 2 },
+        width: riverWidth(t, n ?? null, z),
+        v0,
+        v1,
+        c0,
+        c1,
+      });
+      const list0 = byVertex.get(v0);
+      if (list0) list0.push(idx);
+      else byVertex.set(v0, [idx]);
+      const list1 = byVertex.get(v1);
+      if (list1) list1.push(idx);
+      else byVertex.set(v1, [idx]);
+    }
   }
+  type Link = { a: number; b: number; cx: number; cy: number };
+  const links: Link[] = [];
+  const linked = new Set<string>();
+  const degree = new Array(edges.length).fill(0);
+  const addLink = (a: number, b: number, cx: number, cy: number) => {
+    const id = a < b ? `${a}:${b}` : `${b}:${a}`;
+    if (linked.has(id)) return;
+    linked.add(id);
+    links.push({ a, b, cx, cy });
+    degree[a] += 1;
+    degree[b] += 1;
+  };
+  for (const [vk, ids] of byVertex) {
+    for (let i = 0; i < ids.length; i++) {
+      for (let j = i + 1; j < ids.length; j++) {
+        const a = ids[i];
+        const b = ids[j];
+        const ea = edges[a];
+        const eb = edges[b];
+        const corner = ea.v0 === vk ? ea.c0 : ea.c1;
+        const mx = (ea.mid.x + eb.mid.x) / 2;
+        const my = (ea.mid.y + eb.mid.y) / 2;
+        addLink(a, b, corner.x * 0.22 + mx * 0.78, corner.y * 0.22 + my * 0.78);
+      }
+    }
+  }
+  const shareVertex = (a: number, b: number) => {
+    const ea = edges[a];
+    const eb = edges[b];
+    return ea.v0 === eb.v0 || ea.v0 === eb.v1 || ea.v1 === eb.v0 || ea.v1 === eb.v1;
+  };
+  for (const t of g.tiles) {
+    if (!t.riverEdges) continue;
+    const p = hexToPixel(t.q, t.r);
+    const x = (p.x - cam.x) * z + w / 2;
+    const y = (p.y - cam.y) * z + h / 2;
+    const ids: number[] = [];
+    for (let i = 0; i < edges.length; i++) {
+      const e = edges[i];
+      const d = Math.hypot(e.mid.x - x, e.mid.y - y);
+      if (d > rad * 0.78 && d < rad * 0.96) ids.push(i);
+    }
+    if (ids.length < 2) continue;
+    ids.sort((ia, ib) => Math.atan2(edges[ia].mid.y - y, edges[ia].mid.x - x) - Math.atan2(edges[ib].mid.y - y, edges[ib].mid.x - x));
+    for (let i = 0; i < ids.length; i++) {
+      const a = ids[i];
+      const b = ids[(i + 1) % ids.length];
+      if (ids.length === 2 && i === 1) continue;
+      if (shareVertex(a, b)) continue;
+      const ea = edges[a];
+      const eb = edges[b];
+      const corners = [ea.c0, ea.c1, eb.c0, eb.c1];
+      let best = corners[0];
+      let bestD = Infinity;
+      for (const c of corners) {
+        const d = Math.hypot(c.x - ea.mid.x, c.y - ea.mid.y) + Math.hypot(c.x - eb.mid.x, c.y - eb.mid.y);
+        if (d < bestD) {
+          bestD = d;
+          best = c;
+        }
+      }
+      addLink(a, b, best.x * 0.18 + ((ea.mid.x + eb.mid.x) / 2) * 0.82, best.y * 0.18 + ((ea.mid.y + eb.mid.y) / 2) * 0.82);
+    }
+  }
+  const strokeLinks = (scale: number, color: string) => {
+    ctx.strokeStyle = color;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (const link of links) {
+      const a = edges[link.a];
+      const b = edges[link.b];
+      ctx.lineWidth = Math.max(1.1, ((a.width + b.width) / 2) * scale);
+      ctx.beginPath();
+      ctx.moveTo(a.mid.x, a.mid.y);
+      ctx.quadraticCurveTo(link.cx, link.cy, b.mid.x, b.mid.y);
+      ctx.stroke();
+    }
+    for (let i = 0; i < edges.length; i++) {
+      if (degree[i] > 0) continue;
+      const e = edges[i];
+      ctx.lineWidth = Math.max(1.1, e.width * scale);
+      ctx.beginPath();
+      ctx.moveTo(e.c0.x, e.c0.y);
+      ctx.quadraticCurveTo(e.mid.x, e.mid.y, e.c1.x, e.c1.y);
+      ctx.stroke();
+    }
+  };
+  strokeLinks(1.7, "rgba(92, 108, 62, 0.38)");
+  strokeLinks(1.18, "rgba(18, 52, 86, 0.98)");
+  strokeLinks(0.72, "rgba(36, 92, 138, 0.96)");
+  strokeLinks(0.28, "rgba(186, 220, 228, 0.88)");
 }
 
 let miniKey = "";
