@@ -150,12 +150,6 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
       const yld = tileYield(g, you, t, gatherMods(g, you));
       drawYields(ctx, yld.food, yld.prod, yld.gold, x, y + r * 0.42, cam.z);
     }
-    if (vis === 1) {
-      ctx.fillStyle = "rgba(8, 12, 10, 0.14)";
-      ctx.beginPath();
-      ctx.ellipse(x, y, r * 0.92, r * 0.86, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
     if (t.road) {
       ctx.strokeStyle = "#2a1c10";
       ctx.lineWidth = Math.max(3.4, 4.2 * cam.z);
@@ -530,7 +524,7 @@ function drawCity(ctx: CanvasRenderingContext2D, g: Game, c: City, x: number, y:
   const img = citySprite(look, era, c.pop, color, c.capital, c.buildings, coastCity(g, c) || c.buildings.includes("harbor"));
   const hexW = HEX_SIZE * Math.sqrt(3) * z;
   const band = c.pop >= 13 ? 3 : c.pop >= 8 ? 2 : c.pop >= 4 ? 1 : 0;
-  const tier = [0.62, 0.92, 1.28, 1.55][band];
+  const tier = [0.92, 1.42, 2.08, 2.28][band];
   const wdt = hexW * tier * (c.capital ? 1.04 : 1);
   const hgt = wdt * (img.height / img.width);
   const t = Math.max(0, Math.min(1, rise));
@@ -561,7 +555,7 @@ function drawBanner(ctx: CanvasRenderingContext2D, g: Game, c: City, x: number, 
   const owner = g.players.find((pl) => pl.id === c.ownerId);
   const hexW = HEX_SIZE * Math.sqrt(3) * z;
   const band = c.pop >= 13 ? 3 : c.pop >= 8 ? 2 : c.pop >= 4 ? 1 : 0;
-  const tier = [0.62, 0.92, 1.28, 1.55][band];
+  const tier = [0.92, 1.42, 2.08, 2.28][band];
   const wdt = hexW * tier * (c.capital ? 1.04 : 1);
   const hgt = wdt * (196 / 220);
   const q = c.queue[0];

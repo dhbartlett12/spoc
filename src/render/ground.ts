@@ -1,6 +1,6 @@
-/** Continuous ground: cached terrain patterns and cheap edge strokes. */
+/** Continuous ground: warped tile samples, smooth coasts, and a soft fog edge. */
 
-import { DIRS, HEX_SIZE, hexToPixel, pixelToHex } from "../game/hex";
+import { HEX_SIZE, hexToPixel, pixelToHex } from "../game/hex";
 import { at, isWater } from "../game/model";
 import type { Game, Player, Tile } from "../game/types";
 
@@ -12,26 +12,25 @@ interface Cam {
 
 const SCALE = 2;
 const CHUNK = 8;
-const OVERLAP = 6;
+const OVERLAP = 8;
+const STEP = 2;
 
-const BASE: Record<string, string> = {
-  grassland: "#4f9a32",
-  plains: "#d2b15a",
-  desert: "#e4cc86",
-  tundra: "#8f9d86",
-  snow: "#eef4f7",
-  coast: "#4aa8c8",
-  ocean: "#164872",
-  lake: "#2f86b0",
-  forestfloor: "#2f6230",
-  jungle: "#1f5530",
-  hill: "#7ea03e",
-  mountain: "#8a8174",
-  marsh: "#3f5c38",
-  fog: "#cbb892",
+const RGB: Record<string, [number, number, number]> = {
+  grassland: [78, 154, 52],
+  plains: [206, 176, 88],
+  desert: [226, 202, 132],
+  tundra: [142, 156, 134],
+  snow: [236, 242, 246],
+  coast: [62, 158, 190],
+  ocean: [22, 72, 114],
+  lake: [46, 132, 174],
+  forestfloor: [46, 98, 48],
+  jungle: [32, 86, 48],
+  hill: [126, 158, 62],
+  mountain: [138, 128, 114],
+  marsh: [62, 92, 56],
+  fog: [206, 188, 150],
 };
-
-const patternCanvases = new Map<string, HTMLCanvasElement>();
 
 interface ChunkArt {
   canvas: HTMLCanvasElement;
@@ -60,56 +59,6 @@ function groundKind(t: Tile): string {
   if (t.feature === "forest") return "forestfloor";
   if (t.elev === "hill") return t.terrain === "grassland" ? "grassland" : t.terrain;
   return t.terrain;
-}
-
-function paintTexture(kind: string): HTMLCanvasElement {
-  const c = document.createElement("canvas");
-  c.width = 64;
-  c.height = 64;
-  const ctx = c.getContext("2d")!;
-  ctx.fillStyle = BASE[kind] ?? "#6aa344";
-  ctx.fillRect(0, 0, 64, 64);
-  ctx.fillStyle = "rgba(255,255,255,0.05)";
-  for (let i = 0; i < 10; i++) {
-    ctx.fillRect(hash(i + kind.length) * 64, hash(i * 3 + 2) * 64, 3, 2);
-  }
-  if (kind === "fog") {
-    ctx.fillStyle = "rgba(236, 226, 204, 0.28)";
-    for (let i = 0; i < 5; i++) {
-      ctx.beginPath();
-      ctx.ellipse(hash(i + 2) * 64, hash(i * 3 + 4) * 64, 12, 7, 0.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  if (kind === "desert") {
-    ctx.strokeStyle = "rgba(168, 124, 62, 0.18)";
-    ctx.beginPath();
-    ctx.moveTo(0, 20);
-    ctx.quadraticCurveTo(32, 14, 64, 22);
-    ctx.stroke();
-  }
-  return c;
-}
-
-function patternFor(ctx: CanvasRenderingContext2D, kind: string): CanvasPattern | string {
-  let canvas = patternCanvases.get(kind);
-  if (!canvas) {
-    canvas = paintTexture(kind);
-    patternCanvases.set(kind, canvas);
-  }
-  return ctx.createPattern(canvas, "repeat") ?? (BASE[kind] ?? "#6aa344");
-}
-
-function hexPath(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
-  ctx.beginPath();
-  for (let i = 0; i < 6; i++) {
-    const a = (Math.PI / 180) * (60 * i - 30);
-    const px = x + r * Math.cos(a);
-    const py = y + r * Math.sin(a);
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.closePath();
 }
 
 function chunkVis(g: Game, you: Player, cq: number, cr: number): string {
@@ -146,12 +95,39 @@ function chunkRect(cq: number, cr: number) {
   return { minX: minX - hx, minY: minY - hy, maxX: maxX + hx, maxY: maxY + hy };
 }
 
-function shadeColor(hex: string, shade: number): string {
-  const n = parseInt(hex.slice(1), 16);
-  const r = Math.round(((n >> 16) & 255) * shade);
-  const g = Math.round(((n >> 8) & 255) * shade);
-  const b = Math.round((n & 255) * shade);
-  return `rgb(${r},${g},${b})`;
+function warp(wx: number, wy: number): { x: number; y: number } {
+  return {
+    x: wx + Math.sin(wy * 0.052) * 5.8 + Math.sin((wx + wy) * 0.03) * 2.4,
+    y: wy + Math.cos(wx * 0.047) * 5.4 + Math.sin((wx - wy) * 0.026) * 2.1,
+  };
+}
+
+function chamfer(seed: Uint8Array, sw: number, sh: number): Float32Array {
+  const dist = new Float32Array(sw * sh);
+  for (let i = 0; i < dist.length; i++) dist[i] = seed[i] ? 0 : 1e6;
+  for (let y = 0; y < sh; y++) {
+    for (let x = 0; x < sw; x++) {
+      const i = y * sw + x;
+      let d = dist[i];
+      if (x > 0) d = Math.min(d, dist[i - 1] + 1);
+      if (y > 0) d = Math.min(d, dist[i - sw] + 1);
+      if (x > 0 && y > 0) d = Math.min(d, dist[i - sw - 1] + 1.414);
+      if (x + 1 < sw && y > 0) d = Math.min(d, dist[i - sw + 1] + 1.414);
+      dist[i] = d;
+    }
+  }
+  for (let y = sh - 1; y >= 0; y--) {
+    for (let x = sw - 1; x >= 0; x--) {
+      const i = y * sw + x;
+      let d = dist[i];
+      if (x + 1 < sw) d = Math.min(d, dist[i + 1] + 1);
+      if (y + 1 < sh) d = Math.min(d, dist[i + sw] + 1);
+      if (x + 1 < sw && y + 1 < sh) d = Math.min(d, dist[i + sw + 1] + 1.414);
+      if (x > 0 && y + 1 < sh) d = Math.min(d, dist[i + sw - 1] + 1.414);
+      dist[i] = d;
+    }
+  }
+  return dist;
 }
 
 function paintChunkGround(g: Game, you: Player, cq: number, cr: number): ChunkArt {
@@ -159,94 +135,95 @@ function paintChunkGround(g: Game, you: Player, cq: number, cr: number): ChunkAr
   const rect = chunkRect(cq, cr);
   const worldW = rect.maxX - rect.minX;
   const worldH = rect.maxY - rect.minY;
+  const sw = Math.max(1, Math.ceil(worldW / STEP));
+  const sh = Math.max(1, Math.ceil(worldH / STEP));
+  const kind = new Uint8Array(sw * sh);
+  const seen = new Uint8Array(sw * sh);
+  const water = new Uint8Array(sw * sh);
+  const land = new Uint8Array(sw * sh);
+  const revealed = new Uint8Array(sw * sh);
+  const fog = new Uint8Array(sw * sh);
+  const names = Object.keys(RGB);
+  const indexOf = new Map(names.map((name, i) => [name, i]));
+
+  for (let sy = 0; sy < sh; sy++) {
+    for (let sx = 0; sx < sw; sx++) {
+      const wx = rect.minX + (sx + 0.5) * STEP;
+      const wy = rect.minY + (sy + 0.5) * STEP;
+      const bent = warp(wx, wy);
+      const hex = pixelToHex(bent.x, bent.y);
+      const tile = at(g, hex.q, hex.r);
+      const i = sy * sw + sx;
+      const vis = tile ? (you.vis[tile.i] ?? 0) : 0;
+      if (!tile || vis === 0) {
+        kind[i] = indexOf.get("fog") ?? 0;
+        seen[i] = 0;
+        fog[i] = 1;
+        continue;
+      }
+      const name = groundKind(tile);
+      kind[i] = indexOf.get(name) ?? 0;
+      seen[i] = vis;
+      revealed[i] = 1;
+      if (isWater(tile)) water[i] = 1;
+      else land[i] = 1;
+    }
+  }
+  const distLand = chamfer(land, sw, sh);
+  const distRevealed = chamfer(revealed, sw, sh);
+  const distFog = chamfer(fog, sw, sh);
+
+  const sample = document.createElement("canvas");
+  sample.width = sw;
+  sample.height = sh;
+  const sctx = sample.getContext("2d")!;
+  const img = sctx.createImageData(sw, sh);
+  const pix = img.data;
+  for (let sy = 0; sy < sh; sy++) {
+    for (let sx = 0; sx < sw; sx++) {
+      const i = sy * sw + sx;
+      const wx = rect.minX + (sx + 0.5) * STEP;
+      const wy = rect.minY + (sy + 0.5) * STEP;
+      let rgb = RGB[names[kind[i]] ?? "fog"] ?? RGB.fog;
+      if (seen[i] === 0) {
+        const cloud = 0.5 + 0.5 * Math.sin(wx * 0.028) * Math.cos(wy * 0.024);
+        const edge = Math.max(0, 1 - distRevealed[i] / 7);
+        const lift = Math.round(cloud * 10 + edge * 28);
+        rgb = [rgb[0] + lift, rgb[1] + lift - 2, rgb[2] + lift - 8];
+      } else if (water[i]) {
+        const foam = distLand[i] <= 2.2;
+        const shallow = distLand[i] <= 5.6;
+        if (foam) rgb = [226, 240, 236];
+        else if (shallow) rgb = names[kind[i]] === "ocean" ? [58, 132, 168] : [118, 196, 210];
+      } else {
+        const n = hash(sx * 19 + sy * 47 + kind[i] * 3);
+        const d = Math.round((n - 0.5) * 8);
+        rgb = [rgb[0] + d, rgb[1] + d, rgb[2] + d];
+      }
+      if (seen[i] > 0 && distFog[i] < 4) {
+        const mixFog = (1 - distFog[i] / 4) * 0.35;
+        rgb = [
+          Math.round(rgb[0] * (1 - mixFog) + 214 * mixFog),
+          Math.round(rgb[1] * (1 - mixFog) + 198 * mixFog),
+          Math.round(rgb[2] * (1 - mixFog) + 160 * mixFog),
+        ];
+      }
+      if (seen[i] === 1) rgb = [Math.round(rgb[0] * 0.78), Math.round(rgb[1] * 0.78), Math.round(rgb[2] * 0.76)];
+      const o = i * 4;
+      pix[o] = Math.max(0, Math.min(255, rgb[0]));
+      pix[o + 1] = Math.max(0, Math.min(255, rgb[1]));
+      pix[o + 2] = Math.max(0, Math.min(255, rgb[2]));
+      pix[o + 3] = 255;
+    }
+  }
+  sctx.putImageData(img, 0, 0);
+
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.ceil(worldW * SCALE));
   canvas.height = Math.max(1, Math.ceil(worldH * SCALE));
   const ctx = canvas.getContext("2d")!;
-  ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
-  ctx.fillStyle = BASE.fog;
-  ctx.fillRect(0, 0, worldW, worldH);
-
-  const q0 = cq * CHUNK;
-  const r0 = cr * CHUNK;
-  const tiles: Tile[] = [];
-  for (let r = r0 - 1; r <= r0 + CHUNK; r++) {
-    for (let q = q0 - 1; q <= q0 + CHUNK; q++) {
-      const t = at(g, q, r);
-      if (t) tiles.push(t);
-    }
-  }
-
-  const radius = HEX_SIZE + 1.2;
-  for (const t of tiles) {
-    const vis = you.vis[t.i] ?? 0;
-    const kind = vis === 0 ? "fog" : groundKind(t);
-    const p = hexToPixel(t.q, t.r);
-    const x = p.x - rect.minX;
-    const y = p.y - rect.minY;
-    ctx.save();
-    hexPath(ctx, x, y, vis === 0 ? radius + 3 : radius + 1.5);
-    ctx.clip();
-    ctx.fillStyle = patternFor(ctx, kind);
-    ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
-    if (vis === 1) {
-      ctx.fillStyle = "rgba(20, 16, 12, 0.28)";
-      ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
-    }
-    ctx.restore();
-  }
-
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  for (const t of tiles) {
-    const vis = you.vis[t.i] ?? 0;
-    const kind = vis === 0 ? "fog" : groundKind(t);
-    const p = hexToPixel(t.q, t.r);
-    const x = p.x - rect.minX;
-    const y = p.y - rect.minY;
-    for (let i = 0; i < 6; i++) {
-      const n = at(g, t.q + DIRS[i][0], t.r + DIRS[i][1]);
-      if (!n || n.i < t.i) continue;
-      const nVis = you.vis[n.i] ?? 0;
-      const nKind = nVis === 0 ? "fog" : groundKind(n);
-      if (nKind === kind && nVis === vis) continue;
-      const a0 = (Math.PI / 180) * (60 * i - 30);
-      const a1 = (Math.PI / 180) * (60 * (i + 1) - 30);
-      const x0 = x + HEX_SIZE * Math.cos(a0);
-      const y0 = y + HEX_SIZE * Math.sin(a0);
-      const x1 = x + HEX_SIZE * Math.cos(a1);
-      const y1 = y + HEX_SIZE * Math.sin(a1);
-      const bend = ((t.i + i) % 2 === 0 ? 1 : -1) * HEX_SIZE * 0.12;
-      const cx = (x0 + x1) / 2 + bend * 0.15;
-      const cy = (y0 + y1) / 2 - bend;
-      const water = (vis > 0 && isWater(t)) || (nVis > 0 && isWater(n));
-      const fogEdge = vis === 0 || nVis === 0;
-      ctx.beginPath();
-      ctx.moveTo(x0, y0);
-      ctx.quadraticCurveTo(cx, cy, x1, y1);
-      if (fogEdge) {
-        ctx.strokeStyle = "rgba(214, 198, 164, 0.85)";
-        ctx.lineWidth = HEX_SIZE * 0.28;
-        ctx.stroke();
-        ctx.strokeStyle = "rgba(236, 226, 204, 0.55)";
-        ctx.lineWidth = HEX_SIZE * 0.12;
-        ctx.stroke();
-      } else if (water) {
-        ctx.strokeStyle = "rgba(92, 176, 196, 0.7)";
-        ctx.lineWidth = HEX_SIZE * 0.16;
-        ctx.stroke();
-        ctx.strokeStyle = "rgba(236, 244, 236, 0.9)";
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
-      } else {
-        ctx.strokeStyle = shadeColor(BASE[nKind] ?? "#6aa344", 1);
-        ctx.globalAlpha = 0.55;
-        ctx.lineWidth = HEX_SIZE * 0.14;
-        ctx.stroke();
-        ctx.globalAlpha = 1;
-      }
-    }
-  }
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(sample, 0, 0, canvas.width, canvas.height);
 
   lastChunkMs = performance.now() - t0;
   worstChunkMs = Math.max(worstChunkMs, lastChunkMs);

@@ -512,7 +512,7 @@ function paint(root: HTMLElement) {
   }
   const fresh = performance.now() - ui.noteAt < 4000;
   if (!ui.banner) {
-    const wonder = g.log.find((line) => line.turn === g.turn && WONDERS.some((w) => line.text.includes(w.name)) && /complete/.test(line.text));
+    const wonder = g.log.find((line) => line.turn >= g.turn - 1 && WONDERS.some((w) => line.text.includes(w.name)) && /complete/.test(line.text));
     if (wonder && ui.banner !== wonder.text) ui.banner = wonder.text;
   }
   hud.innerHTML = `
@@ -1643,7 +1643,7 @@ function celebrate(g: Game, p: Player, before: ReturnType<typeof snapshotTurn>) 
       return;
     }
   }
-  const wonder = g.log.find((line) => line.turn === g.turn && /completes|completed/.test(line.text) && WONDERS.some((w) => line.text.includes(w.name)));
+  const wonder = g.log.find((line) => line.turn >= g.turn - 1 && /completes|completed/.test(line.text) && WONDERS.some((w) => line.text.includes(w.name)));
   if (wonder) {
     ui.banner = wonder.text;
     play("bell");

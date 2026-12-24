@@ -400,7 +400,7 @@ export function citySprite(look: CityLook, era: string, pop: number, color: stri
       ctx.fillRect(35, 96, 3, 12);
     }
     const walled = pop >= 4 || buildings.includes("walls") || buildings.includes("castle") || buildings.includes("starfort");
-    if (era === "medieval" || era === "classical" || era === "renaissance") {
+    if (band >= 1 && (era === "medieval" || era === "classical" || era === "renaissance")) {
       ctx.fillStyle = pal.trim;
       ctx.fillRect(96, 70, 28, 60);
       ctx.fillStyle = pal.roof;
@@ -413,7 +413,7 @@ export function citySprite(look: CityLook, era: string, pop: number, color: stri
       ctx.fillStyle = pal.wall;
       ctx.fillRect(88, 58, 8, 18);
       ctx.fillRect(124, 58, 8, 18);
-    } else if (era === "ancient" || era === "tribal") {
+    } else if (band >= 1 && (era === "ancient" || era === "tribal")) {
       ctx.fillStyle = era === "tribal" ? "#c4a574" : pal.wall;
       ctx.fillRect(92, 108, 36, 22);
       ctx.fillStyle = pal.roof;
@@ -433,7 +433,7 @@ export function citySprite(look: CityLook, era: string, pop: number, color: stri
       ctx.ellipse(110, 146, 78 + band * 4, 30 + band * 2, 0, 0.12, Math.PI - 0.12);
       ctx.stroke();
       ctx.fillStyle = mix(pal.trim, 12);
-      const towers = era === "renaissance" || buildings.includes("starfort") ? [28, 70, 110, 150, 188] : [34, 110, 184];
+      const towers = band >= 2 || era === "renaissance" || buildings.includes("starfort") ? [28, 70, 110, 150, 188] : [34, 184];
       for (const bx of towers) {
         if (era === "renaissance" || buildings.includes("starfort")) {
           ctx.beginPath();
@@ -442,7 +442,7 @@ export function citySprite(look: CityLook, era: string, pop: number, color: stri
           ctx.lineTo(bx + 18, 158);
           ctx.fill();
         } else {
-          block(ctx, bx, 158, 10, 5, 16, pal.trim);
+          block(ctx, bx, 158, 10, 5, band >= 2 ? 22 : 16, pal.trim);
         }
       }
     } else {
@@ -456,8 +456,8 @@ export function citySprite(look: CityLook, era: string, pop: number, color: stri
         ctx.stroke();
       }
     }
-    landmark(ctx, look, era, color, capital, band);
-    if (buildings.includes("castle") || (capital && era !== "tribal")) {
+    if (band >= 2) landmark(ctx, look, era, color, capital, band);
+    if (band >= 2 && (buildings.includes("castle") || (capital && era !== "tribal"))) {
       block(ctx, 158, 140, 20, 8, 30, pal.trim);
       block(ctx, 154, 142, 8, 5, 36, mix(pal.trim, 10));
       ctx.fillStyle = color;
