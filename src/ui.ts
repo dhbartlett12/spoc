@@ -338,6 +338,12 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
     ui.touch = e.pointerType === "touch";
     if (e.button === 0 || e.button === 1 || e.button === 2) ui.drag = { x: e.clientX, y: e.clientY, cx: ui.cam.x, cy: ui.cam.y, moved: false };
   });
+  root.addEventListener("pointerdown", () => {
+    ui.tipKey = "";
+    ui.hudTip = "";
+    ui.tipReady = false;
+    ui.dirty = true;
+  }, true);
   root.addEventListener("pointerdown", (ev) => {
     const mini = (ev.target as HTMLElement | null)?.closest("#minimap") as HTMLCanvasElement | null;
     if (!mini || !ui.g) return;
