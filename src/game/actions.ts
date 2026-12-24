@@ -816,6 +816,7 @@ function travel(g: Game, unit: Unit, q: number, r: number): string {
 
 export function needsOrders(g: Game, u: Unit): boolean {
   if (u.ownerId === BARB || u.moves <= 0 || u.sleep || u.fortify > 0) return false;
+  if (u.gotoQ !== undefined && u.gotoR !== undefined) return false;
   const tile = at(g, u.q, u.r);
   if (u.kind === "worker" && tile?.job?.unitId === u.id) return false;
   return true;
@@ -1917,15 +1918,13 @@ export function refreshPlayer(g: Game, p: Player) {
         }
       } else if (live) live.stuck = 0;
     }
-    if (u.sleep && tile) {
-      const threat = neighborsOf(g, u.q, u.r).some((n) => {
-        if (unitsAt(g, n.q, n.r).some((o) => isMil(o) && isHostile(g, u.ownerId, o.ownerId))) return true;
-        const c = cityAt(g, n.q, n.r);
-        return !!c && isHostile(g, u.ownerId, c.ownerId);
-      });
+    if ((u.sleep || u.fortify > 0) && tile) {
+      const threat = g.units.some((o) => isMil(o) && isHostile(g, u.ownerId, o.ownerId) && hexDist(o.q, o.r, u.q, u.r) <= 2)
+        || g.cities.some((c) => isHostile(g, u.ownerId, c.ownerId) && hexDist(c.q, c.r, u.q, u.r) <= 2);
       if (threat) {
         u.sleep = false;
-        if (p.isHuman) note(g, `${def?.name ?? "A unit"} wakes.`, "war", true);
+        u.fortify = 0;
+        if (p.isHuman) note(g, `${def?.name ?? "A unit"} wakes. An enemy is near.`, "war", true);
       }
     }
   }

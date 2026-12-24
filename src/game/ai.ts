@@ -8,6 +8,7 @@ import {
   civName,
   declareWar,
   doFortify,
+  doPillage,
   buyItem,
   enqueue,
   establishRoute,
@@ -658,7 +659,7 @@ export function barbAct(g: Game) {
     camp.spawn -= 1;
     if (camp.spawn > 0) continue;
     const near = g.units.filter((u) => u.ownerId === BARB && hexDist(u.q, u.r, camp.q, camp.r) <= 3).length;
-    const want = g.turn <= 15 ? 2 : 2;
+    const want = g.turn < 20 ? 1 : 2;
     if (near < want) {
       const spot = unitsAt(g, camp.q, camp.r).length ? neighborsOf(g, camp.q, camp.r).find((t) => t.elev !== "mountain" && t.terrain !== "ocean" && !unitsAt(g, t.q, t.r).length) : at(g, camp.q, camp.r);
       if (spot) {
@@ -666,7 +667,7 @@ export function barbAct(g: Game) {
         if (u) u.moves = 0;
       }
     }
-    camp.spawn = g.turn <= 15 ? 2 : 8;
+    camp.spawn = 8 + ((camp.q * 3 + camp.r * 5 + g.turn) % 5);
   }
   for (const u of g.units.filter((x) => x.ownerId === BARB)) {
     const def = UNITS[u.kind];
@@ -682,35 +683,37 @@ export function barbAct(g: Game) {
     const city = neighborsOf(g, u.q, u.r)
       .map((n) => cityAt(g, n.q, n.r))
       .find((c) => c && c.ownerId !== BARB);
-    if (city && (city.hp < 55 || !unitsAt(g, city.q, city.r).some(isMil))) {
+    if (city && g.turn >= 24 && (city.hp < 55 || !unitsAt(g, city.q, city.r).some(isMil))) {
       attackCity(g, u, city);
       continue;
     }
-    const you = g.players.find((p) => p.isHuman);
+    const here = at(g, u.q, u.r);
+    if (here?.improvement && !here.pillaged && here.ownerId && here.ownerId !== BARB && u.moves > 0) {
+      doPillage(g, u);
+      continue;
+    }
     let preyQ = 0;
     let preyR = 0;
     let bd = 99;
-    if (you) {
-      for (const c of g.cities) {
-        if (c.ownerId !== you.id) continue;
-        const d = hexDist(u.q, u.r, c.q, c.r);
-        if (d < bd && d <= 8) {
-          bd = d;
-          preyQ = c.q;
-          preyR = c.r;
-        }
-      }
-      for (const o of g.units) {
-        if (o.ownerId !== you.id) continue;
-        const d = hexDist(u.q, u.r, o.q, o.r);
-        if (d < bd && d <= 8) {
-          bd = d;
-          preyQ = o.q;
-          preyR = o.r;
-        }
+    for (const c of g.cities) {
+      if (c.ownerId === BARB) continue;
+      const d = hexDist(u.q, u.r, c.q, c.r);
+      if (d < bd && d <= 8) {
+        bd = d;
+        preyQ = c.q;
+        preyR = c.r;
       }
     }
-    if (bd < 99 && g.turn <= 22) orderUnit(g, u.id, preyQ, preyR);
+    for (const o of g.units) {
+      if (o.ownerId === BARB) continue;
+      const d = hexDist(u.q, u.r, o.q, o.r);
+      if (d < bd && d <= 8) {
+        bd = d;
+        preyQ = o.q;
+        preyR = o.r;
+      }
+    }
+    if (bd < 99) orderUnit(g, u.id, preyQ, preyR);
     else {
       const loot = g.tiles.find((t) => t.improvement && !t.pillaged && t.ownerId && t.ownerId !== BARB && hexDist(u.q, u.r, t.q, t.r) <= 6);
       let best: City | null = null;

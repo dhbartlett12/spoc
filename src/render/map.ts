@@ -122,17 +122,6 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
       }
       continue;
     }
-    if (isWater(t)) {
-      ctx.strokeStyle = "rgba(220, 236, 242, 0.16)";
-      ctx.lineWidth = 1;
-      for (let i = 0; i < 3; i++) {
-        const yy = y - 4 * cam.z + i * 4 * cam.z;
-        ctx.beginPath();
-        ctx.moveTo(x - 6 * cam.z, yy);
-        ctx.lineTo(x + 5 * cam.z, yy + 0.6 * cam.z);
-        ctx.stroke();
-      }
-    }
     drawImprovement(ctx, t, x, y, r, cam.z);
     if (vis >= 1 && t.resource && seenRes(you, t)) drawResource(ctx, t.resource, x - r * 0.18, y + r * 0.12, Math.max(13, r * 0.72));
     if (vis >= 1 && g.camps.some((c) => c.q === t.q && c.r === t.r)) {
@@ -155,8 +144,9 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
       drawYields(ctx, yld.food, yld.prod, yld.gold, x, y + r * 0.42, cam.z);
     }
     if (vis === 1) {
-      ctx.fillStyle = "rgba(8, 12, 10, 0.16)";
-      poly(ctx, x, y, r);
+      ctx.fillStyle = "rgba(8, 12, 10, 0.14)";
+      ctx.beginPath();
+      ctx.ellipse(x, y, r * 0.92, r * 0.86, 0, 0, Math.PI * 2);
       ctx.fill();
     }
     if (t.road) {
@@ -281,20 +271,10 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
     const y = (p.y - cam.y) * cam.z + h / 2;
     if (x < -r * 3 || y < -r * 3 || x > w + r * 3 || y > h + r * 3) continue;
     const cityHere = g.cities.some((c) => c.q === t.q && c.r === t.r);
-    if (!cityHere && (t.elev === "hill" || t.elev === "mountain")) {
-      const seed = (t.q * 13 + t.r * 7) & 15;
+    if (!cityHere && t.elev === "hill") {
       pieces.push({
-        y: t.elev === "mountain" ? y + 6 : y,
-        draw: () => {
-          if (t.elev === "mountain") {
-            drawRange(ctx, g, t, x, y, r, cam.z, "mountain");
-            return;
-          }
-          if (t.elev === "hill") {
-            drawRange(ctx, g, t, x, y, r, cam.z, "hill");
-            return;
-          }
-        },
+        y,
+        draw: () => drawHills(ctx, g, t, x, y, r, cam.z),
       });
     }
     if (t.improvement === "fort" || t.improvement === "castle" || t.improvement === "starfort") {
@@ -387,6 +367,22 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
           ctx.fillText(String(list.length), ux + 16 * cam.z, uy - 24 * cam.z);
         }
       },
+    });
+  }
+  for (const cluster of mountainClusters(g, you)) {
+    let south = -Infinity;
+    let visible = false;
+    for (const t of cluster) {
+      const p = hexToPixel(t.q, t.r);
+      const x = (p.x - cam.x) * cam.z + w / 2;
+      const y = (p.y - cam.y) * cam.z + h / 2;
+      if (x > -r * 4 && y > -r * 4 && x < w + r * 4 && y < h + r * 4) visible = true;
+      south = Math.max(south, y);
+    }
+    if (!visible) continue;
+    pieces.push({
+      y: south + 8,
+      draw: () => drawMountainCluster(ctx, g, cluster, cam, w, h),
     });
   }
   pieces.sort((a, b) => a.y - b.y);
@@ -901,121 +897,268 @@ function drawCanopy(ctx: CanvasRenderingContext2D, t: Tile, x: number, y: number
   ctx.restore();
 }
 
-function drawRange(ctx: CanvasRenderingContext2D, g: Game, t: Tile, x: number, y: number, r: number, z: number, kind: "mountain" | "hill") {
-  let mask = 0;
-  let linked = 0;
+function hillTone(t: Tile) {
+  if (t.terrain === "desert") return { base: "#d2b56e", lit: "#ead59a", shade: "#b08948" };
+  if (t.terrain === "plains") return { base: "#c9a85a", lit: "#e0c57a", shade: "#9a7840" };
+  if (t.terrain === "tundra") return { base: "#a8b49a", lit: "#c5d0b6", shade: "#7d8a72" };
+  if (t.terrain === "snow") return { base: "#d5dee4", lit: "#eef4f7", shade: "#a8b6be" };
+  return { base: "#6aa344", lit: "#8fbf58", shade: "#4a7a32" };
+}
+
+function drawHills(ctx: CanvasRenderingContext2D, g: Game, t: Tile, x: number, y: number, r: number, z: number) {
+  const tone = hillTone(t);
+  const mounds = 2 + Math.floor(featHash(t.q, t.r, 1) * 3);
+  const spots: { px: number; py: number; rw: number; rh: number }[] = [];
+  for (let i = 0; i < mounds; i++) {
+    spots.push({
+      px: x + (featHash(t.q, t.r, i + 2) - 0.5) * r * 1.05,
+      py: y + (featHash(t.q, t.r, i + 9) - 0.5) * r * 0.7,
+      rw: r * (0.78 + featHash(t.q, t.r, i + 4) * 0.34),
+      rh: r * (0.42 + featHash(t.q, t.r, i + 6) * 0.16),
+    });
+  }
   for (let i = 0; i < 6; i++) {
     const n = step(g, t, i);
-    const match = kind === "mountain" ? n?.elev === "mountain" : n?.elev === "hill" || n?.elev === "mountain";
-    if (match) {
-      mask |= 1 << i;
-      linked += 1;
-    }
+    if (!n || n.elev !== "hill") continue;
+    const a = (Math.PI / 180) * (60 * i);
+    spots.push({
+      px: x + Math.cos(a) * r * 0.62,
+      py: y + Math.sin(a) * r * 0.62,
+      rw: r * 0.7,
+      rh: r * 0.38,
+    });
   }
-  const tall = kind === "mountain";
-  if (!tall) {
-    const mounds = 2 + (linked > 1 ? 1 : 0);
-    for (let i = 0; i < mounds; i++) {
-      const ox = (featHash(t.q, t.r, i + 2) - 0.5) * r * 0.55;
-      const oy = (featHash(t.q, t.r, i + 8) - 0.4) * r * 0.35;
-      ctx.fillStyle = "rgba(48, 62, 28, 0.16)";
-      ctx.beginPath();
-      ctx.ellipse(x + ox + 4 * z, y + oy + 5 * z, r * (0.48 + featHash(t.q, t.r, i) * 0.18), r * 0.26, featHash(t.q, t.r, i + 3) - 0.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "rgba(255, 246, 200, 0.16)";
-      ctx.beginPath();
-      ctx.ellipse(x + ox - 3 * z, y + oy - 3 * z, r * 0.28, r * 0.12, -0.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    for (let i = 0; i < 6; i++) {
-      if ((mask & (1 << i)) === 0) continue;
-      const a = (Math.PI / 180) * (60 * i);
-      ctx.fillStyle = "rgba(48, 62, 28, 0.22)";
-      ctx.beginPath();
-      ctx.ellipse(x + Math.cos(a) * r * 0.62, y + Math.sin(a) * r * 0.62, r * 0.28, r * 0.14, a, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    return;
+  spots.sort((a, b) => a.py - b.py);
+  ctx.save();
+  ctx.globalAlpha = 0.55;
+  for (const spot of spots) {
+    const body = ctx.createRadialGradient(spot.px - spot.rw * 0.18, spot.py - spot.rh * 0.45, 1, spot.px, spot.py + spot.rh * 0.1, spot.rw);
+    body.addColorStop(0, tone.lit);
+    body.addColorStop(0.38, tone.base);
+    body.addColorStop(0.7, tone.shade);
+    body.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.ellipse(spot.px, spot.py, spot.rw, spot.rh, (featHash(t.q, t.r, 40 + Math.round(spot.py)) - 0.5) * 0.5, 0, Math.PI * 2);
+    ctx.fill();
   }
-  ctx.fillStyle = "rgba(92, 84, 72, 0.28)";
+  ctx.restore();
+}
+
+function drawPeak(ctx: CanvasRenderingContext2D, px: number, py: number, ph: number, pw: number, lean: number, snow: boolean, jag: number) {
+  const tipX = px + lean;
+  const tipY = py - ph;
+  const left = px - pw * (0.95 + jag * 0.35);
+  const right = px + pw * (0.7 + (1 - jag) * 0.45);
+  const base = py + ph * 0.08;
+  const shoulder = py - ph * (0.28 + jag * 0.22);
+  ctx.fillStyle = "rgba(92, 78, 62, 0.28)";
   ctx.beginPath();
-  ctx.ellipse(x + 2 * z, y + r * 0.28, r * 0.55, r * 0.2, 0, 0, Math.PI * 2);
+  ctx.ellipse(px + pw * 0.06, py + ph * 0.16, pw * 1.15, ph * 0.16, 0, 0, Math.PI * 2);
   ctx.fill();
-  const spots: { px: number; py: number; h: number }[] = [];
-  if (linked === 0) {
-    spots.push({ px: x, py: y - r * 0.06, h: 1.05 });
-    spots.push({ px: x - r * 0.28, py: y + r * 0.1, h: 0.7 });
-    spots.push({ px: x + r * 0.26, py: y + r * 0.12, h: 0.62 });
+  ctx.fillStyle = "#2c3844";
+  ctx.beginPath();
+  ctx.moveTo(px + pw * 0.02, base);
+  ctx.lineTo(right, base - ph * 0.02);
+  ctx.lineTo(px + pw * (0.28 + jag * 0.2), shoulder);
+  ctx.lineTo(tipX + pw * 0.1, tipY + ph * 0.26);
+  ctx.lineTo(tipX, tipY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#8d7358";
+  ctx.beginPath();
+  ctx.moveTo(left, base);
+  ctx.lineTo(px + pw * 0.08, base - ph * 0.02);
+  ctx.lineTo(tipX, tipY);
+  ctx.lineTo(px - pw * (0.18 + jag * 0.2), shoulder);
+  ctx.lineTo(px - pw * 0.62, py - ph * 0.12);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#c4a888";
+  ctx.beginPath();
+  ctx.moveTo(px - pw * 0.62, py + ph * 0.02);
+  ctx.lineTo(px - pw * 0.18, py - ph * 0.3);
+  ctx.lineTo(tipX, tipY);
+  ctx.lineTo(px - pw * 0.28, py - ph * 0.55);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = "rgba(58, 46, 36, 0.5)";
+  ctx.lineWidth = Math.max(1, ph * 0.025);
+  ctx.beginPath();
+  ctx.moveTo(px - pw * 0.18, py - ph * 0.18);
+  ctx.lineTo(px - pw * 0.4, py + ph * 0.1);
+  ctx.moveTo(px + pw * 0.12, py - ph * 0.26);
+  ctx.lineTo(px + pw * 0.34, py + ph * 0.06);
+  ctx.moveTo(px - pw * 0.05, py - ph * 0.42);
+  ctx.lineTo(px - pw * 0.22, py - ph * 0.08);
+  ctx.stroke();
+  if (snow) {
+    ctx.fillStyle = "#f3f6f8";
+    ctx.beginPath();
+    ctx.moveTo(tipX - pw * 0.2, tipY + ph * 0.34);
+    ctx.lineTo(tipX, tipY);
+    ctx.lineTo(tipX + pw * 0.24, tipY + ph * 0.3);
+    ctx.lineTo(tipX + pw * 0.06, tipY + ph * 0.18);
+    ctx.lineTo(tipX - pw * 0.04, tipY + ph * 0.26);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+function mountainClusters(g: Game, you: Player): Tile[][] {
+  const seen = new Set<number>();
+  const out: Tile[][] = [];
+  for (const t of g.tiles) {
+    if (t.elev !== "mountain" || (you.vis[t.i] ?? 0) < 1 || seen.has(t.i)) continue;
+    const stack = [t];
+    const group: Tile[] = [];
+    seen.add(t.i);
+    while (stack.length) {
+      const cur = stack.pop()!;
+      group.push(cur);
+      for (let i = 0; i < 6; i++) {
+        const n = step(g, cur, i);
+        if (!n || n.elev !== "mountain" || seen.has(n.i) || (you.vis[n.i] ?? 0) < 1) continue;
+        seen.add(n.i);
+        stack.push(n);
+      }
+    }
+    out.push(group);
+  }
+  return out;
+}
+
+function farthestMountain(g: Game, start: Tile, allow: Set<number>) {
+  const prev = new Map<number, Tile | null>();
+  const queue = [start];
+  prev.set(start.i, null);
+  let last = start;
+  for (let i = 0; i < queue.length; i++) {
+    const cur = queue[i];
+    last = cur;
+    for (let d = 0; d < 6; d++) {
+      const n = step(g, cur, d);
+      if (!n || !allow.has(n.i) || prev.has(n.i)) continue;
+      prev.set(n.i, cur);
+      queue.push(n);
+    }
+  }
+  return { tile: last, prev };
+}
+
+function clusterSpine(g: Game, cluster: Tile[]): Tile[] {
+  if (cluster.length === 1) return cluster;
+  const allow = new Set(cluster.map((t) => t.i));
+  const a = farthestMountain(g, cluster[0], allow).tile;
+  const walk = farthestMountain(g, a, allow);
+  const path: Tile[] = [];
+  let cur: Tile | null = walk.tile;
+  while (cur) {
+    path.push(cur);
+    cur = walk.prev.get(cur.i) ?? null;
+  }
+  return path;
+}
+
+function drawMountainCluster(ctx: CanvasRenderingContext2D, g: Game, cluster: Tile[], cam: Cam, w: number, h: number) {
+  const z = cam.z;
+  const screen = (t: Tile) => {
+    const p = hexToPixel(t.q, t.r);
+    return { x: (p.x - cam.x) * z + w / 2, y: (p.y - cam.y) * z + h / 2 };
+  };
+  const spineTiles = clusterSpine(g, cluster);
+  const raw = spineTiles.map(screen);
+  const spine: { x: number; y: number }[] = [];
+  if (raw.length === 1) {
+    spine.push(raw[0]);
   } else {
-    spots.push({ px: x + (featHash(t.q, t.r, 1) - 0.5) * r * 0.2, py: y - r * 0.08, h: linked >= 2 ? 1.2 : 0.95 });
-    for (let i = 0; i < 6; i++) {
-      if ((mask & (1 << i)) === 0) continue;
-      const a = (Math.PI / 180) * (60 * i);
-      const ex = x + Math.cos(a) * r * 0.95;
-      const ey = y + Math.sin(a) * r * 0.95;
-      ctx.fillStyle = "rgba(92, 84, 72, 0.55)";
-      ctx.beginPath();
-      ctx.moveTo(x - Math.sin(a) * r * 0.22, y + Math.cos(a) * r * 0.16);
-      ctx.lineTo(ex - Math.sin(a) * r * 0.18, ey + Math.cos(a) * r * 0.12);
-      ctx.lineTo(ex + Math.sin(a) * r * 0.18, ey - Math.cos(a) * r * 0.12);
-      ctx.lineTo(x + Math.sin(a) * r * 0.22, y - Math.cos(a) * r * 0.16);
-      ctx.closePath();
-      ctx.fill();
-      spots.push({
-        px: x + Math.cos(a) * r * 0.42 + (featHash(t.q, t.r, i + 4) - 0.5) * r * 0.22,
-        py: y + Math.sin(a) * r * 0.36,
-        h: 0.62 + featHash(t.q, t.r, i + 6) * 0.46,
+    for (let i = 0; i < raw.length - 1; i++) {
+      spine.push(raw[i]);
+      spine.push({ x: (raw[i].x + raw[i + 1].x) * 0.5, y: (raw[i].y + raw[i + 1].y) * 0.5 });
+    }
+    spine.push(raw[raw.length - 1]);
+  }
+  const seed = cluster[0].q * 19 + cluster[0].r * 7;
+  for (let i = 0; i < spine.length; i++) {
+    const a = spine[Math.max(0, i - 1)];
+    const b = spine[Math.min(spine.length - 1, i + 1)];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const jitter = (featHash(seed, i, 3) - 0.5) * 11 * z;
+    spine[i] = { x: spine[i].x + (-dy / len) * jitter, y: spine[i].y + (dx / len) * jitter };
+  }
+  for (const t of cluster) {
+    const p = screen(t);
+    const skirt = ctx.createRadialGradient(p.x, p.y + 6 * z, 2, p.x, p.y + 4 * z, HEX_SIZE * z * 1.15);
+    skirt.addColorStop(0, "rgba(122, 104, 84, 0.42)");
+    skirt.addColorStop(0.7, "rgba(110, 96, 78, 0.16)");
+    skirt.addColorStop(1, "rgba(110, 96, 78, 0)");
+    ctx.fillStyle = skirt;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + 8 * z, HEX_SIZE * z * 1.05, HEX_SIZE * z * 0.62, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (spine.length > 1) {
+    ctx.beginPath();
+    spine.forEach((p, i) => {
+      const rise = (28 + featHash(seed, i, 8) * 20) * z;
+      const side = (20 + featHash(seed, i, 5) * 12) * z;
+      if (i === 0) ctx.moveTo(p.x - side, p.y - rise * 0.35);
+      ctx.lineTo(p.x + (featHash(seed, i, 4) - 0.5) * 10 * z, p.y - rise);
+    });
+    for (let i = spine.length - 1; i >= 0; i--) {
+      const p = spine[i];
+      const side = (18 + featHash(seed, i, 6) * 8) * z;
+      ctx.lineTo(p.x + side * 0.3, p.y + side * 0.45);
+    }
+    ctx.closePath();
+    ctx.fillStyle = "#6b5c4c";
+    ctx.fill();
+    ctx.beginPath();
+    spine.forEach((p, i) => {
+      const rise = (10 + featHash(seed, i, 14) * 10) * z;
+      if (i === 0) ctx.moveTo(p.x, p.y + 4 * z);
+      else ctx.lineTo(p.x, p.y - rise);
+    });
+    ctx.strokeStyle = "rgba(48, 40, 34, 0.35)";
+    ctx.lineWidth = Math.max(6, 12 * z);
+    ctx.stroke();
+    ctx.beginPath();
+    spine.forEach((p, i) => {
+      const rise = (16 + featHash(seed, i, 11) * 14) * z;
+      if (i === 0) ctx.moveTo(p.x - 6 * z, p.y - rise);
+      else ctx.lineTo(p.x - 4 * z, p.y - rise);
+    });
+    ctx.strokeStyle = "rgba(176, 150, 118, 0.7)";
+    ctx.lineWidth = Math.max(3, 6 * z);
+    ctx.stroke();
+  }
+  type Peak = { px: number; py: number; scale: number; wide: number; jag: number };
+  const peaks: Peak[] = [];
+  const lone = cluster.length === 1;
+  for (const t of cluster) {
+    const c = screen(t);
+    const count = lone ? 2 + Math.floor(featHash(t.q, t.r, 3) * 2) : 4 + Math.floor(featHash(t.q, t.r, 3) * 5);
+    for (let i = 0; i < count; i++) {
+      const scale = 0.6 + featHash(t.q, t.r, i + 11) * 0.8;
+      peaks.push({
+        px: c.x + (featHash(t.q, t.r, i + 5) - 0.5) * HEX_SIZE * z * 1.7,
+        py: c.y + (featHash(t.q, t.r, i + 17) - 0.4) * HEX_SIZE * z * 1.15,
+        scale: lone ? Math.max(scale, 0.95) : scale,
+        wide: 0.48 + featHash(t.q, t.r, i + 29) * 0.95,
+        jag: featHash(t.q, t.r, i + 33),
       });
     }
   }
-  spots.sort((a, b) => a.py - b.py);
-  for (const spot of spots) {
-    const ph = (15 + featHash(t.q, t.r, Math.round(spot.py + 3)) * 10) * z * spot.h;
-    const pw = ph * (0.7 + featHash(t.q, t.r, Math.round(spot.px)) * 0.35);
-    const px = spot.px;
-    const py = spot.py;
-    const lean = (featHash(t.q, t.r, Math.round(spot.px + spot.py)) - 0.5) * pw * 0.4;
-    const jag = featHash(t.q, t.r, Math.round(spot.px * 3)) * pw * 0.18;
-    ctx.fillStyle = "#3a342c";
-    ctx.beginPath();
-    ctx.moveTo(px - pw * 0.95, py + ph * 0.28);
-    ctx.lineTo(px - pw * 0.55, py - ph * 0.05);
-    ctx.lineTo(px - pw * 0.22 + lean, py - ph * 0.42);
-    ctx.lineTo(px + pw * 0.08 + lean, py - ph * 0.7);
-    ctx.lineTo(px + pw * 0.3, py - ph * 0.38);
-    ctx.lineTo(px + pw * 0.62 + jag, py - ph * 0.12);
-    ctx.lineTo(px + pw * 0.98, py + ph * 0.22);
-    ctx.lineTo(px + pw * 0.4, py + ph * 0.34);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = "#6f675c";
-    ctx.beginPath();
-    ctx.moveTo(px - pw * 0.95, py + ph * 0.28);
-    ctx.lineTo(px - pw * 0.4, py + ph * 0.08);
-    ctx.lineTo(px + pw * 0.08 + lean, py - ph * 0.7);
-    ctx.lineTo(px - pw * 0.18, py - ph * 0.28);
-    ctx.lineTo(px - pw * 0.62, py + ph * 0.02);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = "#d5ccbc";
-    ctx.beginPath();
-    ctx.moveTo(px - pw * 0.7, py + ph * 0.12);
-    ctx.lineTo(px - pw * 0.28, py - ph * 0.22);
-    ctx.lineTo(px + pw * 0.08 + lean, py - ph * 0.7);
-    ctx.lineTo(px - pw * 0.12, py - ph * 0.18);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = "rgba(60, 52, 44, 0.35)";
-    ctx.fillRect(px - pw * 0.2, py - ph * 0.1, Math.max(1, z), Math.max(2, ph * 0.25));
-    if (linked >= 2 && spot.h > 1) {
-      ctx.fillStyle = "#f7fafb";
-      ctx.beginPath();
-      ctx.moveTo(px - pw * 0.12, py - ph * 0.58);
-      ctx.lineTo(px + pw * 0.08 + lean, py - ph);
-      ctx.lineTo(px + pw * 0.26, py - ph * 0.5);
-      ctx.closePath();
-      ctx.fill();
-    }
+  peaks.sort((a, b) => a.py - b.py);
+  const scales = peaks.map((p) => p.scale).sort((a, b) => b - a);
+  const snowCut = scales[Math.max(0, Math.floor(scales.length / 3) - 1)] ?? 1;
+  for (const spot of peaks) {
+    const ph = (lone ? 38 : 34) * z * spot.scale;
+    const pw = ph * spot.wide;
+    const lean = (spot.jag - 0.5) * pw * 0.4;
+    drawPeak(ctx, spot.px, spot.py, ph, pw, lean, spot.scale >= snowCut && spot.scale >= 0.95, spot.jag);
   }
 }
 

@@ -1,3 +1,4 @@
+import { needsOrders } from "./actions";
 import { availableTechs, policyReady } from "./model";
 import type { Game, Player } from "./types";
 
@@ -16,10 +17,7 @@ export interface GuideSkip {
 
 function unitNeeds(g: Game, id: string, unitId: string): boolean {
   const u = g.units.find((x) => x.id === unitId);
-  if (!u || u.ownerId !== id || u.moves <= 0 || u.sleep || u.fortify > 0) return false;
-  const tile = g.tiles.find((t) => t.q === u.q && t.r === u.r);
-  if (u.kind === "worker" && tile?.job?.unitId === u.id) return false;
-  return true;
+  return !!u && u.ownerId === id && needsOrders(g, u);
 }
 
 export function nextDecision(g: Game, p: Player, skip: GuideSkip): Decision | null {

@@ -162,14 +162,13 @@ function paintTexture(kind: string, variant: number): HTMLCanvasElement {
     }
   }
   if (kind === "ocean" || kind === "coast" || kind === "lake") {
-    ctx.strokeStyle = "rgba(210, 232, 240, 0.12)";
+    ctx.strokeStyle = kind === "ocean" ? "rgba(186, 214, 228, 0.035)" : "rgba(210, 232, 240, 0.08)";
     ctx.lineWidth = 1;
-    for (let i = 0; i < 28; i++) {
-      const x = hash(i + variant * 6) * 128;
-      const y = hash(i * 4 + variant) * 128;
+    for (let i = 0; i < 5; i++) {
+      const y = 14 + i * 24;
       ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + 4, y + 0.4);
+      ctx.moveTo(0, y);
+      for (let x = 0; x <= 128; x += 16) ctx.lineTo(x, y + Math.sin(x * 0.05 + i) * 1.4);
       ctx.stroke();
     }
   }
@@ -301,13 +300,8 @@ function paintView(g: Game, you: Player, minX: number, minY: number, worldW: num
   const ctx = canvas.getContext("2d")!;
   const img = ctx.createImageData(w, h);
   const out = img.data;
-  const band = HEX_SIZE * 0.22;
+  const band = HEX_SIZE * 0.78;
   const prepared = new Map<number, Prep>();
-  const edgeN = new Float32Array(w * h);
-  for (let py = 0; py < h; py++) {
-    const wy = minY + (py + 0.5) / SCALE;
-    for (let px = 0; px < w; px++) edgeN[py * w + px] = noise((minX + (px + 0.5) / SCALE) * 0.06, wy * 0.06);
-  }
   const lookup = (q: number, r: number): Prep | null => {
     const key = (q + 512) * 1024 + (r + 512);
     const hit = prepared.get(key);
@@ -322,20 +316,29 @@ function paintView(g: Game, you: Player, minX: number, minY: number, worldW: num
     const wy = minY + (py + 0.5) / SCALE;
     for (let px = 0; px < w; px++) {
       const wx = minX + (px + 0.5) / SCALE;
-      const warpX = (fbm(wx * 0.035, wy * 0.035) - 0.5) * HEX_SIZE * 0.38;
-      const warpY = (fbm(wx * 0.035 + 17, wy * 0.035 + 9) - 0.5) * HEX_SIZE * 0.38;
-      const home = pixelToHex(wx + warpX, wy + warpY, HEX_SIZE);
+      const warpX = (fbm(wx * 0.02, wy * 0.02) - 0.5) * HEX_SIZE * 0.7 + (noise(wx * 0.09, wy * 0.09) - 0.5) * HEX_SIZE * 0.62 + (noise(wx * 0.21, wy * 0.21) - 0.5) * HEX_SIZE * 0.22;
+      const warpY = (fbm(wx * 0.02 + 17, wy * 0.02 + 9) - 0.5) * HEX_SIZE * 0.7 + (noise(wx * 0.09 + 4, wy * 0.09 + 6) - 0.5) * HEX_SIZE * 0.62 + (noise(wx * 0.21 + 8, wy * 0.21 + 3) - 0.5) * HEX_SIZE * 0.22;
+      const sx = wx + warpX;
+      const sy = wy + warpY;
+      const home = pixelToHex(sx, sy, HEX_SIZE);
       const owner = lookup(home.q, home.r);
+      const ownerD = owner ? Math.hypot(sx - owner.cx, sy - owner.cy) : 0;
       let near: Prep | null = null;
       let nearD = Infinity;
-      let ownerD = owner ? Math.hypot(wx + warpX - owner.cx, wy + warpY - owner.cy) : 0;
+      let third: Prep | null = null;
+      let thirdD = Infinity;
       for (let k = 0; k < 6; k++) {
         const tile = lookup(home.q + DIRS[k][0], home.r + DIRS[k][1]);
         if (!tile) continue;
-        const d = Math.hypot(wx + warpX - tile.cx, wy + warpY - tile.cy);
+        const d = Math.hypot(sx - tile.cx, sy - tile.cy);
         if (d < nearD) {
+          third = near;
+          thirdD = nearD;
           nearD = d;
           near = tile;
+        } else if (d < thirdD) {
+          thirdD = d;
+          third = tile;
         }
       }
       const sample = (tile: Prep) => {
@@ -343,11 +346,11 @@ function paintView(g: Game, you: Player, minX: number, minY: number, worldW: num
         let cg = 28;
         let cb = 22;
         if (tile.vis > 0) {
-          const packed = tex(tile.kind, tile.variant);
-          const sx = wx * 0.55 + tile.ox;
-          const sy = wy * 0.55 + tile.oy;
-          let u = (sx * tile.rotc - sy * tile.rots) % packed.w;
-          let v = (sx * tile.rots + sy * tile.rotc) % packed.h;
+          const packed = tex(tile.kind, 0);
+          const sx = wx * 0.55;
+          const sy = wy * 0.55;
+          let u = sx % packed.w;
+          let v = sy % packed.h;
           if (u < 0) u += packed.w;
           if (v < 0) v += packed.h;
           const i = ((v | 0) * packed.w + (u | 0)) * 4;
@@ -374,11 +377,16 @@ function paintView(g: Game, you: Player, minX: number, minY: number, worldW: num
         else if (tile.vis > 0) landW += wgt;
       };
       const gap = near ? nearD - ownerD : band;
-      if (owner && near && gap < band && owner.kind !== near.kind) {
+      const mixed = !!(owner && near && (owner.kind !== near.kind || owner.vis !== near.vis));
+      if (owner && near && mixed && gap < band) {
         const t = Math.max(0, Math.min(1, gap / band));
         const s = t * t * (3 - 2 * t);
-        add(owner, 0.35 + s * 0.65);
-        add(near, 0.65 - s * 0.65);
+        add(owner, 0.22 + s * 0.78);
+        add(near, 0.78 - s * 0.78);
+        if (third && third.kind !== owner.kind && thirdD - ownerD < band) {
+          const u = Math.max(0, 1 - (thirdD - ownerD) / band);
+          add(third, u * 0.45);
+        }
       } else {
         add(owner, 1);
       }
@@ -395,13 +403,13 @@ function paintView(g: Game, you: Player, minX: number, minY: number, worldW: num
       let bb = wb / ws;
       if (waterW > 0.02 && landW > 0.02) {
         const shore = waterW / (waterW + landW);
-        rr = rr * (1 - shore * 0.35) + 78 * shore * 0.35;
-        gg = gg * (1 - shore * 0.35) + 168 * shore * 0.35;
-        bb = bb * (1 - shore * 0.25) + 196 * shore * 0.25;
-        const foam = Math.max(0, 1 - Math.abs(shore - 0.5) * 6);
-        rr = rr * (1 - foam) + 236 * foam;
-        gg = gg * (1 - foam) + 244 * foam;
-        bb = bb * (1 - foam) + 236 * foam;
+        rr = rr * (1 - shore * 0.22) + 92 * shore * 0.22;
+        gg = gg * (1 - shore * 0.22) + 156 * shore * 0.22;
+        bb = bb * (1 - shore * 0.16) + 176 * shore * 0.16;
+        const foam = Math.max(0, 1 - Math.abs(shore - 0.48) * 9) * 0.45;
+        rr = rr * (1 - foam) + 214 * foam;
+        gg = gg * (1 - foam) + 226 * foam;
+        bb = bb * (1 - foam) + 214 * foam;
       } else if (waterW > landW) {
         rr *= 0.82;
         gg *= 0.88;

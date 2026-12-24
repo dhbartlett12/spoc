@@ -1,6 +1,6 @@
 import { RULES, UNITS } from "./data";
 import { hexDist } from "./hex";
-import { at, availableTechs, citiesOf, human, neighborsOf, note, playerBy, unitsOf } from "./model";
+import { BARB, at, availableTechs, citiesOf, human, neighborsOf, note, playerBy, unitsOf } from "./model";
 import type { Game, Player, Tile, Unit } from "./types";
 
 export interface Quest {
@@ -102,22 +102,26 @@ export function finishCampQuest(g: Game, p: Player, q: number, r: number) {
 }
 
 export function spawnNearCamp(g: Game) {
-  if (g.turn < 8 || g.turn > 12) return;
-  const you = human(g);
-  const home = citiesOf(g, you.id)[0];
-  if (!home) return;
-  if (g.camps.some((c) => hexDist(c.q, c.r, home.q, home.r) <= 8)) return;
-  const tile = g.tiles.find((t) => {
-    const d = hexDist(t.q, t.r, home.q, home.r);
-    return d >= 4 && d <= 6 && t.elev !== "mountain" && t.terrain !== "ocean" && t.terrain !== "coast" && t.terrain !== "lake" && !t.ownerId && !g.cities.some((c) => c.q === t.q && c.r === t.r);
-  });
-  if (!tile) return;
-  g.camps.push({ id: `camp${g.nextId++}`, q: tile.q, r: tile.r, spawn: 1 });
-  you.vis[tile.i] = 2;
-  for (const n of g.tiles) {
-    if (Math.max(Math.abs(n.q - tile.q), Math.abs(n.r - tile.r), Math.abs(n.q + n.r - tile.q - tile.r)) <= 1) you.vis[n.i] = Math.max(you.vis[n.i] ?? 0, 1);
+  if (g.turn < 6 || g.turn > 15) return;
+  for (const p of g.players) {
+    if (p.eliminated || p.id === BARB) continue;
+    const home = citiesOf(g, p.id)[0];
+    if (!home) continue;
+    if (g.camps.some((c) => hexDist(c.q, c.r, home.q, home.r) <= 8)) continue;
+    const tile = g.tiles.find((t) => {
+      const d = hexDist(t.q, t.r, home.q, home.r);
+      return d >= 4 && d <= 6 && t.elev !== "mountain" && t.terrain !== "ocean" && t.terrain !== "coast" && t.terrain !== "lake" && !t.ownerId && !g.cities.some((c) => c.q === t.q && c.r === t.r) && !g.camps.some((c) => hexDist(c.q, c.r, t.q, t.r) < 4);
+    });
+    if (!tile) continue;
+    g.camps.push({ id: `camp${g.nextId++}`, q: tile.q, r: tile.r, spawn: 4 });
+    if (p.isHuman) {
+      p.vis[tile.i] = 2;
+      for (const n of g.tiles) {
+        if (Math.max(Math.abs(n.q - tile.q), Math.abs(n.r - tile.r), Math.abs(n.q + n.r - tile.q - tile.r)) <= 1) p.vis[n.i] = Math.max(p.vis[n.i] ?? 0, 1);
+      }
+      note(g, `A barbarian camp is near ${home.name}.`, "war", true);
+    }
   }
-  note(g, `A barbarian camp is near ${home.name}.`, "war", true);
 }
 
 export function autoExplore(g: Game, p: Player) {

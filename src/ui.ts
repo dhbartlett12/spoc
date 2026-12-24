@@ -50,7 +50,7 @@ import { craftOp, defend } from "./game/statecraft";
 import { FAITH_BY, easeHierarchy, isFolkFaith, nameHeir, patronizeSecondRite, paySteppe, setSerfdom } from "./game/faiths";
 import { FOLK_THRESHOLD, edgesFor, ensureFolk, pathOutline, propFolk, resolveIndicReform, resolveReformation, takeFaithStep } from "./game/faithpath";
 import { churchIdFor, membersOf, pushChurch } from "./game/worldchurch";
-import { hexKey, hexToPixel } from "./game/hex";
+import { hexDist, hexKey, hexToPixel } from "./game/hex";
 import { eraName } from "./game/eras";
 import { cohortMen, formatMen, hostOf } from "./game/host";
 import {
@@ -63,6 +63,7 @@ import {
   forecast,
   gatherMods,
   goldCost,
+  itemCost,
   human,
   tileYield,
   influence,
@@ -361,6 +362,11 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (ui.screen !== "none") {
+        if (ui.screen === "city") {
+          const choice = document.querySelector(".cityhud button[data-act=suggest]") as HTMLButtonElement | null;
+          choice?.click();
+          return;
+        }
         const modal = document.querySelector(".overlay, .cityhud, .warask, .ruinask");
         const primary = modal?.querySelector("button.end, button[data-act=war-yes], button[data-act=ruin], button") as HTMLButtonElement | null;
         primary?.click();
@@ -369,7 +375,21 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
       end();
     }
     if (e.key === "n") cycle();
-    if (e.key === "f" && selectedUnit() && unitOrders(ui.g, selectedUnit()!).some((o) => o.act === "fortify")) doFortify(selectedUnit()!);
+    if ((e.key === "f" || e.key === "F") && selectedUnit() && unitOrders(ui.g, selectedUnit()!).some((o) => o.act === "fortify")) {
+      doFortify(selectedUnit()!);
+      maybeAdvance();
+    }
+    if ((e.key === "s" || e.key === "S") && selectedUnit() && unitOrders(ui.g, selectedUnit()!).some((o) => o.act === "sleep")) {
+      doSleep(selectedUnit()!);
+      maybeAdvance();
+    }
+    if (e.key === " " && ui.screen === "none") {
+      e.preventDefault();
+      if (selectedUnit() && unitOrders(ui.g, selectedUnit()!).some((o) => o.act === "skip")) {
+        doSkip(selectedUnit()!);
+        maybeAdvance();
+      }
+    }
     if (e.key === "t") ui.screen = "tech";
     if (e.key === "o") ui.screen = "order";
     ui.dirty = true;
@@ -494,9 +514,10 @@ function paint(root: HTMLElement) {
       <button data-act="log" title="Log. Filter events.">Log</button>
       <button data-act="pause" title="Menu. Save, load, options.">${icon("menu")}</button>
     </div>
-    <div class="notices ${ui.screen === "city" || g.victory ? "hide" : ""}">${notes.map((line) => `<button class="notice ${fresh ? "open" : ""}" data-act="note" data-id="${esc(`${line.turn}:${line.text}`)}" title="${esc(line.text)}"><span class="noteicon">${icon(noteKind(line.text))}</span><span class="notetext">${esc(line.text)}</span></button>`).join("")}</div>
+    <div class="notices ${ui.screen === "city" || g.victory ? "hide" : ""}">${notes.map((line) => `<div class="notice" data-act="note" data-id="${esc(`${line.turn}:${line.text}`)}" title="${esc(line.text)}"><span class="noteicon">${icon(noteKind(line.text))}</span><span class="notetext">${esc(line.text)}</span><button class="notedismiss" data-act="dismiss-note" data-id="${esc(`${line.turn}:${line.text}`)}" title="Dismiss">×</button></div>`).join("")}</div>
     <div class="unitdock ${ui.screen === "city" || g.victory ? "hide" : ""}"><div class="unitpanel">${dockCard(g, p)}</div></div>
     <div class="corner ${ui.screen === "city" || g.victory ? "hide" : ""}">
+      ${orderPrompt(g, p, decision)}
       <button class="enter" data-act="end" title="${esc(decision ? `${decision.advice} Enter moves to the next thing that needs orders.` : "End the turn. Enter ends the turn when nothing needs orders.")}">${decision ? esc(decision.button) : "Next Turn"}</button>
       <div class="miniframe">
         <canvas id="minimap" width="220" height="140" title="Minimap. Explored land only. Click to jump the camera."></canvas>
@@ -584,7 +605,7 @@ function dockCard(g: Game, p: Player) {
     const rep = cityReport(g, p, city);
     const focuses = (["balance", "food", "prod", "gold"] as const).filter((id) => city.focus !== id);
     return `<div class="card"><h3>${esc(city.name)}${city.capital ? " · capital" : ""}${city.riot ? " · riot" : ""}</h3>
-      <div class="mini">Pop ${city.pop} · food ${rep.yields.food - rep.eat >= 0 ? "+" : ""}${rep.yields.food - rep.eat} · hammers ${rep.prod}</div>
+      <div class="mini">Pop ${city.pop} · food ${rep.yields.food - rep.eat >= 0 ? "+" : ""}${rep.yields.food - rep.eat} · hammers ${rep.yields.prod}</div>
       <div class="mini">${city.queue[0] ? `Building ${nameOf(city.queue[0])}${rep.prodTurns ? ` · ${rep.prodTurns}t` : ""}` : "Queue empty"}</div>
       <div class="row"><button data-act="city">City screen</button>${focuses.map((id) => `<button data-act="focus" data-id="${id}" title="Work the city for ${id}">${id === "prod" ? "Hammers" : id[0].toUpperCase() + id.slice(1)}</button>`).join("")}</div></div>`;
   }
@@ -1121,13 +1142,13 @@ function citySheet(g: Game, p: Player) {
       <div class="cityyields">
         <h2>${esc(city.name)}${city.capital ? " · capital" : ""}</h2>
         <p>Size <b>${city.pop}</b> · ${growth}</p>
-        <p>Food <b>${rep.yields.food}</b> (eats ${rep.eat}, ${rep.surplus >= 0 ? "+" : ""}${rep.surplus}) · Hammers <b>${rep.prod}</b> · Gold <b>${rep.yields.gold}</b></p>
+        <p>Food <b>${rep.yields.food}</b> (eats ${rep.eat}, ${rep.surplus >= 0 ? "+" : ""}${rep.surplus}) · Hammers <b>${rep.yields.prod}</b> · Gold <b>${rep.yields.gold}</b></p>
         <p>Science <b>${rep.yields.sci}</b> · Culture <b>${rep.yields.cul}</b> · Faith <b>${rep.yields.faith}</b> · Strength <b>${rep.strength}</b></p>
         <p class="mini">Culture mix: ${esc(mixLine(g, city.id) || "not yet counted")}.</p>
         <h3>Worked tiles</h3>
         <ul class="workedlist">${city.worked.map((i) => { const tile = g.tiles[i]; if (!tile) return ""; const y = tileYield(g, p, tile, gatherMods(g, p)); const ter = tile.elev === "mountain" ? "Mountain" : `${TERRAIN[tile.terrain]?.name ?? tile.terrain}${tile.elev === "hill" ? " hill" : ""}`; const feat = tile.feature && tile.feature !== "none" ? ` · ${FEATURES[tile.feature]?.name ?? tile.feature}` : ""; return `<li>${esc(ter)}${esc(feat)} · ${icon("food")}${y.food} ${icon("prod")}${y.prod} ${icon("gold")}${y.gold}</li>`; }).join("") || "<li>No tiles assigned.</li>"}</ul>
         <button data-act="close">Return to Map</button>
-        ${city.queue.length ? "" : `<p>Choose production.</p><button data-act="suggest" data-id="${city.id}">${esc(suggestBuild(g, p, city))}</button>`}
+        ${city.queue.length ? "" : `<p>Choose production.</p><div class="advisorpick">${advisorChoices(g, p, city).map((choice) => `<button data-act="suggest" data-id="${city.id}" data-kind="${choice.item.kind}" data-item="${choice.item.id}">${esc(choice.reason)}</button>`).join("")}</div>`}
         <div class="row">
           <button data-act="tenure" data-id="free">Free holdings</button>
           <button data-act="tenure" data-id="noble">Noble estates</button>
@@ -1145,8 +1166,9 @@ function citySheet(g: Game, p: Player) {
         ${city.queue.map((q, i) => `<p>${esc(nameOf(q))}${i === 0 && rep.prodTurns ? ` · ${rep.prodTurns} turns` : ""} <button data-act="dequeue" data-id="${i}">Remove</button></p>`).join("") || "<p class=\"mini\">Queue empty.</p>"}
         <p class="mini">${city.prodBox} hammers stored.</p>
         <h3>Build</h3>
+        ${bldgs.filter((b) => !b.wonder && !b.project && !queueReason(g, p, city, { kind: "bldg", id: b.id })).map((b) => rowBuild(g, p, city.id, { kind: "bldg", id: b.id }, b.name)).join("")}
         ${units.map((u) => rowBuild(g, p, city.id, { kind: "unit", id: u.id }, u.name)).join("")}
-        ${bldgs.filter((b) => !b.wonder && !b.project).map((b) => rowBuild(g, p, city.id, { kind: "bldg", id: b.id }, b.name)).join("")}
+        ${bldgs.filter((b) => !b.wonder && !b.project && queueReason(g, p, city, { kind: "bldg", id: b.id })).map((b) => rowBuild(g, p, city.id, { kind: "bldg", id: b.id }, b.name)).join("")}
         ${bldgs.filter((b) => b.wonder || b.project).map((b) => rowBuild(g, p, city.id, { kind: b.project ? "project" : "bldg", id: b.id }, b.name)).join("")}
       </div>
     </div>
@@ -1159,7 +1181,7 @@ function rowBuild(g: Game, p: Player, _cityId: string, item: QueueItem, label: s
   const why = queueReason(g, p, city, item);
   const spec = item.kind === "unit" ? `${UNITS[item.id]?.notes ?? ""} Cost ${UNITS[item.id]?.cost ?? "?"} hammers. Upkeep ${UNITS[item.id]?.maint ?? 0} gold.` : `${BLDG_BY[item.id]?.note ?? ""} Cost ${BLDG_BY[item.id]?.cost ?? "?"} . Upkeep ${BLDG_BY[item.id]?.maint ?? 0} gold.`;
   if (why) return `<div class="buildcard locked" title="${esc(why)}"><span>${esc(label)}<br><span class="mini">${esc(why)}</span></span></div>`;
-  const cost = item.kind === "unit" ? UNITS[item.id]?.cost : BLDG_BY[item.id]?.cost;
+  const cost = itemCost(g, p, item);
   const pick = !city.queue.length && suggestBuild(g, p, city) === `Build ${label}`;
   const fresh = markUnlock(`build:${item.kind}:${item.id}`);
   return `<div class="buildcard hasspec ${pick ? "pick" : ""} ${fresh}" title="${esc(spec)}"><span>${esc(label)}<br><span class="mini">${cost ?? "?"} hammers</span></span><span><button data-act="enqueue" data-kind="${item.kind}" data-id="${item.id}">Queue</button>${buy ? ` <button data-act="buy" data-kind="${item.kind}" data-id="${item.id}" title="${goldCost(g, p, item)} gold. ${esc(spec)}">Buy</button>` : ""}</span></div>`;
@@ -1375,7 +1397,7 @@ function optionsPanel(inGame: boolean) {
       : tab === "gameplay"
         ? `<div class="optrow"><span>Auto end turn</span><button data-act="auto-end">${ui.autoEnd ? "On" : "Off"}</button></div>
            <p class="mini">When on, the turn ends after every unit has orders.</p>`
-        : `<p>Left click moves the selected unit. Right click selects a unit, city, tile, camp, or ruin. Right click again cycles stacked units.</p><p>Enter moves to the next unit or city that needs orders. When nothing needs orders, Enter ends the turn. In a panel, Enter confirms the default button.</p><p>On a touch screen, tap to select, then use Move and tap a destination.</p><p>N selects the next unit. F fortifies. T opens the tech tree. Esc opens this menu. Drag pans the map. The wheel zooms.</p><p>Hold the pointer still for half a second to open the info pane.</p>`;
+        : `<p>Left click moves the selected unit. Right click selects a unit, city, tile, camp, or ruin. Right click again cycles stacked units.</p><p>Enter moves to the next unit or city that needs orders. When nothing needs orders, Enter ends the turn. In a panel, Enter confirms the default button.</p><p>On a touch screen, tap to select, then use Move and tap a destination.</p><p>N or Enter selects the next unit. F fortifies. S sleeps. Space skips the selected unit. T opens the tech tree. Esc opens this menu. Drag pans the map. The wheel zooms.</p><p>Hold the pointer still for half a second to open the info pane.</p>`;
   return `<div class="optpanel"><h2>Options</h2>
     <div class="tabs">
       <button data-act="opt-tab" data-id="audio" class="${tab === "audio" ? "on" : ""}">Audio</button>
@@ -1427,15 +1449,88 @@ function advisorTabs() {
   return `<div class="tabs">${tabs.map(([id, label]) => `<button data-act="${id}" class="${ui.screen === id ? "on" : ""}">${label}</button>`).join("")}</div>`;
 }
 
-function suggestBuild(g: Game, p: Player, city: City) {
-  const options: QueueItem[] = [
-    { kind: "unit", id: "warrior" },
-    { kind: "unit", id: "worker" },
+function freeLand(g: Game, city: City) {
+  return g.tiles.some((t) => !t.ownerId && t.elev !== "mountain" && t.terrain !== "ocean" && t.terrain !== "coast" && t.terrain !== "lake" && Math.abs(t.q - city.q) + Math.abs(t.r - city.r) > 2 && Math.abs(t.q - city.q) + Math.abs(t.r - city.r) < 10);
+}
+
+function suggestItem(g: Game, p: Player, city: City): QueueItem | null {
+  const can = (item: QueueItem) => !queueReason(g, p, city, item);
+  const workers = unitsOf(g, p.id).filter((u) => u.kind === "worker").length;
+  const queuedWorker = g.cities.some((c) => c.ownerId === p.id && c.queue.some((q) => q.id === "worker"));
+  if (workers === 0 && !queuedWorker && can({ kind: "unit", id: "worker" })) return { kind: "unit", id: "worker" };
+  if (city.pop >= 3 && freeLand(g, city) && can({ kind: "unit", id: "settler" })) return { kind: "unit", id: "settler" };
+  const early: QueueItem[] = [
     { kind: "bldg", id: "granary" },
-    { kind: "unit", id: "settler" },
+    { kind: "bldg", id: "monument" },
+    { kind: "bldg", id: "shrine" },
   ];
-  const pick = options.find((item) => !queueReason(g, p, city, item));
+  const open = early.filter((item) => !city.buildings.includes(item.id) && can(item));
+  if (open.length) return open[(city.pop + g.turn + city.name.length) % open.length];
+  const warriors = unitsOf(g, p.id).filter((u) => u.kind === "warrior" || u.kind === "spearman").length;
+  if (warriors < citiesOf(g, p.id).length + 1 && can({ kind: "unit", id: "warrior" })) return { kind: "unit", id: "warrior" };
+  const later: QueueItem[] = [
+    { kind: "bldg", id: "library" },
+    { kind: "bldg", id: "walls" },
+    { kind: "unit", id: "worker" },
+    { kind: "unit", id: "warrior" },
+  ];
+  return later.find(can) ?? null;
+}
+
+function campHint(g: Game, p: Player, city: City) {
+  const camp = g.camps
+    .map((c) => ({ c, d: hexDist(city.q, city.r, c.q, c.r) }))
+    .filter((row) => row.d <= 8 && (p.vis[g.tiles.find((t) => t.q === row.c.q && t.r === row.c.r)?.i ?? -1] ?? 0) > 0)
+    .sort((a, b) => a.d - b.d)[0];
+  if (!camp) return "Warrior: defend the city.";
+  const dq = camp.c.q - city.q;
+  const dr = camp.c.r - city.r;
+  const dir = Math.abs(dq) >= Math.abs(dr) ? (dq > 0 ? "east" : "west") : (dr > 0 ? "south" : "north");
+  return `Warrior: defend against the camp ${camp.d} tiles ${dir}.`;
+}
+
+function advisorChoices(g: Game, p: Player, city: City): { item: QueueItem; reason: string }[] {
+  const can = (item: QueueItem) => !queueReason(g, p, city, item);
+  const out: { item: QueueItem; reason: string }[] = [];
+  const add = (item: QueueItem, reason: string) => {
+    if (out.length >= 3 || !can(item) || out.some((row) => row.item.id === item.id)) return;
+    out.push({ item, reason });
+  };
+  const workers = unitsOf(g, p.id).filter((u) => u.kind === "worker").length;
+  const settlerReady = city.pop >= 2 && freeLand(g, city) && (city.pop >= 3 || g.turn >= 8 || citiesOf(g, p.id).length < 2);
+  if (g.turn >= 8 && citiesOf(g, p.id).length < 2 && settlerReady) {
+    add({ kind: "unit", id: "settler" }, `Settler: found another city. ${itemCost(g, p, { kind: "unit", id: "settler" })} hammers. Costs a citizen.`);
+  }
+  if (workers === 0) add({ kind: "unit", id: "worker" }, "Worker: improve the tiles around the city.");
+  if (!city.buildings.includes("granary")) add({ kind: "bldg", id: "granary" }, "Granary: +2 food, city grows faster.");
+  if (settlerReady) add({ kind: "unit", id: "settler" }, `Settler: found another city. ${itemCost(g, p, { kind: "unit", id: "settler" })} hammers. Costs a citizen.`);
+  add({ kind: "unit", id: "warrior" }, campHint(g, p, city));
+  if (!city.buildings.includes("monument")) add({ kind: "bldg", id: "monument" }, "Monument: +2 culture.");
+  if (!city.buildings.includes("shrine")) add({ kind: "bldg", id: "shrine" }, "Shrine: faith for the city.");
+  if (workers > 0) add({ kind: "unit", id: "worker" }, "Worker: improve the tiles around the city.");
+  return out.slice(0, 3);
+}
+
+function suggestBuild(g: Game, p: Player, city: City) {
+  const pick = advisorChoices(g, p, city)[0]?.item ?? suggestItem(g, p, city);
   return pick ? `Build ${nameOf(pick)}` : "Open the build list";
+}
+
+function orderPrompt(g: Game, p: Player, decision: Decision | null) {
+  const selected = ui.sel ? g.units.find((x) => x.id === ui.sel) : null;
+  const u = selected && needsOrders(g, selected)
+    ? selected
+    : decision?.kind === "unit"
+      ? g.units.find((x) => x.id === decision.id)
+      : null;
+  if (!u) return "";
+  const name = UNITS[u.kind]?.name ?? u.kind;
+  const hint = u.kind === "worker"
+    ? "Right-click a tile, then left-click to move. Start a job when the worker is on the tile."
+    : u.kind === "settler"
+      ? "Right-click a tile, then left-click to move. Found a city on open land."
+      : "Press F to fortify, or right-click a tile then left-click to move";
+  return `<div class="orderprompt"><img src="${unitArtUrl(artCulture(p), u.kind)}" alt=""><div><b>${esc(name)}</b><p>${esc(hint)}</p><p class="mini">S sleeps. Space skips this unit. Enter selects the next unit.</p></div></div>`;
 }
 
 function nameOf(q: QueueItem) {
@@ -1634,7 +1729,9 @@ function act(name: string, t: HTMLElement) {
   else if (name === "pause") ui.screen = "pause";
   else if (name === "options") ui.screen = "options";
   else if (name === "credits") ui.screen = "credits";
-  else if (name === "note") ui.screen = "none";
+  else if (name === "dismiss-note") {
+    if (id && !ui.dismissed.includes(id)) ui.dismissed.push(id);
+  }
   else if (name === "opt-tab" || name === "music-toggle" || name === "anim-set" || name === "auto-end" || name === "exit-menu") titleAct(t);
   else if (name === "taxrate") toast(g, setNationTax(p, Number(id)));
   else if (name === "lever") toast(g, lever(p, (t.dataset.kind as InstId) || "church", (id as Lever) || "fund"));
@@ -1741,14 +1838,26 @@ function act(name: string, t: HTMLElement) {
   else if (name === "suggest") {
     const city = g.cities.find((c) => c.id === id);
     if (city) {
-      const options: QueueItem[] = [{ kind: "unit", id: "warrior" }, { kind: "unit", id: "worker" }, { kind: "bldg", id: "granary" }, { kind: "unit", id: "settler" }];
-      const pick = options.find((item) => !queueReason(g, p, city, item));
-      if (pick) toast(g, enqueue(g, p, city, pick));
+      const kind = (t.dataset.kind as QueueItem["kind"]) || "unit";
+      const itemId = t.dataset.item;
+      const pick = itemId ? { kind, id: itemId } : advisorChoices(g, p, city)[0]?.item ?? suggestItem(g, p, city);
+      if (pick) {
+        toast(g, enqueue(g, p, city, pick));
+        if (city.queue.length) {
+          ui.screen = "none";
+          maybeAdvance();
+        }
+      }
     }
   }
   else if (name === "note") {
-    const city = g.cities.find((c) => id.includes(c.name));
-    if (city) { ui.city = city.id; centerOn(ui.cam, city.q, city.r); }
+    const text = id.slice(id.indexOf(":") + 1);
+    const city = g.cities.find((c) => text.includes(c.name));
+    const camp = g.camps.find((c) => text.toLowerCase().includes("camp") && (p.vis[g.tiles.find((t) => t.q === c.q && t.r === c.r)?.i ?? -1] ?? 0) > 0);
+    const unit = g.units.find((u) => u.ownerId === p.id && text.includes(UNITS[u.kind]?.name ?? u.kind));
+    if (city) { ui.city = city.id; ui.sel = null; centerOn(ui.cam, city.q, city.r); }
+    else if (unit) { ui.sel = unit.id; ui.city = null; centerOn(ui.cam, unit.q, unit.r); }
+    else if (camp) centerOn(ui.cam, camp.q, camp.r);
     ui.screen = "none";
   }
   else if (name === "tax") toast(g, setTax(g, p, id as Player["tax"]));
@@ -1884,6 +1993,19 @@ function end() {
   const p = human(g);
   const waiting = nextDecision(g, p, { defer: ui.skip, crisis: ui.ack });
   if (waiting) {
+    if (waiting.kind === "unit") {
+      const list = unitsOf(g, p.id).filter((u) => needsOrders(g, u)).sort((a, b) => a.id.localeCompare(b.id));
+      const current = list.findIndex((u) => u.id === ui.sel);
+      if (current >= 0 && list.length === 1) {
+        doSkip(list[0]);
+        const next = nextDecision(g, p, { defer: ui.skip, crisis: ui.ack });
+        if (next) focusDecision(next);
+        return;
+      }
+      const pick = current >= 0 ? list[(current + 1) % list.length] : list[0];
+      if (pick) focusDecision({ ...waiting, id: pick.id });
+      return;
+    }
     focusDecision(waiting);
     return;
   }
