@@ -130,7 +130,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
       continue;
     }
     drawImprovement(ctx, t, x, y, r, cam.z);
-    if (vis >= 1 && t.resource && seenRes(you, t)) drawResource(ctx, t.resource, x, y + r * 0.42, Math.max(16, r * 0.62));
+    if (vis >= 1 && t.resource && seenRes(you, t)) drawResource(ctx, t.resource, x + r * 0.28, y + r * 0.34, Math.max(26, r * 0.99));
     if (vis >= 1 && g.camps.some((c) => c.q === t.q && c.r === t.r)) {
       ctx.strokeStyle = "#6b4423";
       ctx.lineWidth = Math.max(1.2, 1.6 * cam.z);
@@ -235,7 +235,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
       poly(ctx, x, y, r * 0.72);
       ctx.stroke();
     }
-    if (gridOn && t.terrain !== "coast" && t.terrain !== "ocean" && t.terrain !== "lake") {
+    if (gridOn && t.terrain !== "coast" && t.terrain !== "ocean" && t.terrain !== "lake" && t.terrain !== "desert") {
       ctx.strokeStyle = "rgba(244, 236, 216, 0.18)";
       ctx.lineWidth = 1;
       poly(ctx, x, y, r);
@@ -354,19 +354,8 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
       y: uy + 4,
       draw: () => {
         drawUnit(ctx, g, u, ux, uy, cam.z, opts.selected === u.id || extras.some((o) => o.id === opts.selected), opts.pulse, now);
-        if (list.length > 1) {
-          ctx.fillStyle = "#f4ead7";
-          ctx.beginPath();
-          ctx.arc(ux + 16 * cam.z, uy - 28 * cam.z, 8 * cam.z, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = "#6b4e16";
-          ctx.lineWidth = 1;
-          ctx.stroke();
-          ctx.fillStyle = "#1c1914";
-          ctx.font = `600 ${Math.max(10, 11 * cam.z)}px 'Source Sans 3', sans-serif`;
-          ctx.textAlign = "center";
-          ctx.fillText(String(list.length), ux + 16 * cam.z, uy - 24 * cam.z);
-        }
+        const civilian = extras.find((o) => (UNITS[o.kind]?.str ?? 0) <= 0);
+        if (civilian) drawUnit(ctx, g, civilian, ux + 16 * cam.z, uy + 6 * cam.z, cam.z * 0.92, opts.selected === civilian.id, opts.pulse, now);
       },
     });
   }
@@ -809,9 +798,9 @@ function drawResource(ctx: CanvasRenderingContext2D, id: string, x: number, y: n
   ctx.beginPath();
   ctx.ellipse(0, s * 0.42, s * 0.52, s * 0.16, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "#f7f0de";
-  ctx.strokeStyle = "#2a2118";
-  ctx.lineWidth = Math.max(1.6, s * 0.08);
+  ctx.fillStyle = "#fbf6ea";
+  ctx.strokeStyle = "#1a140e";
+  ctx.lineWidth = Math.max(2.2, s * 0.1);
   ctx.beginPath();
   ctx.arc(0, 0, s * 0.58, 0, Math.PI * 2);
   ctx.fill();
@@ -1019,10 +1008,10 @@ function drawHills(ctx: CanvasRenderingContext2D, g: Game, t: Tile, x: number, y
     if (!n || n.elev !== "hill") continue;
     const a = (Math.PI / 180) * (60 * i);
     spots.push({
-      px: x + Math.cos(a) * r * 0.62,
-      py: y + Math.sin(a) * r * 0.62,
-      rw: r * 0.7,
-      rh: r * 0.38,
+      px: x + Math.cos(a) * r * 0.78,
+      py: y + Math.sin(a) * r * 0.78,
+      rw: r * 0.92,
+      rh: r * 0.5,
     });
   }
   spots.sort((a, b) => a.py - b.py);
@@ -1234,33 +1223,56 @@ function drawMountainCluster(ctx: CanvasRenderingContext2D, g: Game, cluster: Ti
   type Peak = { px: number; py: number; scale: number; wide: number; jag: number };
   const peaks: Peak[] = [];
   const lone = cluster.length === 1;
-  for (const t of cluster) {
-    const c = screen(t);
-    const count = lone ? 2 + Math.floor(featHash(t.q, t.r, 3) * 2) : 4 + Math.floor(featHash(t.q, t.r, 3) * 5);
-    for (let i = 0; i < count; i++) {
-      const edge = !lone && [0, 1, 2, 3, 4, 5].some((dir) => {
-        const n = step(g, t, dir);
-        return !n || n.elev !== "mountain";
-      });
-      const tall = featHash(t.q, t.r, i + 11);
-      const scale = edge ? 0.42 + tall * 0.28 : i === 0 ? 1.05 + tall * 0.35 : 0.62 + tall * 0.7;
+  const ridge = lone ? cluster.map(screen) : spine;
+  for (let i = 0; i < ridge.length; i++) {
+    const p = ridge[i];
+    const tall = featHash(seed, i, 21);
+    const crest = ridge.length < 3 ? 1 : 0.72 + Math.sin((i / Math.max(1, ridge.length - 1)) * Math.PI) * 0.38;
+    peaks.push({
+      px: p.x,
+      py: p.y + 4 * z,
+      scale: (lone ? 0.95 : crest) + tall * 0.12,
+      wide: 0.72 + featHash(seed, i, 29) * 0.28,
+      jag: featHash(seed, i, 33),
+    });
+    if (!lone && i % 2 === 0) {
       peaks.push({
-        px: c.x + (featHash(t.q, t.r, i + 5) - 0.5) * HEX_SIZE * z * 1.7,
-        py: c.y + (featHash(t.q, t.r, i + 17) - 0.4) * HEX_SIZE * z * 1.15,
-        scale: lone ? Math.max(scale, 0.9) : scale,
-        wide: 0.48 + featHash(t.q, t.r, i + 29) * 0.95,
-        jag: featHash(t.q, t.r, i + 33),
+        px: p.x + (featHash(seed, i, 5) - 0.5) * HEX_SIZE * z * 0.55,
+        py: p.y + 10 * z,
+        scale: 0.48 + tall * 0.16,
+        wide: 0.8,
+        jag: featHash(seed, i, 8),
       });
     }
   }
   peaks.sort((a, b) => a.py - b.py);
-  const scales = peaks.map((p) => p.scale).sort((a, b) => b - a);
-  const snowCut = scales[Math.max(0, Math.floor(scales.length / 3) - 1)] ?? 1;
   for (const spot of peaks) {
-    const ph = (lone ? 38 : 34) * z * spot.scale;
+    const ph = HEX_SIZE * z * (lone ? 1.15 : 1.05) * spot.scale;
     const pw = ph * spot.wide;
-    const lean = (spot.jag - 0.5) * pw * 0.4;
-    drawPeak(ctx, spot.px, spot.py, ph, pw, lean, spot.scale >= snowCut && spot.scale >= 0.95, spot.jag);
+    const lean = (spot.jag - 0.5) * pw * 0.28;
+    drawPeak(ctx, spot.px, spot.py, ph, pw, lean, false, spot.jag);
+  }
+  if (!lone && spine.length > 1) {
+    ctx.beginPath();
+    spine.forEach((p, i) => {
+      const rise = HEX_SIZE * z * (0.72 + Math.sin((i / Math.max(1, spine.length - 1)) * Math.PI) * 0.28);
+      if (i === 0) ctx.moveTo(p.x, p.y - rise);
+      else ctx.lineTo(p.x, p.y - rise);
+    });
+    ctx.strokeStyle = "rgba(243, 246, 248, 0.92)";
+    ctx.lineWidth = Math.max(3, 5 * z);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.stroke();
+  } else if (lone) {
+    const p = screen(cluster[0]);
+    ctx.fillStyle = "#f3f6f8";
+    ctx.beginPath();
+    ctx.moveTo(p.x - 8 * z, p.y - HEX_SIZE * z * 0.72);
+    ctx.lineTo(p.x, p.y - HEX_SIZE * z * 1.05);
+    ctx.lineTo(p.x + 9 * z, p.y - HEX_SIZE * z * 0.7);
+    ctx.closePath();
+    ctx.fill();
   }
 }
 

@@ -47,7 +47,6 @@ export function tickInstitutions(g: Game, p: Player): string[] {
     if (church.independence < 25) church.loyalty = clamp((church.loyalty ?? 50) - 0.6);
     else church.loyalty = clamp((church.loyalty ?? 50) + ((church.attitude > 0 ? 0.15 : -0.1)));
     if (church.corruption > 40) {
-      p.gold = Math.max(0, p.gold - 1);
       p.order.trust = clamp(p.order.trust - 0.15);
     }
     if (church.corruption > 55 && church.agenda === "pastoral" && p.order.peaceStreak > 10) church.agenda = "worldly";

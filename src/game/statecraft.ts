@@ -211,10 +211,7 @@ export function tickCraft(g: Game, p: Player): string[] {
       body.patronId = best.fromId;
       if (patron) body.agenda = which === "university" && agendaFor(patron) === "radical" ? "radical" : agendaFor(patron) === "pastoral" ? (which === "university" ? "scholastic" : "pastoral") : agendaFor(patron);
       body.attitude = clamp(body.attitude - 0.4, -100, 100);
-      if (p.gold > 0) {
-        p.gold = Math.max(0, p.gold - 2);
-        if (patron) patron.gold += 2;
-      }
+      if (patron) patron.gold += 2;
       if (best.strength >= 48 && best.strength < 50) notes.push(`Your ${which} is controlled by a foreign state.`);
     } else if (body.patronId) body.patronId = "";
   }

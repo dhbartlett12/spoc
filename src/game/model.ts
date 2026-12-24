@@ -903,7 +903,11 @@ export function forecast(g: Game, p: Player, tax: Tax = p.tax, stance: Stance = 
   const roadUpkeep = roadBill(g, p);
   const courtUpkeep = courtBill(g, p);
   const toll = fortToll(g, p);
-  const net = afterInflation - unitUpkeep - bldgUpkeep - interest - roadUpkeep - courtUpkeep - toll.pay + toll.gain;
+  const church = p.order.institutions.find((i) => i.id === "church");
+  const churchDrain = church?.founded && church.corruption > 40 ? 1 : 0;
+  const viceDrain = p.order.vice === "suppress" && p.order.crime <= 6 ? 1 : 0;
+  const craftDrain = (p.craft?.holds ?? []).some((h) => h.strength >= 48) && p.gold > 0 ? 2 : 0;
+  const net = afterInflation - unitUpkeep - bldgUpkeep - interest - roadUpkeep - courtUpkeep - toll.pay + toll.gain - churchDrain - viceDrain - craftDrain;
 
   const effects: string[] = [];
   if (p.order.unrest > 60) effects.push("Unrest over 60: growth and production reduced.");
@@ -951,6 +955,9 @@ export function forecast(g: Game, p: Player, tax: Tax = p.tax, stance: Stance = 
     interest,
     roadUpkeep,
     courtUpkeep,
+    churchDrain,
+    viceDrain,
+    craftDrain,
     rate,
     net,
     prodMod: prodM,

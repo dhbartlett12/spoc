@@ -17,8 +17,8 @@ const STEP = 2;
 
 const RGB: Record<string, [number, number, number]> = {
   grassland: [78, 154, 52],
-  plains: [206, 176, 88],
-  desert: [226, 202, 132],
+  plains: [176, 154, 72],
+  desert: [236, 214, 150],
   tundra: [142, 156, 134],
   snow: [236, 242, 246],
   coast: [62, 158, 190],
@@ -29,7 +29,7 @@ const RGB: Record<string, [number, number, number]> = {
   hill: [126, 158, 62],
   mountain: [138, 128, 114],
   marsh: [62, 92, 56],
-  fog: [206, 188, 150],
+  fog: [168, 172, 170],
 };
 
 interface ChunkArt {
@@ -186,10 +186,13 @@ function paintChunkGround(g: Game, you: Player, cq: number, cr: number): ChunkAr
       const wy = rect.minY + (sy + 0.5) * STEP;
       let rgb = RGB[names[kind[i]] ?? "fog"] ?? RGB.fog;
       if (seen[i] === 0) {
-        const cloud = 0.5 + 0.5 * Math.sin(wx * 0.028) * Math.cos(wy * 0.024);
+        const paper = hash(Math.floor(wx) * 13 + Math.floor(wy) * 29);
+        const contour = Math.abs(Math.sin(wx * 0.045) + Math.cos(wy * 0.038));
         const edge = Math.max(0, 1 - distRevealed[i] / 7);
-        const lift = Math.round(cloud * 10 + edge * 28);
-        rgb = [rgb[0] + lift, rgb[1] + lift - 2, rgb[2] + lift - 8];
+        const vignette = Math.min(18, Math.round(distRevealed[i] * 0.7));
+        rgb = [rgb[0] + Math.round(paper * 8) - vignette, rgb[1] + Math.round(paper * 8) - vignette, rgb[2] + Math.round(paper * 6) - vignette + 4];
+        if (contour < 0.08) rgb = [rgb[0] - 16, rgb[1] - 14, rgb[2] - 10];
+        if (edge > 0) rgb = [rgb[0] + Math.round(edge * 16), rgb[1] + Math.round(edge * 16), rgb[2] + Math.round(edge * 14)];
       } else if (water[i]) {
         const foam = distLand[i] <= 2.2;
         const shallow = distLand[i] <= 5.6;
@@ -199,6 +202,11 @@ function paintChunkGround(g: Game, you: Player, cq: number, cr: number): ChunkAr
         const n = hash(sx * 19 + sy * 47 + kind[i] * 3);
         const d = Math.round((n - 0.5) * 8);
         rgb = [rgb[0] + d, rgb[1] + d, rgb[2] + d];
+        if (names[kind[i]] === "desert") {
+          const dune = Math.sin(wx * 0.16 + Math.sin(wy * 0.05) * 2.2);
+          if (dune > 0.78) rgb = [rgb[0] - 22, rgb[1] - 18, rgb[2] - 10];
+          else if (dune > 0.7) rgb = [rgb[0] + 6, rgb[1] + 4, rgb[2] - 2];
+        }
       }
       if (seen[i] > 0 && distFog[i] < 4) {
         const mixFog = (1 - distFog[i] / 4) * 0.35;

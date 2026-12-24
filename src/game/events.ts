@@ -105,6 +105,12 @@ export function chooseRuin(g: Game, p: Player, which: "a" | "b" | "c") {
   if (!tile) return "The ruin is gone.";
   const kind = which === "c" ? (pick.c ?? "unit") : which === "b" ? pick.b : pick.a;
   grant(g, p, tile, kind);
+  p.ruinsFound = (p.ruinsFound ?? 0) + 1;
+  if (p.ruinsFound === 3 && !p.ruinGoalPaid) {
+    p.ruinGoalPaid = true;
+    p.gold += 15;
+    note(g, "Explore 3 ruins: +15 gold.", "gold", p.isHuman);
+  }
   return "Reward taken.";
 }
 

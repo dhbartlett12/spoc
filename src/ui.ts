@@ -158,6 +158,7 @@ interface UI {
   unmetOpen: boolean;
   quickCombat: boolean;
   tutorial: boolean;
+  tutorHide: boolean;
   dismissed: string[];
   policyHold: string;
   seenNotes: string[];
@@ -166,6 +167,7 @@ interface UI {
   unlocks: string[];
   unlockPrimed: boolean;
   banner: string;
+  bannerTurn: number;
 }
 
 const ui: UI = {
@@ -209,6 +211,7 @@ const ui: UI = {
   unmetOpen: false,
   quickCombat: false,
   tutorial: true,
+  tutorHide: false,
   dismissed: [],
   policyHold: "",
   seenNotes: [],
@@ -217,6 +220,7 @@ const ui: UI = {
   unlocks: [],
   unlockPrimed: false,
   banner: "",
+  bannerTurn: 0,
 };
 
 export function reportError(text: string) {
@@ -300,7 +304,10 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
   let techDrag: { x: number; y: number; px: number; py: number } | null = null;
   root.addEventListener("pointerdown", (ev) => {
     const seed = (ev.target as HTMLElement | null)?.closest("#seed") as HTMLInputElement | null;
-    if (seed) seed.focus();
+    if (seed) {
+      seed.focus();
+      queueMicrotask(() => seed.focus());
+    }
     if (ui.screen !== "tech" || !(ev.target as HTMLElement).closest("#techwrap")) return;
     techDrag = { x: ev.clientX, y: ev.clientY, px: ui.techPan.x, py: ui.techPan.y };
   });
@@ -369,7 +376,10 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
     if (e.key === "Escape") {
       if (ui.screen === "creed" && ui.g) ui.policyHold = policyKey(human(ui.g));
       if (ui.screen === "pause") ui.screen = "none";
-      else if (ui.screen !== "none") ui.screen = "none";
+      else if (ui.screen !== "none") {
+        if (ui.screen === "city" && ui.city) ui.skip.push(`city:${ui.city}`);
+        ui.screen = "none";
+      }
       else ui.screen = "pause";
       ui.dirty = true;
     }
@@ -377,14 +387,34 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (ui.screen !== "none") {
+        const waiting = nextDecision(ui.g, human(ui.g), guideSkip());
+        const want = waiting?.kind === "research" ? "tech" : waiting?.kind === "city" ? "city" : waiting?.kind === "policy" ? "creed" : waiting?.kind === "join" ? "join" : waiting?.kind === "institution" ? "institutions" : waiting?.kind === "faith" ? "faith" : waiting?.kind === "regime" ? "regime" : waiting?.kind === "faction" || waiting?.kind === "crisis" ? "order" : "";
+        if (want && ui.screen !== want) {
+          end();
+          return;
+        }
         if (ui.screen === "city") {
           const choice = document.querySelector(".cityhud button[data-act=suggest]") as HTMLButtonElement | null;
           choice?.click();
           return;
         }
+        if (ui.screen === "tech") {
+          if (human(ui.g!).research) {
+            ui.screen = "none";
+            ui.dirty = true;
+            return;
+          }
+          const tech = document.querySelector(".tech.pick, .tech:not(.lock):not(.on)") as HTMLButtonElement | null;
+          tech?.click();
+          return;
+        }
         const modal = document.querySelector(".overlay, .cityhud, .warask, .ruinask");
-        const primary = modal?.querySelector("button.end, button[data-act=war-yes], button[data-act=ruin], button") as HTMLButtonElement | null;
-        primary?.click();
+        const primary = modal?.querySelector("button[data-act=policy]:not(.locked), button[data-act=research], button[data-act=suggest], button[data-act=ruin], button[data-act=defer], button.end") as HTMLButtonElement | null;
+        if (primary) primary.click();
+        else {
+          ui.screen = "none";
+          ui.dirty = true;
+        }
         return;
       }
       end();
@@ -410,6 +440,11 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
     if ((e.key === "a" || e.key === "A") && selectedUnit()?.kind === "worker") {
       toggleAutomate(selectedUnit()!);
     }
+    if ((e.key === "b" || e.key === "B") && selectedUnit()?.kind === "settler") {
+      foundNow(ui.g, selectedUnit()!);
+      maybeAdvance();
+    }
+    if (e.key === "g" || e.key === "G") setGrid(!gridVisible());
     if (e.key === "t") ui.screen = "tech";
     if (e.key === "o") ui.screen = "order";
     ui.dirty = true;
@@ -511,9 +546,13 @@ function paint(root: HTMLElement) {
     ui.noteAt = performance.now();
   }
   const fresh = performance.now() - ui.noteAt < 4000;
+  if (ui.banner && ui.banner !== "closed" && /far-off land|completed/.test(ui.banner) && g.turn > ui.bannerTurn + 1) ui.banner = "";
   if (!ui.banner) {
     const wonder = g.log.find((line) => line.turn >= g.turn - 1 && WONDERS.some((w) => line.text.includes(w.name)) && /complete/.test(line.text));
-    if (wonder && ui.banner !== wonder.text) ui.banner = wonder.text;
+    if (wonder && ui.banner !== wonder.text) {
+      ui.banner = wonder.text;
+      ui.bannerTurn = g.turn;
+    }
   }
   hud.innerHTML = `
     <div class="topbar ${ui.screen === "none" ? "" : "hide"}">
@@ -528,10 +567,8 @@ function paint(root: HTMLElement) {
     </div>
     ${ui.banner && ui.banner !== "closed" ? `<div class="moment"><b>${esc(ui.banner)}</b><button data-act="banner-close">Close</button></div>` : ""}
     ${(() => { const goal = objectiveLine(g, p); const clerkText = g.victory ? "" : decision ? decision.prompt : clerk(g, p); const hide = ui.screen === "none" ? "" : "hide"; return `${clerkText ? `<div class="clerk ${hide}">${esc(clerkText)}</div>` : ""}${goal && !g.victory ? `<div class="goal ${hide}">${esc(goal)}</div>` : ""}`; })()}
-    ${g.ruinPick ? `<div class="ruinask"><b>Ruin found.</b><p>Choose one reward.</p><button data-act="ruin" data-id="a">Take gold</button> <button data-act="ruin" data-id="b">Take science</button> <button data-act="ruin" data-id="c">Take a warrior</button></div>` : ""}
-    ${(g.offers ?? []).filter((o) => o.toId === p.id && /demand/.test(o.text)).map((o) => `<div class="warask"><b>${esc(o.text)}</b><button data-act="accept" data-id="${o.id}">Accept</button> <button data-act="reject" data-id="${o.id}">Refuse</button></div>`).join("")}
+    ${ui.war ? `<div class="warask"><b>Declare war on ${esc(civName(playerBy(g, ui.war.ownerId) ?? p))}?</b><p>This breaks your treaties. True legitimacy −8. Consent −6. Opinion falls by 35 for you and 55 for them.${ui.war.q >= 0 ? " The attack happens when you confirm." : ""}</p><button data-act="war-yes">${ui.war.q >= 0 ? "Declare and attack" : "Declare war"}</button> <button data-act="war-no">Stand down</button></div>` : !ui.war && g.ruinPick ? `<div class="ruinask"><b>Ruin found.</b><p>Choose one reward.</p><button data-act="ruin" data-id="a">Take gold</button> <button data-act="ruin" data-id="b">Take science</button> <button data-act="ruin" data-id="c">Take a warrior</button></div>` : (() => { const offer = (g.offers ?? []).find((o) => o.toId === p.id); return offer ? `<div class="warask"><b>${esc(offer.text)}</b><button data-act="accept" data-id="${offer.id}">Accept</button> <button data-act="reject" data-id="${offer.id}">Refuse</button></div>` : ""; })()}
     ${g.victory ? endScreen(g, p) : ""}
-    ${ui.war ? `<div class="warask"><b>Declare war on ${esc(civName(playerBy(g, ui.war.ownerId) ?? p))}?</b><p>This breaks your treaties. True legitimacy −8. Consent −6. Opinion falls by 35 for you and 55 for them.${ui.war.q >= 0 ? " The attack happens when you confirm." : ""}</p><button data-act="war-yes">${ui.war.q >= 0 ? "Declare and attack" : "Declare war"}</button> <button data-act="war-no">Stand down</button></div>` : ""}
     <div class="advisors ${ui.screen === "city" ? "hide" : ""}">
       <button data-act="treasury" class="${citiesOf(g, p.id).length ? markUnlock("tab:treasury") : "locked"}" title="${citiesOf(g, p.id).length ? "Domestic. Tax, budget, and the treasury." : "Requires a city."}">${icon("domestic")}</button>
       <button data-act="trade" class="${p.techs.includes("pottery") && citiesOf(g, p.id).length ? markUnlock("tab:trade") : "locked"}" title="${p.techs.includes("pottery") && citiesOf(g, p.id).length ? "Trade. Routes and gold." : "Requires Pottery."}">${icon("trade")}</button>
@@ -549,7 +586,7 @@ function paint(root: HTMLElement) {
     <div class="unitdock ${ui.screen === "city" || g.victory ? "hide" : ""}"><div class="unitpanel">${dockCard(g, p)}</div></div>
     <div class="corner ${ui.screen === "city" || g.victory ? "hide" : ""}">
       ${orderPrompt(g, p, decision)}
-      <button class="enter" data-act="end" title="${esc(decision ? `${decision.advice} Enter moves to the next thing that needs orders.` : "End the turn. Enter ends the turn when nothing needs orders.")}">${decision ? esc(decision.button) : "Next Turn"}</button>
+      <button class="enter ${tutorialLine(g, p) ? "tutor" : ""}" data-act="end" title="${esc(decision ? `${decision.advice} Enter moves to the next thing that needs orders.` : "End the turn. Enter ends the turn when nothing needs orders.")}">${decision ? esc(decision.button) : "Next Turn"}</button>
       <div class="miniframe">
         <canvas id="minimap" width="220" height="140" title="Minimap. Explored land only. Click to jump the camera."></canvas>
         <div class="maptoggles">
@@ -603,7 +640,7 @@ function hoverTip(g: Game, p: Player) {
   return `<b>${describeTile(g, p, tile).map(esc).join(" · ")}</b>
     <div>Food ${y.food} · Hammers ${y.prod} · Gold ${y.gold} · Science ${y.sci}</div>
     ${city ? `<div>${esc(city.name)} · size ${city.pop} · ${city.queue[0] ? esc(nameOf(city.queue[0])) : "idle"}</div>` : ""}
-    ${units.map((u) => `<div>${esc(UNITS[u.kind]?.name ?? u.kind)} · Strength ${UNITS[u.kind]?.str ?? 0} · ${u.moves} moves · ${u.hp} health</div>`).join("")}
+    ${units.map((u) => `<div>${esc(UNITS[u.kind]?.name ?? u.kind)} · Strength ${UNITS[u.kind]?.str ?? 0} · ${u.moves} moves · ${u.hp} health${u.kind === "worker" ? ` · ${esc(workerDoing(g, u))}` : ""}</div>`).join("")}
     ${combatHover(g, p)}
     <div>Mood ${Math.round(mind.meters.mood)}${arrow(mind.meters.mood, mind.prev.mood)} · People ${peopleCount(g, p)}</div>`;
 }
@@ -1304,6 +1341,8 @@ function objectiveLine(g: Game, p: Player) {
   const cities = citiesOf(g, p.id);
   const steps = [
     { done: cities.length > 0, text: "Found your capital." },
+    { done: !!p.riverGoalPaid || g.turn > 10, text: "Settle near a river." },
+    { done: (p.ruinsFound ?? 0) >= 3 || g.turn > 10, text: `Explore 3 ruins: +15 gold. ${p.ruinsFound ?? 0} of 3.` },
     { done: (p.met ?? []).length > 0, text: "Explore and meet a neighbor." },
     { done: unitsOf(g, p.id).some((u) => u.kind === "worker") || cities.some((c) => c.queue.some((q) => q.id === "worker")), text: "Build a worker." },
     { done: g.tiles.some((t) => t.ownerId === p.id && !!t.improvement), text: "Improve a tile." },
@@ -1437,13 +1476,14 @@ function optionsPanel(inGame: boolean) {
     : tab === "video"
       ? `<div class="optrow"><span>Animations</span><select data-act="anim-pick"><option value="normal" ${animPace() === "normal" ? "selected" : ""}>Normal</option><option value="fast" ${animPace() === "fast" ? "selected" : ""}>Fast</option><option value="off" ${animPace() === "off" ? "selected" : ""}>Off</option></select></div>
          <div class="optrow"><span>Grid overlay</span><label class="check"><input data-act="grid" type="checkbox" ${gridVisible() ? "checked" : ""}> On</label></div>
+         <div class="optrow"><span>Quick animations</span><label class="check"><input data-act="quick-anim" type="checkbox" ${animPace() !== "normal" ? "checked" : ""}> On</label></div>
          <div class="optrow"><span>Quick combat</span><label class="check"><input data-act="quick-combat" type="checkbox" ${ui.quickCombat ? "checked" : ""}> On</label></div>
-         <p class="mini">Animation is ${esc(animPace())}. Quick combat skips the attack animation.</p>`
+         <p class="mini">Quick animations shortens walks and attacks. Off skips them. Quick combat skips the attack animation.</p>`
       : tab === "gameplay"
         ? `<div class="optrow"><span>Auto end turn</span><button data-act="auto-end">${ui.autoEnd ? "On" : "Off"}</button></div>
            <div class="optrow"><span>Opening advisor</span><button data-act="tutorial-toggle">${ui.tutorial ? "On" : "Off"}</button></div>
-           <p class="mini">When on, the turn ends after every unit has orders. The opening advisor speaks for the first 10 turns.</p>`
-        : `<p>Right-click selects a unit, city, tile, camp, or ruin. Right-click again cycles stacked units. Left-click a tile moves the selected unit.</p><p>Enter moves to the next unit or city that needs orders. When nothing needs orders, Enter ends the turn. In a panel, Enter confirms the default button.</p><p>On a touch screen, tap to select, then use Move and tap a destination.</p><p>N or Enter selects the next unit. F fortifies. S sleeps. Space skips the selected unit. T opens the tech tree. Esc opens this menu. Drag pans the map. The wheel zooms.</p><p>Hold the pointer still for half a second to open the info pane.</p>`;
+           <p class="mini">When on, the advisor names the next step for the first 30 turns. Dismiss hides it for this game.</p>`
+        : `<p>Right-click selects a unit, city, tile, camp, or ruin. Right-click again cycles stacked units. Left-click a tile moves the selected unit.</p><p>Enter moves to the next unit or city that needs orders. When nothing needs orders, Enter ends the turn. In a panel, Enter confirms the default button.</p><p>On a touch screen, tap to select, then use Move and tap a destination.</p><p>N or Enter selects the next unit. F fortifies. S sleeps. A automates a worker. B founds a city. G toggles the hex grid. Space skips the selected unit. T opens the tech tree. Esc opens this menu. Drag pans the map. The wheel zooms.</p><p>Hold the pointer still for half a second to open the info pane.</p>`;
   return `<div class="optpanel"><h2>Options</h2>
     <div class="tabs">
       <button data-act="opt-tab" data-id="audio" class="${tab === "audio" ? "on" : ""}">Audio</button>
@@ -1535,26 +1575,70 @@ function campHint(g: Game, p: Player, city: City) {
   return `Warrior: defend against the camp ${camp.d} tiles ${dir}.`;
 }
 
+function buildTurns(g: Game, p: Player, city: City, item: QueueItem) {
+  const cost = itemCost(g, p, item);
+  const prod = Math.max(1, cityReport(g, p, city).yields.prod);
+  return Math.max(1, Math.ceil((cost - city.prodBox) / prod));
+}
+
+function choiceLine(g: Game, p: Player, city: City, item: QueueItem, effect: string) {
+  const def = item.kind === "bldg" ? BLDG_BY[item.id] : null;
+  const upkeep = def?.maint ? `, costs ${def.maint} gold/turn` : item.kind === "unit" ? `, costs ${UNITS[item.id]?.maint ?? 0} gold/turn` : "";
+  return `${nameOf(item)}: ${effect}${upkeep}, ${buildTurns(g, p, city, item)} turns.`;
+}
+
 function advisorChoices(g: Game, p: Player, city: City): { item: QueueItem; reason: string }[] {
   const can = (item: QueueItem) => !queueReason(g, p, city, item);
-  const out: { item: QueueItem; reason: string }[] = [];
-  const add = (item: QueueItem, reason: string) => {
-    if (out.length >= 3 || !can(item) || out.some((row) => row.item.id === item.id)) return;
-    out.push({ item, reason });
+  const pick = (items: QueueItem[]) => items.find(can) ?? null;
+  const growth = pick([
+    ...(!city.buildings.includes("granary") ? [{ kind: "bldg" as const, id: "granary" }] : []),
+    { kind: "unit" as const, id: "worker" },
+    { kind: "unit" as const, id: "settler" },
+    { kind: "bldg" as const, id: "watermill" },
+  ]);
+  const military = pick([
+    { kind: "unit" as const, id: "warrior" },
+    { kind: "unit" as const, id: "spearman" },
+    { kind: "unit" as const, id: "archer" },
+    ...(!city.buildings.includes("walls") ? [{ kind: "bldg" as const, id: "walls" }] : []),
+  ]);
+  const gold = pick([
+    ...(!city.buildings.includes("market") ? [{ kind: "bldg" as const, id: "market" }] : []),
+    ...(!city.buildings.includes("mint") ? [{ kind: "bldg" as const, id: "mint" }] : []),
+    { kind: "unit" as const, id: "worker" },
+    ...(!city.buildings.includes("monument") ? [{ kind: "bldg" as const, id: "monument" }] : []),
+  ]);
+  const effect = (item: QueueItem) => {
+    if (item.id === "granary") return "+2 food";
+    if (item.id === "worker") return "improves tiles, including gold tiles";
+    if (item.id === "settler") return "founds another city, costs a citizen";
+    if (item.id === "watermill") return "+1 food and +1 production";
+    if (item.id === "warrior" || item.id === "spearman" || item.id === "archer") return `strength ${UNITS[item.id]?.str ?? 0}`;
+    if (item.id === "walls") return "city defense +100%";
+    if (item.id === "market") return "+25% gold and a trade slot";
+    if (item.id === "mint") return "+2 gold";
+    if (item.id === "monument") return "+2 culture";
+    return BLDG_BY[item.id]?.note ?? "available now";
   };
-  const workers = unitsOf(g, p.id).filter((u) => u.kind === "worker").length;
-  const settlerReady = city.pop >= 2 && freeLand(g, city) && (city.pop >= 3 || g.turn >= 8 || citiesOf(g, p.id).length < 2);
-  if (g.turn >= 8 && citiesOf(g, p.id).length < 2 && settlerReady) {
-    add({ kind: "unit", id: "settler" }, `Settler: found another city. ${itemCost(g, p, { kind: "unit", id: "settler" })} hammers. Costs a citizen.`);
+  const rows: { item: QueueItem; reason: string }[] = [];
+  for (const item of [growth, military, gold]) {
+    if (!item || rows.some((row) => row.item.id === item.id)) continue;
+    rows.push({ item, reason: choiceLine(g, p, city, item, effect(item)) });
   }
-  if (workers === 0) add({ kind: "unit", id: "worker" }, "Worker: improve the tiles around the city.");
-  if (!city.buildings.includes("granary")) add({ kind: "bldg", id: "granary" }, "Granary: +2 food, city grows faster.");
-  if (settlerReady) add({ kind: "unit", id: "settler" }, `Settler: found another city. ${itemCost(g, p, { kind: "unit", id: "settler" })} hammers. Costs a citizen.`);
-  add({ kind: "unit", id: "warrior" }, campHint(g, p, city));
-  if (!city.buildings.includes("monument")) add({ kind: "bldg", id: "monument" }, "Monument: +2 culture.");
-  if (!city.buildings.includes("shrine")) add({ kind: "bldg", id: "shrine" }, "Shrine: faith for the city.");
-  if (workers > 0) add({ kind: "unit", id: "worker" }, "Worker: improve the tiles around the city.");
-  return out.slice(0, 3);
+  const fillers: QueueItem[] = [
+    { kind: "bldg", id: "granary" },
+    { kind: "unit", id: "warrior" },
+    { kind: "unit", id: "worker" },
+    { kind: "bldg", id: "monument" },
+    { kind: "bldg", id: "shrine" },
+    { kind: "unit", id: "settler" },
+  ];
+  for (const item of fillers) {
+    if (rows.length >= 3) break;
+    if (!can(item) || rows.some((row) => row.item.id === item.id)) continue;
+    rows.push({ item, reason: choiceLine(g, p, city, item, effect(item)) });
+  }
+  return rows.slice(0, 3);
 }
 
 function suggestBuild(g: Game, p: Player, city: City) {
@@ -1563,32 +1647,44 @@ function suggestBuild(g: Game, p: Player, city: City) {
 }
 
 function tutorialLine(g: Game, p: Player) {
-  if (!ui.tutorial || g.turn > 10) return "";
-  if (!citiesOf(g, p.id).length) return "Found your city. Select the settler, then use Found.";
-  if (!p.research) return "Choose research. Open Science and pick a technology.";
+  if (!ui.tutorial || ui.tutorHide || g.turn > 30) return "";
+  if (!citiesOf(g, p.id).length) return "Found your first city: select the Settler and press B.";
+  if (!p.research) return "Choose research: press the next-action button and pick a technology.";
+  const idle = citiesOf(g, p.id).find((c) => !c.queue.length);
+  if (idle) return `Choose production for ${idle.name}: press the next-action button and pick one of the three builds.`;
   if (!unitsOf(g, p.id).some((u) => u.kind === "worker") && !g.cities.some((c) => c.ownerId === p.id && c.queue.some((q) => q.id === "worker"))) {
-    return "Build a worker. Open the city and queue a Worker.";
+    return "Build a Worker: open the city and queue a Worker.";
+  }
+  const worker = unitsOf(g, p.id).find((u) => u.kind === "worker" && !u.auto);
+  if (worker && !g.tiles.some((t) => t.ownerId === p.id && t.improvement)) {
+    return "Improve a tile: select the Worker and press A to automate.";
   }
   const site = g.tiles
     .filter((t) => (t.feature === "ruin" || t.feature === "village") && (p.vis[t.i] ?? 0) > 0)
     .sort((a, b) => hexDist(a.q, a.r, citiesOf(g, p.id)[0]?.q ?? 0, citiesOf(g, p.id)[0]?.r ?? 0) - hexDist(b.q, b.r, citiesOf(g, p.id)[0]?.q ?? 0, citiesOf(g, p.id)[0]?.r ?? 0))[0];
   if (site && unitsOf(g, p.id).some((u) => u.kind === "scout")) {
     return site.feature === "ruin"
-      ? `Explore. Send the scout to the ruin at ${site.q}, ${site.r}. A ruin can give gold, science, or a warrior.`
-      : `Explore. Send the scout to the village at ${site.q}, ${site.r}. A village gives gold.`;
+      ? `Move the Scout to the ruin at ${site.q}, ${site.r}.`
+      : `Move the Scout to the village at ${site.q}, ${site.r}.`;
   }
-  if (unitsOf(g, p.id).some((u) => u.kind === "scout")) return "Explore. Move the scout into the fog and look for a ruin or a village.";
-  if (!g.cities.some((c) => c.ownerId === p.id && (c.buildings.includes("monument") || c.buildings.includes("shrine") || c.queue.some((q) => q.id === "monument" || q.id === "shrine")))) {
-    return "Build a Monument or a Shrine. Both are cheap in the opening.";
-  }
-  return "Keep the city building, and move any unit that still needs orders.";
+  if (unitsOf(g, p.id).some((u) => u.kind === "scout")) return "Move the Scout into the fog and look for a ruin or a village.";
+  if (citiesOf(g, p.id).length < 2) return "Found a second city: build a Settler, then press B on open land.";
+  const camp = g.camps.find((c) => (p.vis[g.tiles.find((t) => t.q === c.q && t.r === c.r)?.i ?? -1] ?? 0) > 0);
+  if (camp) return `A barbarian camp is at ${camp.q}, ${camp.r}. Move a soldier onto it to clear it.`;
+  return "Press the next-action button to move to the next unit or city that needs orders.";
+}
+
+function workerDoing(g: Game, u: Unit) {
+  if (u.kind !== "worker") return "";
+  const tile = g.tiles.find((t) => t.job?.unitId === u.id);
+  if (tile?.job) return `${u.auto ? "Automate: " : ""}${tile.job.kind} at ${tile.q}, ${tile.r}. ${tile.job.left} turns left.`;
+  if (u.auto) return "Automate: choosing the next improvement or road near a city.";
+  return "Idle.";
 }
 
 function workerJobLine(g: Game, u: Unit) {
   if (u.kind !== "worker") return "";
-  const tile = g.tiles.find((t) => t.job?.unitId === u.id);
-  if (!tile?.job) return u.auto ? `<div class="mini">Automate is on. The worker picks the next improvement.</div>` : "";
-  return `<div class="mini">${esc(tile.job.kind)} · ${tile.job.left} turns left on this tile.</div>`;
+  return `<div class="mini">${esc(workerDoing(g, u))}</div>`;
 }
 
 function combatHover(g: Game, p: Player) {
@@ -1646,6 +1742,7 @@ function celebrate(g: Game, p: Player, before: ReturnType<typeof snapshotTurn>) 
   const wonder = g.log.find((line) => line.turn >= g.turn - 1 && /completes|completed/.test(line.text) && WONDERS.some((w) => line.text.includes(w.name)));
   if (wonder) {
     ui.banner = wonder.text;
+    ui.bannerTurn = g.turn;
     play("bell");
   }
 }
@@ -1667,14 +1764,14 @@ function orderPrompt(g: Game, p: Player, decision: Decision | null) {
     : decision?.kind === "unit"
       ? g.units.find((x) => x.id === decision.id)
       : null;
-  if (!u) return lesson ? `<div class="orderprompt solo"><div><b>Next step</b><p>${esc(lesson)}</p></div></div>` : "";
+  if (!u) return lesson ? `<div class="orderprompt solo tutor"><div><b>Advisor</b><p>${esc(lesson)}</p><button data-act="tutor-hide">Dismiss</button></div></div>` : "";
   const name = UNITS[u.kind]?.name ?? u.kind;
   const hint = lesson || (u.kind === "worker"
     ? "Right-click selects. Left-click a tile moves the selected unit. Press A to automate."
     : u.kind === "settler"
       ? "Right-click selects. Left-click a tile moves the selected unit. Found a city on open land."
       : "Right-click selects. Left-click a tile moves the selected unit. Press F to fortify.");
-  return `<div class="orderprompt"><img src="${unitArtUrl(artCulture(p), u.kind)}" alt=""><div><b>${esc(name)}</b><p>${esc(hint)}</p><p class="mini">S sleeps. Space skips this unit. Enter selects the next unit.</p></div></div>`;
+  return `<div class="orderprompt ${lesson ? "tutor" : ""}"><img src="${unitArtUrl(artCulture(p), u.kind)}" alt=""><div><b>${lesson ? "Advisor" : esc(name)}</b><p>${esc(hint)}</p><p class="mini">S sleeps. Space skips this unit. Enter selects the next unit.</p>${lesson ? `<button data-act="tutor-hide">Dismiss</button>` : ""}</div></div>`;
 }
 
 function nameOf(q: QueueItem) {
@@ -1687,6 +1784,9 @@ function onClick(ev: Event, canvas: HTMLCanvasElement) {
   const t = (ev.target as HTMLElement).closest("[data-act]") as HTMLElement | null;
   if (t && ui.g && !t.closest("#title")) {
     play("click");
+    t.classList.remove("pop");
+    void t.offsetWidth;
+    t.classList.add("pop");
     cancelVoice();
     act(t.dataset.act || "", t);
     ui.dirty = true;
@@ -1840,6 +1940,7 @@ function moveSelected(tile: Tile) {
     ripple(tile.q, tile.r);
     play("click");
     const before = { q: u.q, r: u.r };
+    const path = previewPath(g, u, tile.q, tile.r).map((step) => ({ q: step.q, r: step.r }));
     const standing = g.units.map((unit) => ({ id: unit.id, kind: unit.kind, ownerId: unit.ownerId, q: unit.q, r: unit.r }));
     const msg = orderUnit(g, u.id, tile.q, tile.r);
     for (const unit of standing) {
@@ -1847,8 +1948,19 @@ function moveSelected(tile: Tile) {
       const owner = g.players.find((pl) => pl.id === unit.ownerId);
       ghost({ kind: unit.kind, culture: artCulture(owner), color: owner ? (tribeOf(owner)?.color ?? "#ccc") : "#6b5344", q: unit.q, r: unit.r, t0: performance.now() });
     }
-    if (u.q !== before.q || u.r !== before.r) { slide(u.id, [before, { q: u.q, r: u.r }]); burst(u.q, u.r); play("move"); }
-    if (msg && (msg.startsWith("Attack") || msg.includes("damage") || msg === "Struck." || msg === "Shot fired.")) { if (!ui.quickCombat) lunge(u.id, tile.q, tile.r); play("clash"); }
+    if (u.q !== before.q || u.r !== before.r) {
+      const walked = path.length ? [before, ...path] : [before, { q: u.q, r: u.r }];
+      slide(u.id, walked);
+      burst(u.q, u.r);
+      play("move");
+    }
+    if (msg && (msg.startsWith("Attack") || msg.includes("damage") || msg === "Struck." || msg === "Shot fired.")) {
+      if (!ui.quickCombat) {
+        lunge(u.id, tile.q, tile.r);
+        flash(tile.q, tile.r);
+      }
+      play("clash");
+    }
     if (msg && msg !== "Moved." && msg !== "On the way." && msg !== "Struck." && msg !== "Shot fired.") toast(g, msg);
     maybeAdvance();
     const city = g.cities.find((c) => c.q === tile.q && c.r === tile.r && c.ownerId === p.id);
@@ -1988,14 +2100,17 @@ function act(name: string, t: HTMLElement) {
     const next = path.find((tid) => availableTechs(p).some((t) => t.id === tid)) ?? path[0];
     ui.techGoal = id;
     if (next) { toast(g, setResearch(g, p, next)); play("research"); }
-    if (p.research === next) ui.screen = "tech";
+    if (p.research) ui.screen = "none";
   }
   else if (name === "unmet") ui.unmetOpen = !ui.unmetOpen;
   else if (name === "quick-combat") { ui.quickCombat = !ui.quickCombat; try { localStorage.setItem("spoc-quick", ui.quickCombat ? "1" : "0"); } catch { /* ignore */ } }
   else if (name === "exit-menu") { ui.g = null; ui.screen = "none"; ui.menu = "main"; playMenuMusic(); }
   else if (name === "ruin") toast(g, chooseRuin(g, p, id === "c" ? "c" : id === "b" ? "b" : "a"));
   else if (name === "automate" && selectedUnit()?.kind === "worker") toggleAutomate(selectedUnit()!);
+  else if (name === "tutor-hide") { ui.tutorHide = true; ui.dirty = true; }
+  else if (name === "quick-anim") { setAnim(animPace() === "normal" ? "fast" : "normal"); }
   else if (name === "tutorial-toggle") {
+    ui.tutorHide = false;
     ui.tutorial = !ui.tutorial;
     try { localStorage.setItem("spoc-tutorial", ui.tutorial ? "1" : "0"); } catch { /* ignore */ }
   }
@@ -2164,7 +2279,6 @@ function end() {
   if (!g || g.victory) return;
   const p = human(g);
   const waiting = nextDecision(g, p, guideSkip());
-  if (waiting?.kind === "research" && selectedUnit()) return;
   if (waiting?.kind === "research") {
     ui.screen = "tech";
     ui.dirty = true;
@@ -2279,6 +2393,7 @@ void RESOURCES;
 
 (window as unknown as { __spoc: unknown }).__spoc = {
   begin(civ: string, seed: string, size?: "small" | "normal" | "large") {
+    ui.tutorHide = false;
     start(newGame(seed || "shot", civ || "franks", size || "small"));
   },
   renderPerf() {
@@ -2381,7 +2496,10 @@ void RESOURCES;
     ui.skip = [];
     ui.screen = "none";
     if (!g.victory) {
-      try { endHumanTurn(g); }
+      try {
+        (g as Game & { chipNet?: number }).chipNet = forecast(g, p).net;
+        endHumanTurn(g);
+      }
       catch (err) { return { error: err instanceof Error ? `${err.message}\n${err.stack ?? ""}` : String(err), turn: g.turn }; }
     }
     ui.dirty = true;

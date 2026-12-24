@@ -932,6 +932,12 @@ export function foundCity(g: Game, unit: Unit): string {
   recomputeVision(g, p);
   updateContacts(g, p);
   note(g, `${name} is founded.`, "good", p.isHuman);
+  const nearRiver = !!tile.riverEdges || neighborsOf(g, tile.q, tile.r).some((n) => !!n.riverEdges);
+  if (p.isHuman && nearRiver && !p.riverGoalPaid) {
+    p.riverGoalPaid = true;
+    p.gold += 10;
+    note(g, "Settle near a river: +10 gold.", "gold", true);
+  }
   checkDomination(g);
   return name;
 }
@@ -1097,6 +1103,8 @@ function complete(g: Game, p: Player, city: City, item: QueueItem) {
       return;
     }
     if (city.buildings.includes("barracks") && def.cls !== "civilian") spawned.promo.push("drill");
+    spawned.moves = Math.max(spawned.moves, def.moves);
+    spawned.acted = false;
     if (p.isHuman) note(g, `${city.name} trains a ${def.name}.`, "good", true);
     return;
   }
@@ -1181,7 +1189,7 @@ export function spawnUnit(g: Game, ownerId: string, kind: string, q: number, r: 
       marched: false,
     };
     if (!passable(g, ghost, tile) || !canEnd(g, ghost, tile)) continue;
-    const unit: Unit = { ...ghost, id: uid(g), moves: def.moves };
+    const unit: Unit = { ...ghost, id: uid(g), moves: Math.max(1, def.moves), acted: false };
     g.units.push(unit);
     return unit;
   }
@@ -1629,6 +1637,16 @@ export function resolvePlayer(g: Game, p: Player) {
   if (p.eliminated) return;
   const cities = citiesOf(g, p.id);
   const led = forecast(g, p);
+  const goldBefore = p.gold;
+  p.gold += led.net;
+  if (p.gold < 0) {
+    p.debt = Math.min(480, p.debt + Math.round(-p.gold));
+    p.gold = 0;
+  }
+  if (p.isHuman) {
+    g.incomeNet = led.net;
+    g.incomeDelta = p.gold - goldBefore;
+  }
   const reports = new Map<string, CityReport>();
   for (const c of cities) reports.set(c.id, cityReport(g, p, c));
 
@@ -1661,17 +1679,12 @@ export function resolvePlayer(g: Game, p: Player) {
   p.faith += led.faith;
   p.tourism += led.tourism;
   tolls(g, p);
-  const paid = forecast(g, p);
-  const goldBefore = p.gold;
-  p.gold += paid.net;
-  if (p.isHuman) {
-    g.incomeNet = paid.net;
-    g.incomeDelta = p.gold - goldBefore;
-  }
 
   if (p.gold < 0) {
     p.debt = Math.min(480, p.debt + Math.round(-p.gold));
     p.gold = 0;
+  }
+  if (p.gold === 0 && led.net < 0) {
     const income = Math.max(0, led.afterInflation);
     const upkeepNow = () => forecast(g, p).unitUpkeep;
     let guard = 0;

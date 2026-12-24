@@ -543,7 +543,6 @@ export function tickOrder(p: Player, ctx: OrderCtx, cities: City[]): OrderEvent[
     o.fertility += 0.08;
     if (o.crime < 6) {
       o.crime = 6;
-      p.gold = Math.max(0, p.gold - 1);
     }
     const devout = p.faithGrade === "zealous" || p.faithGrade === "reverent" || p.faithGrade === "devout";
     if (idea === "liberty" && devout) o.cohesion += 0.22;

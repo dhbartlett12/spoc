@@ -307,7 +307,7 @@ export const WONDERS: BldgDef[] = [
   { id: "greatWall", name: "Great Wall", cost: 200, maint: 0, tech: "construction", wonder: true, cul: 1, mods: [{ k: "garrisonStr", n: 4 }], note: "+4 city defense in every city. +1 culture." },
   { id: "greatLighthouse", name: "Great Lighthouse", cost: 185, maint: 0, tech: "optics", wonder: true, coast: true, seaFood: 1, gold: 2, note: "+1 food on worked water and +2 gold. Must stand on the coast." },
   { id: "artemis", name: "Temple of the Hunt", cost: 175, maint: 0, tech: "archery", wonder: true, food: 2, happy: 1, note: "+2 food and faster growth." },
-  { id: "concord", name: "Hall of Concord", cost: 260, maint: 0, tech: "theology", wonder: true, cul: 2, faith: 2, mods: [{ k: "happiness", n: 2 }], note: "Later wonder. +2 culture, +2 faith, and calmer cities. Helps a Harmony finish." },
+  { id: "concord", name: "Hall of Concord", cost: 260, maint: 0, tech: "theology", wonder: true, cul: 2, faith: 2, mods: [{ k: "happiness", n: 2 }], note: "Later wonder. +2 culture, +2 faith, and calmer cities. Counts toward Harmony victory." },
 ];
 
 export const PROJECTS: BldgDef[] = [

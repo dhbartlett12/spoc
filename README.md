@@ -35,15 +35,28 @@ npm run build
 node scripts/playthrough.mjs
 ```
 
-Cities are drawn as raised settlements. They grow with size and change with the era and the people's building tradition. Founding plays a short rise, a banner, and a drum-and-horn call unless sound is muted. The Anim button cycles unit animation speed.
+Cities are drawn as raised settlements. They grow with size and change with the era and the people's building tradition. Founding plays a short rise, a banner, and a drum-and-horn call unless sound is muted.
 
-Terrain is painted as one blended ground, with no hex outlines unless the Grid button is on. Rivers follow hex edges. Autosave stores a packed Normal map so it fits in the browser.
+Terrain is painted as one blended ground, with no hex outlines unless the Grid button or G is on. Rivers follow hex edges. Autosave stores a packed Normal map so it fits in the browser.
+
+## Controls
+
+- Right click selects a unit, city, tile, camp, or ruin. Right click again cycles a stack.
+- Left click moves the selected unit.
+- Enter moves to the next unit or city that needs orders. When nothing needs orders, Enter ends the turn.
+- B founds a city with the selected Settler. A automates a Worker. F fortifies. S sleeps. Space skips.
+- G toggles the hex grid. T opens research. Esc opens the menu. Drag pans. The wheel zooms.
+- Greyed controls say what they require.
+
+## Credits
+
+Original art, interface icons, map sprites, and interface sounds were made for SPOC. Fonts are Fraunces and Source Sans 3, both under the SIL Open Font License. Music is public domain or CC0. Track credits are in `public/music/CREDITS.md` and `public/music/credits.json`.
 
 ## How a turn feels
 
 Pick a tribe. Every people starts in its own folk rite. Catholic, Orthodox, Hindu, Confucian, and Islamic practice are adopted later from the Faiths screen. The **Start Game** button stays on screen while you scroll the list. You begin with a settler and a warrior among related neighbors. Found a city on fresh water. Drag the map to pan and scroll to zoom. Right click selects a unit, city, or tile. Left click moves the selected unit. Enter moves to the next thing that needs orders, or ends the turn.
 
-**Enter** or **Next Turn** does not skip work. The button names the next decision: a unit, research, city production, an incorporation, a faction, an institution, a creed, or a crisis. The line under the top bar is the plain status. For the first 20 turns a separate objective line names the next goal.
+**Enter** or **Next Turn** does not skip work. The button names the next decision: a unit, research, city production, an incorporation, a faction, an institution, a creed, or a crisis. The line under the top bar is the plain status. For the first 30 turns the advisor names the next action in one sentence.
 
 Contact happens when a unit or border comes within four tiles of another realm, when a scout or coastal watch sees them, or when a trade route joins two cities. Every people starts with a scout for that reason.
 

@@ -226,8 +226,9 @@ export function skip() {
 }
 
 export function slide(id: string, pts: Pt[]) {
-  if (pts.length < 2) return;
-  slides.push({ id, pts, t0: performance.now(), dur: Math.min(300, 120 + pts.length * 45) });
+  if (pts.length < 2 || pace === "off") return;
+  const per = pace === "fast" ? 110 : 250;
+  slides.push({ id, pts, t0: performance.now(), dur: Math.max(per, (pts.length - 1) * per) });
 }
 
 export function motion(id: string, now: number): { a: Pt; b: Pt; t: number } | null {
@@ -242,6 +243,7 @@ export function motion(id: string, now: number): { a: Pt; b: Pt; t: number } | n
 }
 
 export function lunge(id: string, tq: number, tr: number) {
+  if (pace === "off") return;
   lunges.push({ id, tq, tr, t0: performance.now() });
 }
 
@@ -249,7 +251,7 @@ export function lunge(id: string, tq: number, tr: number) {
 export function lungeAmount(id: string, now: number): number {
   const s = lunges.find((x) => x.id === id);
   if (!s) return 0;
-  const u = (now - s.t0) / 220;
+  const u = (now - s.t0) / (pace === "fast" ? 120 : 220);
   if (u >= 1) return 0;
   return Math.sin(u * Math.PI) * 0.38;
 }
@@ -325,6 +327,7 @@ export function foundFanfare() {
 }
 
 export function flash(q: number, r: number) {
+  if (pace === "off") return;
   ripples.push({ q, r, t0: performance.now(), kind: "flash" });
   shakeAt = performance.now();
 }
@@ -334,6 +337,7 @@ export function liveRipples(now: number) {
 }
 
 export function ghost(g: Ghost) {
+  if (pace === "off") return;
   dead.push(g);
 }
 

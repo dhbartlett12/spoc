@@ -680,7 +680,7 @@ function nearestFog(g: Game, p: Player, u: Unit): Tile | null {
 }
 
 export function earlyRaid(g: Game) {
-  if (g.earlyRaid || g.turn < 11 || g.turn > 15) return;
+  if (g.earlyRaid || g.turn < 10 || g.turn > 14) return;
   const you = g.players.find((p) => p.isHuman);
   if (!you || you.eliminated) return;
   const home = citiesOf(g, you.id)[0];
@@ -762,7 +762,8 @@ export function barbAct(g: Game) {
     }
     for (const o of g.units) {
       if (o.ownerId === BARB) continue;
-      const d = hexDist(u.q, u.r, o.q, o.r);
+      const guarded = o.kind === "worker" && g.units.some((m) => m.ownerId === o.ownerId && m.id !== o.id && UNITS[m.kind]?.cls !== "civilian" && hexDist(m.q, m.r, o.q, o.r) <= 1);
+      const d = hexDist(u.q, u.r, o.q, o.r) - (o.kind === "worker" && !guarded ? 2 : 0);
       if (d < bd && d <= 8) {
         bd = d;
         preyQ = o.q;

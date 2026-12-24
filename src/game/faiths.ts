@@ -57,7 +57,7 @@ export const FAITHS: FaithDef[] = [
     name: "Sunni Islam",
     family: "Islam",
     kingship: "Legitimacy depends on keeping the community law.",
-    structure: "Judges and scholars more than a single church. In this age, present here as a minority community with its own weight.",
+    structure: "Judges and scholars more than a single church. In this age, a minority community. Faith +1 where the community is present.",
     doctrine: "Trade, family, and public law.",
     active: true,
   },

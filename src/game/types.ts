@@ -235,6 +235,9 @@ export interface Player {
   civId: string;
   isHuman: boolean;
   goalStep?: number;
+  ruinsFound?: number;
+  ruinGoalPaid?: boolean;
+  riverGoalPaid?: boolean;
   gold: number;
   culture: number;
   cultureBank: number;
@@ -482,6 +485,9 @@ export interface Ledger {
   interest: number;
   roadUpkeep: number;
   courtUpkeep: number;
+  churchDrain: number;
+  viceDrain: number;
+  craftDrain: number;
   rate: number;
   net: number;
   prodMod: number;
