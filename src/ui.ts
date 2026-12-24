@@ -41,6 +41,7 @@ import {
   tradeSlots,
 } from "./game/actions";
 import { BLDG_BY, BUILDINGS, CIV_BY, FEATURES, PANTHEONS, POLICIES, POLICY_BY, PROJECTS, RESOURCES, RULES, TECHS, TECH_BY, TERRAIN, TREES, UNITS, WONDERS, policyCost } from "./game/data";
+import { automateWorker } from "./game/ai";
 import { nextDecision, type Decision } from "./game/guide";
 import { chooseCharter, chooseName } from "./game/incorporation";
 import { chooseRuin } from "./game/events";
@@ -72,6 +73,7 @@ import {
   usedSupply,
   luxuryCopies,
   playerBy,
+  policyKey,
   policyReady,
   power,
   researchTurns,
@@ -79,6 +81,7 @@ import {
   unitsOf,
   boot,
   recomputeVision,
+  note,
 } from "./game/model";
 import { influenceInstitution } from "./game/institutions";
 import { bundleMerit, lawMerit, perceptions, proclaimLaws } from "./game/legitimacy";
@@ -108,7 +111,7 @@ import { appealOf, crushPolicy, mixLine, resistanceOf, setStance as setDiaspora,
 import { animLabel, animPace, beginSettle, burst, cancelVoice, cycleAnim, cycleVolume, flash, ghost, loadVoice, loadVolume, lunge, masterNow, play, ripple, setAnim, setMaster, setVolume, setVoiceOn, setVoiceVolume, settleTarget, showToast, skip, slide, speakPrompt, voiceOn, voiceVolume, volumeLabel, volumeNow } from "./ui/juice";
 import { loadMusicPrefs, loadTracks, musicEnabled, musicVolume, onCreditsLoaded, playGameMusic, playMenuMusic, setMusicMaster, setMusicOn, setMusicVolume, trackCredits, unlockMusic } from "./ui/music";
 import { icon, noteKind } from "./ui/icons";
-import { centerOn, drawMap, drawMinimap, forceLook, gridVisible, miniJump, setGrid, tileAtScreen, type Cam } from "./render/map";
+import { centerOn, drawMap, drawMinimap, forceLook, gridVisible, groundPerf, miniJump, resetGroundPerf, setGrid, tileAtScreen, type Cam } from "./render/map";
 import { atlasEntries, citySprite, fortSprite, portraitFrame, treeSprite, unitSprite, type CityLook } from "./render/paint";
 
 type Screen = "none" | "city" | "tech" | "order" | "creed" | "ledger" | "diplo" | "trade" | "record" | "faith" | "institutions" | "regime" | "saves" | "join" | "treasury" | "people" | "pause" | "options" | "credits" | "log";
@@ -154,11 +157,15 @@ interface UI {
   techPan: { x: number; y: number };
   unmetOpen: boolean;
   quickCombat: boolean;
+  tutorial: boolean;
   dismissed: string[];
+  policyHold: string;
+  seenNotes: string[];
   noteAt: number;
   logFilter: "all" | "mine" | "war";
   unlocks: string[];
   unlockPrimed: boolean;
+  banner: string;
 }
 
 const ui: UI = {
@@ -201,11 +208,15 @@ const ui: UI = {
   techPan: { x: 0, y: 0 },
   unmetOpen: false,
   quickCombat: false,
+  tutorial: true,
   dismissed: [],
+  policyHold: "",
+  seenNotes: [],
   noteAt: 0,
   logFilter: "all",
   unlocks: [],
   unlockPrimed: false,
+  banner: "",
 };
 
 export function reportError(text: string) {
@@ -254,6 +265,7 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
         const path = mover && ui.hover ? previewPath(ui.g, mover, ui.hover.q, ui.hover.r).map((tile) => ({ q: tile.q, r: tile.r })) : [];
         drawMap(ctx, ui.g, ui.cam, { hover: ui.hover, reach: reach(), attack: attacks(), pulse: t / 400, selected: ui.sel, worked: city ? new Set(city.worked) : undefined, yields: ui.yieldsOn, labels: ui.screen === "none", path });
         (window as unknown as { __spocDraw?: number }).__spocDraw = performance.now() - drawT;
+        if (!firstFrameMs && frameT0) firstFrameMs = performance.now() - frameT0;
       }
       if (ui.dirty) {
         paint(root);
@@ -287,6 +299,8 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
   }, { passive: false });
   let techDrag: { x: number; y: number; px: number; py: number } | null = null;
   root.addEventListener("pointerdown", (ev) => {
+    const seed = (ev.target as HTMLElement | null)?.closest("#seed") as HTMLInputElement | null;
+    if (seed) seed.focus();
     if (ui.screen !== "tech" || !(ev.target as HTMLElement).closest("#techwrap")) return;
     techDrag = { x: ev.clientX, y: ev.clientY, px: ui.techPan.x, py: ui.techPan.y };
   });
@@ -353,6 +367,7 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
   addEventListener("keydown", (e) => {
     if (!ui.g) return;
     if (e.key === "Escape") {
+      if (ui.screen === "creed" && ui.g) ui.policyHold = policyKey(human(ui.g));
       if (ui.screen === "pause") ui.screen = "none";
       else if (ui.screen !== "none") ui.screen = "none";
       else ui.screen = "pause";
@@ -377,11 +392,13 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
     if (e.key === "n") cycle();
     if ((e.key === "f" || e.key === "F") && selectedUnit() && unitOrders(ui.g, selectedUnit()!).some((o) => o.act === "fortify")) {
       doFortify(selectedUnit()!);
-      maybeAdvance();
+      ui.dirty = true;
+      return;
     }
     if ((e.key === "s" || e.key === "S") && selectedUnit() && unitOrders(ui.g, selectedUnit()!).some((o) => o.act === "sleep")) {
       doSleep(selectedUnit()!);
-      maybeAdvance();
+      ui.dirty = true;
+      return;
     }
     if (e.key === " " && ui.screen === "none") {
       e.preventDefault();
@@ -389,6 +406,9 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
         doSkip(selectedUnit()!);
         maybeAdvance();
       }
+    }
+    if ((e.key === "a" || e.key === "A") && selectedUnit()?.kind === "worker") {
+      toggleAutomate(selectedUnit()!);
     }
     if (e.key === "t") ui.screen = "tech";
     if (e.key === "o") ui.screen = "order";
@@ -399,6 +419,7 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
   loadMusicPrefs();
   setMusicMaster(masterNow());
   try { ui.quickCombat = localStorage.getItem("spoc-quick") === "1"; } catch { /* ignore */ }
+  try { ui.tutorial = localStorage.getItem("spoc-tutorial") !== "0"; } catch { /* ignore */ }
   onCreditsLoaded(() => { ui.dirty = true; });
   playMenuMusic();
   root.addEventListener("input", (ev) => {
@@ -441,6 +462,10 @@ function selectedUnit(): Unit | null {
   return ui.g?.units.find((u) => u.id === ui.sel) ?? null;
 }
 
+function guideSkip() {
+  return { defer: ui.skip, crisis: ui.ack, policyHold: ui.policyHold };
+}
+
 function paint(root: HTMLElement) {
   let hud = root.querySelector("#hud") as HTMLElement | null;
   let modal = root.querySelector("#modal") as HTMLElement | null;
@@ -467,14 +492,14 @@ function paint(root: HTMLElement) {
   const host = hostOf(g, p);
   const tech = p.research ? TECH_BY[p.research] : null;
   const turns = researchTurns(g, p);
-  const decision = ui.war ? { kind: "event" as const, id: ui.war.ownerId, button: "Make a decision", prompt: "Make a decision.", advice: "A war declaration is waiting." } : nextDecision(g, p, { defer: ui.skip, crisis: ui.ack });
+  const decision = ui.war ? { kind: "event" as const, id: ui.war.ownerId, button: "Make a decision", prompt: "Make a decision.", advice: "A war declaration is waiting." } : nextDecision(g, p, guideSkip());
   if (ui.screen === "none") speakPrompt(voiceLine(decision));
   const faithName = FAITH_BY[p.stateFaith]?.name ?? "Faith";
-  const noted = g.log.filter((line) => (line.toast || line.kind === "war" || line.kind === "bad") && !/Currency stance|stance is now/.test(line.text) && !ui.dismissed.includes(`${line.turn}:${line.text}`) && visibleNote(g, p, line.text));
+  const noted = g.log.filter((line) => (line.toast || line.kind === "war" || line.kind === "bad" || line.kind === "good") && line.turn === g.turn && !/Currency stance|stance is now/.test(line.text) && !ui.dismissed.includes(line.id ?? `${line.kind}:${line.text}:${line.turn}`) && visibleNote(g, p, line.text));
   const notes: typeof noted = [];
   const seenNote = new Set<string>();
   for (const line of noted) {
-    const key = `${line.turn}:${line.text}`;
+    const key = line.id ?? `${line.kind}:${line.text}:${line.turn}`;
     if (seenNote.has(key)) continue;
     seenNote.add(key);
     notes.push(line);
@@ -486,35 +511,41 @@ function paint(root: HTMLElement) {
     ui.noteAt = performance.now();
   }
   const fresh = performance.now() - ui.noteAt < 4000;
+  if (!ui.banner) {
+    const wonder = g.log.find((line) => line.turn === g.turn && WONDERS.some((w) => line.text.includes(w.name)) && /complete/.test(line.text));
+    if (wonder && ui.banner !== wonder.text) ui.banner = wonder.text;
+  }
   hud.innerHTML = `
     <div class="topbar ${ui.screen === "none" ? "" : "hide"}">
       <span class="ychip" title="Gold ${Math.round(p.gold)}. Net ${led.net >= 0 ? "+" : ""}${Math.round(led.net)} per turn. Income ${led.afterInflation}. Buildings ${led.bldgUpkeep}. Units ${led.unitUpkeep}. Court ${led.courtUpkeep}. Roads ${led.roadUpkeep}. Interest ${led.interest}.">${icon("gold")}<b>${Math.round(p.gold)}</b><small class="${led.net >= 0 ? "pos" : "neg"}">${led.net >= 0 ? "+" : ""}${Math.round(led.net)}</small></span>
-      <span class="ychip ${citiesOf(g, p.id).length ? markUnlock("meter:science") : "locked"}" title="${citiesOf(g, p.id).length ? `Science ${Math.round(led.science)} per turn.${tech ? ` Researching ${tech.name}, ${turns} turns.` : " No research selected."}` : "Unlocks when you found a city."}">${icon("science")}<b>${Math.round(led.science)}</b></span>
-      <span class="ychip ${citiesOf(g, p.id).length ? markUnlock("meter:culture") : "locked"}" title="${citiesOf(g, p.id).length ? `Culture ${Math.round(p.culture)}. ${Math.round(led.culture)} per turn.` : "Unlocks when you found a city."}">${icon("culture")}<b>${Math.round(led.culture)}</b></span>
-      <span class="ychip ${citiesOf(g, p.id).length ? markUnlock("meter:faith") : "locked"}" title="${citiesOf(g, p.id).length ? `Faith ${Math.round(p.faith)}. ${Math.round(led.faith)} per turn. State rite: ${esc(faithName)}.` : "Unlocks when you found a city."}">${icon("faith")}<b>${Math.round(led.faith)}</b></span>
+      <span class="ychip ${citiesOf(g, p.id).length ? markUnlock("meter:science") : "locked"}" title="${citiesOf(g, p.id).length ? `Science ${Math.round(led.science)} per turn.${tech ? ` Researching ${tech.name}, ${turns} turns.` : " No research selected."}` : "Requires a city."}">${icon("science")}<b>${Math.round(led.science)}</b></span>
+      <span class="ychip ${citiesOf(g, p.id).length ? markUnlock("meter:culture") : "locked"}" title="${citiesOf(g, p.id).length ? `Culture ${Math.round(p.culture)}. ${Math.round(led.culture)} per turn.` : "Requires a city."}">${icon("culture")}<b>${Math.round(led.culture)}</b></span>
+      <span class="ychip ${citiesOf(g, p.id).length ? markUnlock("meter:faith") : "locked"}" title="${citiesOf(g, p.id).length ? `Faith ${Math.round(p.faith)}. ${Math.round(led.faith)} per turn. State rite: ${esc(faithName)}.` : "Requires a city."}">${icon("faith")}<b>${Math.round(led.faith)}</b></span>
       <span class="ychip" title="${esc(meterTip(p))}">${icon("mood")}<b>${Math.round(mindOf(p).meters.mood)}</b></span>
       <span class="ychip" title="Legitimacy ${Math.round(led.legitimacy)}.">${icon("law")}<b>${Math.round(led.legitimacy)}</b></span>
       <button class="ychip" data-act="record" title="Victory progress. Turn ${g.turn}, ${esc(eraName(g.turn, p))} era.">${esc(eraName(g.turn, p))} · <b>${g.turn}</b></button>
+      <button class="ychip" data-act="record" title="Victory progress">Victory</button>
     </div>
+    ${ui.banner && ui.banner !== "closed" ? `<div class="moment"><b>${esc(ui.banner)}</b><button data-act="banner-close">Close</button></div>` : ""}
     ${(() => { const goal = objectiveLine(g, p); const clerkText = g.victory ? "" : decision ? decision.prompt : clerk(g, p); const hide = ui.screen === "none" ? "" : "hide"; return `${clerkText ? `<div class="clerk ${hide}">${esc(clerkText)}</div>` : ""}${goal && !g.victory ? `<div class="goal ${hide}">${esc(goal)}</div>` : ""}`; })()}
-    ${g.ruinPick ? `<div class="ruinask"><b>Ruin found.</b><p>Choose one reward.</p><button data-act="ruin" data-id="a">Take gold</button> <button data-act="ruin" data-id="b">Take science</button></div>` : ""}
+    ${g.ruinPick ? `<div class="ruinask"><b>Ruin found.</b><p>Choose one reward.</p><button data-act="ruin" data-id="a">Take gold</button> <button data-act="ruin" data-id="b">Take science</button> <button data-act="ruin" data-id="c">Take a warrior</button></div>` : ""}
     ${(g.offers ?? []).filter((o) => o.toId === p.id && /demand/.test(o.text)).map((o) => `<div class="warask"><b>${esc(o.text)}</b><button data-act="accept" data-id="${o.id}">Accept</button> <button data-act="reject" data-id="${o.id}">Refuse</button></div>`).join("")}
     ${g.victory ? endScreen(g, p) : ""}
     ${ui.war ? `<div class="warask"><b>Declare war on ${esc(civName(playerBy(g, ui.war.ownerId) ?? p))}?</b><p>This breaks your treaties. True legitimacy −8. Consent −6. Opinion falls by 35 for you and 55 for them.${ui.war.q >= 0 ? " The attack happens when you confirm." : ""}</p><button data-act="war-yes">${ui.war.q >= 0 ? "Declare and attack" : "Declare war"}</button> <button data-act="war-no">Stand down</button></div>` : ""}
     <div class="advisors ${ui.screen === "city" ? "hide" : ""}">
-      <button data-act="treasury" class="${citiesOf(g, p.id).length ? markUnlock("tab:treasury") : "locked"}" title="${citiesOf(g, p.id).length ? "Domestic. Tax, budget, and the treasury." : "Unlocks when you found a city."}">${icon("domestic")}</button>
+      <button data-act="treasury" class="${citiesOf(g, p.id).length ? markUnlock("tab:treasury") : "locked"}" title="${citiesOf(g, p.id).length ? "Domestic. Tax, budget, and the treasury." : "Requires a city."}">${icon("domestic")}</button>
       <button data-act="trade" class="${p.techs.includes("pottery") && citiesOf(g, p.id).length ? markUnlock("tab:trade") : "locked"}" title="${p.techs.includes("pottery") && citiesOf(g, p.id).length ? "Trade. Routes and gold." : "Requires Pottery."}">${icon("trade")}</button>
       <button data-act="order" title="Military. Host, legitimacy, unrest.">${icon("military")}</button>
-      <button data-act="diplo" class="${(p.met ?? []).length ? markUnlock("tab:diplo") : "locked"}" title="${(p.met ?? []).length ? "Foreign. Met nations, union, war." : "Unlocks when you meet another nation."}">${icon("foreign")}</button>
-      <button data-act="creed" class="${p.culture >= 1 || p.policies.length ? markUnlock("tab:creed") : "locked"}" title="${p.culture >= 1 || p.policies.length ? "Culture. Creeds and policies." : "Unlocks when you have culture to spend."}">${icon("creed")}</button>
-      <button data-act="tech" class="${citiesOf(g, p.id).length ? markUnlock("tab:tech") : "locked"}" title="${citiesOf(g, p.id).length ? "Science. Research." : "Unlocks when you found a city."}">${icon("research")}</button>
+      <button data-act="diplo" class="${(p.met ?? []).length ? markUnlock("tab:diplo") : "locked"}" title="${(p.met ?? []).length ? "Foreign. Met nations, union, war." : "Requires meeting another nation."}">${icon("foreign")}</button>
+      <button data-act="creed" class="${p.culture >= 1 || p.policies.length ? markUnlock("tab:creed") : "locked"}" title="${p.culture >= 1 || p.policies.length ? "Culture. Creeds and policies." : "Requires culture to spend."}">${icon("creed")}</button>
+      <button data-act="tech" class="${citiesOf(g, p.id).length ? markUnlock("tab:tech") : "locked"}" title="${citiesOf(g, p.id).length ? "Science. Research." : "Requires a city."}">${icon("research")}</button>
       <button data-act="faith" title="Faiths and the state rite.">${icon("rite")}</button>
-      <button data-act="institutions" class="${p.order.institutions.some((i) => i.founded) ? markUnlock("tab:institutions") : "locked"}" title="${p.order.institutions.some((i) => i.founded) ? "Institutions and their levers." : "Unlocks when an institution is founded."}">${icon("institutions")}</button>
-      <button data-act="people" class="${citiesOf(g, p.id).length ? markUnlock("tab:people") : "locked"}" title="${citiesOf(g, p.id).length ? "People. Count, identity, diaspora." : "Unlocks when you found a city."}">${icon("people")}</button>
+      <button data-act="institutions" class="${p.order.institutions.some((i) => i.founded) ? markUnlock("tab:institutions") : "locked"}" title="${p.order.institutions.some((i) => i.founded) ? "Institutions and their levers." : "Requires a founded institution."}">${icon("institutions")}</button>
+      <button data-act="people" class="${citiesOf(g, p.id).length ? markUnlock("tab:people") : "locked"}" title="${citiesOf(g, p.id).length ? "People. Count, identity, diaspora." : "Requires a city."}">${icon("people")}</button>
       <button data-act="log" title="Log. Filter events.">Log</button>
       <button data-act="pause" title="Menu. Save, load, options.">${icon("menu")}</button>
     </div>
-    <div class="notices ${ui.screen === "city" || g.victory ? "hide" : ""}">${notes.map((line) => `<div class="notice" data-act="note" data-id="${esc(`${line.turn}:${line.text}`)}" title="${esc(line.text)}"><span class="noteicon">${icon(noteKind(line.text))}</span><span class="notetext">${esc(line.text)}</span><button class="notedismiss" data-act="dismiss-note" data-id="${esc(`${line.turn}:${line.text}`)}" title="Dismiss">×</button></div>`).join("")}</div>
+    <div class="notices ${ui.screen === "city" || g.victory ? "hide" : ""}">${notes.map((line) => `<div class="notice ${fresh ? "" : "fade"}" data-act="note" data-id="${esc(line.id ?? `${line.kind}:${line.text}:${line.turn}`)}" title="${esc(line.text)}"><span class="noteicon">${icon(noteKind(line.text))}</span><span class="notetext">${esc(line.text)}</span><button class="notedismiss" data-act="dismiss-note" data-id="${esc(line.id ?? `${line.kind}:${line.text}:${line.turn}`)}" title="Dismiss">×</button></div>`).join("")}</div>
     <div class="unitdock ${ui.screen === "city" || g.victory ? "hide" : ""}"><div class="unitpanel">${dockCard(g, p)}</div></div>
     <div class="corner ${ui.screen === "city" || g.victory ? "hide" : ""}">
       ${orderPrompt(g, p, decision)}
@@ -572,7 +603,8 @@ function hoverTip(g: Game, p: Player) {
   return `<b>${describeTile(g, p, tile).map(esc).join(" · ")}</b>
     <div>Food ${y.food} · Hammers ${y.prod} · Gold ${y.gold} · Science ${y.sci}</div>
     ${city ? `<div>${esc(city.name)} · size ${city.pop} · ${city.queue[0] ? esc(nameOf(city.queue[0])) : "idle"}</div>` : ""}
-    ${units.map((u) => `<div>${esc(UNITS[u.kind]?.name ?? u.kind)} · ${UNITS[u.kind]?.str ?? 0}.${UNITS[u.kind]?.ranged ?? 0}.${u.moves} · ${u.hp} hp</div>`).join("")}
+    ${units.map((u) => `<div>${esc(UNITS[u.kind]?.name ?? u.kind)} · Strength ${UNITS[u.kind]?.str ?? 0} · ${u.moves} moves · ${u.hp} health</div>`).join("")}
+    ${combatHover(g, p)}
     <div>Mood ${Math.round(mind.meters.mood)}${arrow(mind.meters.mood, mind.prev.mood)} · People ${peopleCount(g, p)}</div>`;
 }
 
@@ -594,7 +626,8 @@ function dockCard(g: Game, p: Player) {
       <div class="ustats">
         <h3>${esc(def.name)}</h3>
         <div class="hp" title="Health ${u.hp}"><i style="width:${Math.max(0, Math.min(100, u.hp))}%"></i></div>
-        <div class="mini ustatline"><span>${u.hp} health</span><span>${u.moves} moves</span>${u.fortify ? "<span>fortified</span>" : ""}${cohortMen(u.kind) ? `<span>${formatMen(cohortMen(u.kind))}</span>` : ""}</div>
+        <div class="mini ustatline"><span>${u.hp} health</span><span>${u.moves} moves</span><span>Strength ${def.str}</span>${u.fortify ? "<span>fortified</span>" : ""}${u.auto ? "<span>automated</span>" : ""}</div>
+        ${workerJobLine(g, u)}
         ${strike ? `<div class="mini">${esc(strike)}</div>` : ""}
       </div>
       <div class="uacts">${orders.map((o) => `<button class="ubtn" data-act="${o.act}" ${o.id ? `data-id="${esc(o.id)}"` : ""} title="${esc(o.hint)}">${icon(o.act)}</button>`).join("")}</div>
@@ -624,7 +657,7 @@ function markUnlock(key: string) {
 }
 
 function policyLock(p: Player, pol: { id: string; opener?: boolean; tree: string; finisher?: boolean }) {
-  if (pol.finisher) return "Unlocks when the creed is finished.";
+  if (pol.finisher) return "Requires the creed to be finished.";
   if (!pol.opener && !p.policies.includes(pol.tree)) return "Requires the opening policy of this creed.";
   const n = p.policies.filter((id) => !POLICY_BY[id]?.finisher).length;
   if (p.culture < (p.freePolicy ? 0 : policyCost(n))) return "Requires more culture.";
@@ -651,12 +684,13 @@ function diploActs(g: Game, p: Player, o: Player) {
   const war = p.warWith.includes(o.id);
   const pact = !!p.craft?.pacts?.includes(o.id) || !!o.craft?.pacts?.includes(p.id);
   const bits: string[] = [];
-  if (!war) bits.push(`<button data-act="war" data-id="${o.id}">Declare war</button>`);
+  if (!war) bits.push(`<button data-act="borders" data-id="${o.id}" title="Open borders for 25 turns. Units may pass. Opinion +5. They may refuse.">Open borders</button><span class="mini">Lets units pass. They may refuse.</span>`);
+  if (!war) bits.push(`<button data-act="deal" data-id="${o.id}" title="Offer 20 gold, and a spare luxury if you have one. Opinion rises if they accept.">Trade</button><span class="mini">You give 20 gold. They may refuse.</span>`);
+  if (!war) bits.push(`<button data-act="war" data-id="${o.id}" title="Declare war. Legitimacy -8. Consent -6. Opinion falls.">War</button><span class="mini">Breaks treaties. Legitimacy falls.</span>`);
   if (!war) bits.push(`<button data-act="union" data-id="${o.id}" title="Peaceful union. Distance must be under 40. Trust and legitimacy at least 50. Costs 40 gold.">Peaceful union</button>`);
   if (!war) bits.push(`<button data-act="vassal" data-id="${o.id}">Ask vassalage</button>`);
   if (!war) bits.push(`<button data-act="marriage" data-id="${o.id}">Marriage</button>`);
-  if (war) bits.push(`<button data-act="peace" data-id="${o.id}">Offer peace</button>`);
-  if (p.gold >= 20) bits.push(`<button data-act="deal" data-id="${o.id}">Offer favor</button>`);
+  if (war) bits.push(`<button data-act="peace" data-id="${o.id}" title="End the war. A 10-turn truce follows.">Peace</button><span class="mini">Ends the war. Truce for 10 turns.</span>`);
   if (!war && !pact && p.gold >= 20) bits.push(`<button data-act="defend" data-id="pact" data-kind="${o.id}">Pact</button>`);
   const crafts: [string, string, number][] = [
     ["fund-church", "Fund rites", 40],
@@ -1209,23 +1243,31 @@ function instActs(p: Player, id: "church" | "university", body: Player["order"][
   return out.join("");
 }
 
+function attitudeOf(p: Player, o: Player) {
+  const mood = Math.round(p.opinion[o.id] ?? 0);
+  if (p.warWith.includes(o.id)) return { label: "Hostile", why: "You are at war." };
+  if (mood >= 25) return { label: "Friendly", why: `Opinion is ${mood}. Recent deals and open borders help.` };
+  if (mood <= -20) return { label: "Angry", why: `Opinion is ${mood}. War, demands, or border friction lowered it.` };
+  return { label: "Neutral", why: `Opinion is ${mood}. No war, and no strong friendship yet.` };
+}
+
 function diploSheet(g: Game, p: Player) {
   const others = g.players.filter((o) => o.id !== p.id);
   const offers = g.offers.filter((o) => o.toId === p.id);
   const met = others.filter((o) => p.met.includes(o.id));
   const unmet = others.filter((o) => !p.met.includes(o.id));
   const focus = others.find((o) => o.id === ui.diplo) ?? met[0] ?? null;
-  const mood = focus ? Math.max(-100, Math.min(100, Math.round(p.opinion[focus.id] ?? 0))) : 0;
   const card = (o: Player) => {
     const known = p.met.includes(o.id);
-    const shown = Math.max(-100, Math.min(100, Math.round(p.opinion[o.id] ?? 0)));
+    const att = attitudeOf(p, o);
     return `<div class="panel"><h3>${emblem(o.tribeId || o.civId, CIV_BY[o.civId]?.color ?? tribeOf(o)?.color ?? "#6a5434")} <span style="color:${CIV_BY[o.civId]?.color}">${esc(civName(o))}</span></h3>
-      <div class="mini">${known ? `${esc(CIV_BY[o.civId]?.leader ?? "")} · mood ${shown} · power ${power(g, o)} · distance ${unifyDistance(p, o)}` : "Not yet met."}</div>
+      <div class="mini">${known ? `${esc(CIV_BY[o.civId]?.leader ?? "Leader")} · ${att.label}. ${esc(att.why)}` : "Not yet met."}</div>
       <div class="row">${known ? diploActs(g, p, o) : unmetActs(p, o)}</div>
     </div>`;
   };
+  const att = focus && p.met.includes(focus.id) ? attitudeOf(p, focus) : null;
   return `<div class="sheethead"><h2>${icon("foreign")} Diplomacy</h2><button data-act="close">Close</button></div>
-    ${focus && p.met.includes(focus.id) ? `<div class="diplolead">${emblem(focus.tribeId || focus.civId, CIV_BY[focus.civId]?.color ?? "#6a5434")}<div><b>${esc(civName(focus))}</b><div class="mini">${esc(CIV_BY[focus.civId]?.leader ?? "")} · mood ${mood} · power ${power(g, focus)}</div><div class="row">${diploActs(g, p, focus)}</div></div></div>` : `<p class="mini">No nation has been met yet.</p>`}
+    ${focus && att ? `<div class="diplolead">${emblem(focus.tribeId || focus.civId, CIV_BY[focus.civId]?.color ?? "#6a5434")}<div><b>${esc(CIV_BY[focus.civId]?.leader ?? civName(focus))}</b><div>${esc(civName(focus))}</div><div class="mini">${att.label}. ${esc(att.why)} Power ${power(g, focus)}.</div><div class="row">${diploActs(g, p, focus)}</div></div></div>` : `<p class="mini">No nation has been met yet.</p>`}
     ${offers.map((o) => `<p>${esc(o.text)} <button data-act="accept" data-id="${o.id}">Accept</button> <button data-act="reject" data-id="${o.id}">Refuse</button></p>`).join("")}
     <div class="grid3">${met.filter((o) => o.id !== focus?.id).map(card).join("")}</div>
     <button data-act="unmet">${ui.unmetOpen ? "Hide unmet" : `Unmet (${unmet.length})`}</button>
@@ -1300,10 +1342,13 @@ function recordSheet(g: Game, p: Player) {
   const engine = g.cities.some((c) => c.ownerId === p.id && c.buildings.includes("continuityEngine"));
   const bar = (n: number, d: number) => `<div class="bar"><i style="width:${Math.max(0, Math.min(100, Math.round((n / Math.max(1, d)) * 100)))}%"></i></div>`;
   const known = g.players.filter((o) => o.id === p.id || p.met.includes(o.id));
+  const mind = mindOf(p);
+  const wonders = Object.keys(g.wonders).filter((id) => g.cities.some((c) => c.id === g.wonders[id] && c.ownerId === p.id)).length;
   return `<button class="ghost" data-act="close">Close</button><h2>Victory progress</h2>
     <p>Domination: hold every original capital. ${held} of ${caps.length} held.</p>${bar(held, caps.length)}
-    <p>Science: research the Continuity Thesis, then build the Continuity Engine in the capital. Thesis ${thesis ? "done" : "not done"}. Engine ${engine ? "built" : "not built"}.</p>${bar((thesis ? 1 : 0) + (engine ? 1 : 0), 2)}
-    <p>Score: at turn 300, the highest score wins. Turn ${g.turn} of 300. Your score ${scoreOf(g, p)}. Leader: ${esc(leader ? civName(leader) : "none")}.</p>${bar(g.turn, 300)}
+    <p>Science: Continuity Thesis ${thesis ? "1" : "0"} of 1. Continuity Engine ${engine ? "1" : "0"} of 1. Engine needs the modern age.</p>${bar((thesis ? 1 : 0) + (engine ? 1 : 0), 2)}
+    <p>Score: turn ${g.turn} of 300. Your score ${scoreOf(g, p)}. Leader ${esc(leader ? civName(leader) : "none")} at ${leader ? scoreOf(g, leader) : 0}.</p>${bar(scoreOf(g, p), Math.max(1, leader ? scoreOf(g, leader) : 1))}
+    <p>Harmony: mood ${Math.round(mind.meters.mood)}/90, loyalty ${Math.round(mind.meters.loyalty)}/90, trust ${Math.round(mind.meters.trust)}/90, virtue ${Math.round(mind.meters.virtue)}/90, vitality ${Math.round(mind.meters.vitality)}/90. Wonders held ${wonders}. At peace: ${p.warWith.length ? "no" : "yes"}.</p>${bar(mind.meters.mood + mind.meters.loyalty + mind.meters.trust + mind.meters.virtue + mind.meters.vitality, 450)}
     ${known.map((o) => `<p><b>${esc(civName(o))}</b> · score ${scoreOf(g, o)} · cities ${citiesOf(g, o.id).length} · technologies ${o.techs.length} · army limit ${formatMen(hostOf(g, o).cap)}${o.eliminated ? " · fallen" : ""}</p>`).join("")}
     <h3>Tourism</h3>
     ${g.players.filter((o) => o.id !== p.id).map((o) => {
@@ -1396,8 +1441,9 @@ function optionsPanel(inGame: boolean) {
          <p class="mini">Animation is ${esc(animPace())}. Quick combat skips the attack animation.</p>`
       : tab === "gameplay"
         ? `<div class="optrow"><span>Auto end turn</span><button data-act="auto-end">${ui.autoEnd ? "On" : "Off"}</button></div>
-           <p class="mini">When on, the turn ends after every unit has orders.</p>`
-        : `<p>Left click moves the selected unit. Right click selects a unit, city, tile, camp, or ruin. Right click again cycles stacked units.</p><p>Enter moves to the next unit or city that needs orders. When nothing needs orders, Enter ends the turn. In a panel, Enter confirms the default button.</p><p>On a touch screen, tap to select, then use Move and tap a destination.</p><p>N or Enter selects the next unit. F fortifies. S sleeps. Space skips the selected unit. T opens the tech tree. Esc opens this menu. Drag pans the map. The wheel zooms.</p><p>Hold the pointer still for half a second to open the info pane.</p>`;
+           <div class="optrow"><span>Opening advisor</span><button data-act="tutorial-toggle">${ui.tutorial ? "On" : "Off"}</button></div>
+           <p class="mini">When on, the turn ends after every unit has orders. The opening advisor speaks for the first 10 turns.</p>`
+        : `<p>Right-click selects a unit, city, tile, camp, or ruin. Right-click again cycles stacked units. Left-click a tile moves the selected unit.</p><p>Enter moves to the next unit or city that needs orders. When nothing needs orders, Enter ends the turn. In a panel, Enter confirms the default button.</p><p>On a touch screen, tap to select, then use Move and tap a destination.</p><p>N or Enter selects the next unit. F fortifies. S sleeps. Space skips the selected unit. T opens the tech tree. Esc opens this menu. Drag pans the map. The wheel zooms.</p><p>Hold the pointer still for half a second to open the info pane.</p>`;
   return `<div class="optpanel"><h2>Options</h2>
     <div class="tabs">
       <button data-act="opt-tab" data-id="audio" class="${tab === "audio" ? "on" : ""}">Audio</button>
@@ -1516,20 +1562,118 @@ function suggestBuild(g: Game, p: Player, city: City) {
   return pick ? `Build ${nameOf(pick)}` : "Open the build list";
 }
 
+function tutorialLine(g: Game, p: Player) {
+  if (!ui.tutorial || g.turn > 10) return "";
+  if (!citiesOf(g, p.id).length) return "Found your city. Select the settler, then use Found.";
+  if (!p.research) return "Choose research. Open Science and pick a technology.";
+  if (!unitsOf(g, p.id).some((u) => u.kind === "worker") && !g.cities.some((c) => c.ownerId === p.id && c.queue.some((q) => q.id === "worker"))) {
+    return "Build a worker. Open the city and queue a Worker.";
+  }
+  const site = g.tiles
+    .filter((t) => (t.feature === "ruin" || t.feature === "village") && (p.vis[t.i] ?? 0) > 0)
+    .sort((a, b) => hexDist(a.q, a.r, citiesOf(g, p.id)[0]?.q ?? 0, citiesOf(g, p.id)[0]?.r ?? 0) - hexDist(b.q, b.r, citiesOf(g, p.id)[0]?.q ?? 0, citiesOf(g, p.id)[0]?.r ?? 0))[0];
+  if (site && unitsOf(g, p.id).some((u) => u.kind === "scout")) {
+    return site.feature === "ruin"
+      ? `Explore. Send the scout to the ruin at ${site.q}, ${site.r}. A ruin can give gold, science, or a warrior.`
+      : `Explore. Send the scout to the village at ${site.q}, ${site.r}. A village gives gold.`;
+  }
+  if (unitsOf(g, p.id).some((u) => u.kind === "scout")) return "Explore. Move the scout into the fog and look for a ruin or a village.";
+  if (!g.cities.some((c) => c.ownerId === p.id && (c.buildings.includes("monument") || c.buildings.includes("shrine") || c.queue.some((q) => q.id === "monument" || q.id === "shrine")))) {
+    return "Build a Monument or a Shrine. Both are cheap in the opening.";
+  }
+  return "Keep the city building, and move any unit that still needs orders.";
+}
+
+function workerJobLine(g: Game, u: Unit) {
+  if (u.kind !== "worker") return "";
+  const tile = g.tiles.find((t) => t.job?.unitId === u.id);
+  if (!tile?.job) return u.auto ? `<div class="mini">Automate is on. The worker picks the next improvement.</div>` : "";
+  return `<div class="mini">${esc(tile.job.kind)} · ${tile.job.left} turns left on this tile.</div>`;
+}
+
+function combatHover(g: Game, p: Player) {
+  const u = selectedUnit();
+  if (!u || u.ownerId !== p.id || !ui.hover) return "";
+  const text = previewStrike(g, u, ui.hover.q, ui.hover.r);
+  if (!text) return "";
+  const foe = g.units.find((o) => o.q === ui.hover!.q && o.r === ui.hover!.r && o.ownerId !== p.id);
+  const odds = foe ? Math.round(100 * ((UNITS[u.kind]?.str ?? 1) / Math.max(1, (UNITS[u.kind]?.str ?? 1) + (UNITS[foe.kind]?.str ?? 1)))) : null;
+  return `<div>${esc(text)}${odds != null ? ` Win chance about ${odds}%.` : ""}</div>`;
+}
+
+function snapshotTurn(g: Game, p: Player) {
+  return {
+    cities: citiesOf(g, p.id).map((c) => ({ id: c.id, name: c.name, pop: c.pop, buildings: c.buildings.length, queue: c.queue[0]?.id ?? "" })),
+    units: unitsOf(g, p.id).length,
+  };
+}
+
+function noteTurnSummary(g: Game, p: Player, before: ReturnType<typeof snapshotTurn>) {
+  const bits: string[] = [];
+  for (const city of citiesOf(g, p.id)) {
+    const prev = before.cities.find((c) => c.id === city.id);
+    if (!prev) bits.push(`${city.name} is founded`);
+    else if (city.pop > prev.pop) bits.push(`${city.name} grew to ${city.pop}`);
+    if (prev && city.buildings.length > prev.buildings) bits.push(`${city.name} finished a building`);
+  }
+  const threat = g.units.find((u) => u.ownerId !== p.id && citiesOf(g, p.id).some((c) => Math.max(Math.abs(u.q - c.q), Math.abs(u.r - c.r), Math.abs(u.q + u.r - c.q - c.r)) <= 3));
+  if (threat) bits.push("An enemy is near a city");
+  if (!bits.length) bits.push("No city grew and nothing finished");
+  g.log.push({ turn: g.turn, text: bits.join(". ") + ".", kind: "info", toast: true });
+}
+
+function celebrate(g: Game, p: Player, before: ReturnType<typeof snapshotTurn>) {
+  const eraNow = eraName(g.turn, p);
+  const eraWas = eraName(Math.max(1, g.turn - 1), p);
+  if (eraNow !== eraWas) {
+    ui.banner = `${eraNow} era begins.`;
+    play("bell");
+    return;
+  }
+  for (const city of citiesOf(g, p.id)) {
+    const prev = before.cities.find((c) => c.id === city.id);
+    if (prev && prev.pop < 5 && city.pop >= 5) {
+      ui.banner = `${city.name} reached size 5.`;
+      play("bell");
+      return;
+    }
+    if (prev && prev.pop < 10 && city.pop >= 10) {
+      ui.banner = `${city.name} reached size 10.`;
+      play("bell");
+      return;
+    }
+  }
+  const wonder = g.log.find((line) => line.turn === g.turn && /completes|completed/.test(line.text) && WONDERS.some((w) => line.text.includes(w.name)));
+  if (wonder) {
+    ui.banner = wonder.text;
+    play("bell");
+  }
+}
+
+function toggleAutomate(u: Unit) {
+  const g = ui.g;
+  if (!g || u.kind !== "worker") return;
+  u.auto = !u.auto;
+  u.sleep = false;
+  if (u.auto) automateWorker(g, human(g), u);
+  ui.dirty = true;
+}
+
 function orderPrompt(g: Game, p: Player, decision: Decision | null) {
+  const lesson = tutorialLine(g, p);
   const selected = ui.sel ? g.units.find((x) => x.id === ui.sel) : null;
   const u = selected && needsOrders(g, selected)
     ? selected
     : decision?.kind === "unit"
       ? g.units.find((x) => x.id === decision.id)
       : null;
-  if (!u) return "";
+  if (!u) return lesson ? `<div class="orderprompt solo"><div><b>Next step</b><p>${esc(lesson)}</p></div></div>` : "";
   const name = UNITS[u.kind]?.name ?? u.kind;
-  const hint = u.kind === "worker"
-    ? "Right-click a tile, then left-click to move. Start a job when the worker is on the tile."
+  const hint = lesson || (u.kind === "worker"
+    ? "Right-click selects. Left-click a tile moves the selected unit. Press A to automate."
     : u.kind === "settler"
-      ? "Right-click a tile, then left-click to move. Found a city on open land."
-      : "Press F to fortify, or right-click a tile then left-click to move";
+      ? "Right-click selects. Left-click a tile moves the selected unit. Found a city on open land."
+      : "Right-click selects. Left-click a tile moves the selected unit. Press F to fortify.");
   return `<div class="orderprompt"><img src="${unitArtUrl(artCulture(p), u.kind)}" alt=""><div><b>${esc(name)}</b><p>${esc(hint)}</p><p class="mini">S sleeps. Space skips this unit. Enter selects the next unit.</p></div></div>`;
 }
 
@@ -1596,7 +1740,11 @@ function titleAct(t: HTMLElement) {
   if (actName === "anim-set") setAnim((id as "normal" | "fast" | "off") || "normal");
   if (actName === "auto-end") ui.autoEnd = !ui.autoEnd;
   if (actName === "grid") setGrid(!gridVisible());
-  if (actName === "close") { ui.screen = "none"; ui.menu = ui.g ? ui.menu : "main"; }
+  if (actName === "close") {
+    if (ui.screen === "creed" && ui.g) ui.policyHold = policyKey(human(ui.g));
+    ui.screen = "none";
+    ui.menu = ui.g ? ui.menu : "main";
+  }
   if (actName === "exit-menu") {
     ui.g = null;
     ui.screen = "none";
@@ -1630,7 +1778,13 @@ function titleAct(t: HTMLElement) {
   }
 }
 
+let frameT0 = 0;
+let firstFrameMs = 0;
+
 function start(g: Game) {
+  frameT0 = performance.now();
+  firstFrameMs = 0;
+  resetGroundPerf();
   ui.g = g;
   ui.screen = "none";
   ui.skip = [];
@@ -1708,11 +1862,18 @@ function act(name: string, t: HTMLElement) {
   const id = t.dataset.id || "";
   if (name === "close") {
     if (ui.screen === "regime" && p.regime) p.regime.notice = "";
+    if (ui.screen === "creed") ui.policyHold = policyKey(p);
     ui.screen = "none";
     ui.confirm = null;
   } else if (name === "end") end();
+  else if (name === "banner-close") { ui.banner = "closed"; ui.dirty = true; }
   else if (name === "saves" || name === "save-slot" || name === "load-slot" || name === "load-auto" || name === "delete-slot" || name === "cancel-confirm") archiveAct(name, t);
-  else if (name === "defer") { ui.skip.push(id === "faction" ? `faction:${[...p.order.factions].sort((a, b) => a.mood - b.mood)[0]?.id ?? "nobles"}` : id); ui.screen = "none"; maybeAdvance(); }
+  else if (name === "defer") {
+    if (id === "policy") ui.policyHold = policyKey(p);
+    ui.skip.push(id === "faction" ? `faction:${[...p.order.factions].sort((a, b) => a.mood - b.mood)[0]?.id ?? "nobles"}` : id);
+    ui.screen = "none";
+    maybeAdvance();
+  }
   else if (name === "ack-crisis") { ui.ack = p.order.crisis?.text ?? "heard"; ui.screen = "none"; maybeAdvance(); }
   else if (name === "idle-city") { ui.skip.push(`city:${id}`); ui.screen = "none"; maybeAdvance(); }
   else if (name === "charter") { toast(g, chooseCharter(g, p, id, (t.dataset.kind as "equal") || "autonomy")); maybeAdvance(); }
@@ -1818,7 +1979,10 @@ function act(name: string, t: HTMLElement) {
   else if (name === "heir") toast(g, nameHeir(p));
   else if (name === "tribute") toast(g, paySteppe(p));
   else if (name === "serf") toast(g, setSerfdom(p, id === "on"));
-  else if (name === "policy") toast(g, adoptPolicy(g, p, id));
+  else if (name === "policy") {
+    toast(g, adoptPolicy(g, p, id));
+    ui.policyHold = "";
+  }
   else if (name === "research") {
     const path = techPath(p, id).filter((tid) => !p.techs.includes(tid));
     const next = path.find((tid) => availableTechs(p).some((t) => t.id === tid)) ?? path[0];
@@ -1829,7 +1993,12 @@ function act(name: string, t: HTMLElement) {
   else if (name === "unmet") ui.unmetOpen = !ui.unmetOpen;
   else if (name === "quick-combat") { ui.quickCombat = !ui.quickCombat; try { localStorage.setItem("spoc-quick", ui.quickCombat ? "1" : "0"); } catch { /* ignore */ } }
   else if (name === "exit-menu") { ui.g = null; ui.screen = "none"; ui.menu = "main"; playMenuMusic(); }
-  else if (name === "ruin") toast(g, chooseRuin(g, p, id === "b" ? "b" : "a"));
+  else if (name === "ruin") toast(g, chooseRuin(g, p, id === "c" ? "c" : id === "b" ? "b" : "a"));
+  else if (name === "automate" && selectedUnit()?.kind === "worker") toggleAutomate(selectedUnit()!);
+  else if (name === "tutorial-toggle") {
+    ui.tutorial = !ui.tutorial;
+    try { localStorage.setItem("spoc-tutorial", ui.tutorial ? "1" : "0"); } catch { /* ignore */ }
+  }
   else if (name === "auto-explore" && selectedUnit()) {
     const u = selectedUnit()!;
     u.auto = !u.auto;
@@ -1870,6 +2039,9 @@ function act(name: string, t: HTMLElement) {
   } else if (name === "peace") {
     const o = playerBy(g, id);
     if (o) makePeace(g, p, o);
+  } else if (name === "borders") {
+    const o = playerBy(g, id);
+    if (o) toast(g, proposeDeal(g, p, o, { goldGive: 0, goldAsk: 0, luxGive: null, luxGet: null, peace: false, borders: true }));
   } else if (name === "deal") {
     const o = playerBy(g, id);
     if (!o) return;
@@ -1981,24 +2153,30 @@ function foundNow(g: Game, unit: Unit) {
 
 function toast(g: Game, text: string) {
   if (!text || text === "Done." || text === "Moved." || text === "Queued.") return;
-  if (!g.log.some((line) => line.turn === g.turn && line.text === text)) g.log.push({ turn: g.turn, text, kind: "info", toast: false });
+  note(g, text, "info", true);
   const bad = /cannot|costs|No |not |failed|short/i.test(text);
-  showToast(text, bad);
   if (bad) play("error");
+  ui.dirty = true;
 }
 
 function end() {
   const g = ui.g;
   if (!g || g.victory) return;
   const p = human(g);
-  const waiting = nextDecision(g, p, { defer: ui.skip, crisis: ui.ack });
+  const waiting = nextDecision(g, p, guideSkip());
+  if (waiting?.kind === "research" && selectedUnit()) return;
+  if (waiting?.kind === "research") {
+    ui.screen = "tech";
+    ui.dirty = true;
+    return;
+  }
   if (waiting) {
     if (waiting.kind === "unit") {
       const list = unitsOf(g, p.id).filter((u) => needsOrders(g, u)).sort((a, b) => a.id.localeCompare(b.id));
       const current = list.findIndex((u) => u.id === ui.sel);
       if (current >= 0 && list.length === 1) {
         doSkip(list[0]);
-        const next = nextDecision(g, p, { defer: ui.skip, crisis: ui.ack });
+        const next = nextDecision(g, p, guideSkip());
         if (next) focusDecision(next);
         return;
       }
@@ -2009,10 +2187,14 @@ function end() {
     focusDecision(waiting);
     return;
   }
+  ui.banner = "";
   g.fx = [];
   play("turn");
   speakPrompt("Your turn is over.");
+  const before = snapshotTurn(g, p);
   endHumanTurn(g);
+  noteTurnSummary(g, p, before);
+  celebrate(g, p, before);
   if (ui.techGoal && p.techs.includes(ui.techGoal)) ui.techGoal = null;
   else if (ui.techGoal && !p.research) {
     const next = techPath(p, ui.techGoal).find((tid) => availableTechs(p).some((t) => t.id === tid));
@@ -2024,7 +2206,7 @@ function end() {
   ui.ack = "";
   const err = writeAutosave(g);
   if (err) g.log.push({ turn: g.turn, text: err, kind: "bad", toast: false });
-  const next = nextDecision(g, human(g), { defer: ui.skip, crisis: ui.ack });
+  const next = nextDecision(g, human(g), guideSkip());
   if (next) focusDecision(next);
 }
 
@@ -2037,7 +2219,7 @@ function focusDecision(d: Decision) {
     ui.city = null;
     ui.screen = "none";
     if (u) centerOn(ui.cam, u.q, u.r);
-  } else if (d.kind === "research") ui.screen = "tech";
+  } else if (d.kind === "research") ui.screen = "none";
   else if (d.kind === "city") {
     const c = g.cities.find((x) => x.id === d.id);
     ui.city = d.id;
@@ -2066,7 +2248,7 @@ function focusDecision(d: Decision) {
 function maybeAdvance() {
   const g = ui.g;
   if (!g) return;
-  const d = nextDecision(g, human(g), { defer: ui.skip, crisis: ui.ack });
+  const d = nextDecision(g, human(g), guideSkip());
   if (!d) {
     if (ui.autoEnd && ui.screen === "none") end();
     return;
@@ -2098,6 +2280,9 @@ void RESOURCES;
 (window as unknown as { __spoc: unknown }).__spoc = {
   begin(civ: string, seed: string, size?: "small" | "normal" | "large") {
     start(newGame(seed || "shot", civ || "franks", size || "small"));
+  },
+  renderPerf() {
+    return { firstFrameMs, ...groundPerf() };
   },
   game() {
     return ui.g;
@@ -2270,6 +2455,16 @@ void RESOURCES;
     });
     return c.toDataURL("image/png");
   },
+  select(id: string) {
+    ui.sel = id;
+    ui.city = null;
+    ui.dirty = true;
+  },
+  hover(q: number, r: number) {
+    ui.hover = { q, r };
+    ui.tipReady = true;
+    ui.dirty = true;
+  },
   look(q: number, r: number, z = 1.7) {
     if (!ui.g) return "no game";
     centerOn(ui.cam, q, r);
@@ -2321,6 +2516,11 @@ void RESOURCES;
     mind.stateless = true;
     ui.dirty = true;
     return mind.stateless ? "stateless" : "failed";
+  },
+  pan(dx: number, dy: number) {
+    ui.cam.x += dx;
+    ui.cam.y += dy;
+    ui.dirty = true;
   },
   turns(n: number) {
     const g = ui.g;

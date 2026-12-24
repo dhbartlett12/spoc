@@ -50,6 +50,7 @@ import {
   cityDistanceOk,
   cityStrength,
   forecast,
+  goldCost,
   foundSiteScore,
   hasTech,
   isHostile,
@@ -110,8 +111,8 @@ function thinkMoney(g: Game, p: Player) {
 
   if (commons < -12 && p.tax === "levy" && !p.warWith.length && g.turn >= p.taxLock) setTax(g, p, "assessment");
   else if (p.warWith.length && commons > -5 && p.order.legitimacy > 42 && p.tax !== "levy" && g.turn >= p.taxLock) setTax(g, p, "levy");
-  else if (!p.warWith.length && p.order.legitimacy > 55 && commons > 0 && p.tax === "assessment" && pers !== "aggressive" && g.turn >= p.taxLock && g.turn > 10) setTax(g, p, "tithe");
-  else if (led.net < -4 && p.tax === "tithe" && g.turn >= p.taxLock) setTax(g, p, "assessment");
+  else if (!p.warWith.length && p.order.legitimacy > 55 && commons > 0 && p.tax === "assessment" && pers !== "aggressive" && g.turn >= p.taxLock && g.turn > 10 && led.net >= 10) setTax(g, p, "tithe");
+  else if (led.net < 6 && p.tax === "tithe" && g.turn >= p.taxLock) setTax(g, p, "assessment");
 
   if (canLegislate(p) && g.turn >= p.order.viceLock) {
     if (pers === "pious" && p.order.vice === "indulge") setVice(g, p, "tolerate");
@@ -132,27 +133,32 @@ function thinkMoney(g: Game, p: Player) {
 }
 
 function thinkSpend(g: Game, p: Player) {
-  if (p.gold < 160 || p.debt > 40) return;
+  const led = forecast(g, p);
+  if (p.gold < 240 || p.debt > 40 || led.net < 4) return;
   const commons = p.order.factions.find((f) => f.id === "commons")?.mood ?? 0;
   for (const city of citiesOf(g, p.id)) {
     if (commons < -5) {
       const item: QueueItem = { kind: "bldg", id: "colosseum" };
-      if (!queueReason(g, p, city, item)) {
+      if (!queueReason(g, p, city, item) && p.gold - goldCost(g, p, item) >= 180) {
         buyItem(g, p, city, item);
         return;
       }
     }
     const army = unitsOf(g, p.id).filter(isMil).length;
-    if ((p.warWith.length || p.gold > 140) && p.gold > 80 && army < citiesOf(g, p.id).length + 2) {
+    if (p.warWith.length && p.gold > 220 && army < citiesOf(g, p.id).length + 2) {
       const unit = bestUnit(g, p, city);
-      if (unit && !queueReason(g, p, city, unit)) {
+      if (unit && !queueReason(g, p, city, unit) && p.gold - goldCost(g, p, unit) >= 160) {
         buyItem(g, p, city, unit);
         return;
       }
     }
-    for (const id of BUILD_PREFS[personality(p)]) {
+    const prefs = led.net < 8 ? ["market", "mint", ...BUILD_PREFS[personality(p)]] : BUILD_PREFS[personality(p)];
+    for (const id of prefs) {
       const item: QueueItem = { kind: "bldg", id };
       if (queueReason(g, p, city, item)) continue;
+      const maint = BLDG_BY[id]?.maint ?? 0;
+      if (maint >= 2 && led.net < maint + 3) continue;
+      if (p.gold - goldCost(g, p, item) < 180) continue;
       buyItem(g, p, city, item);
       return;
     }
@@ -230,7 +236,12 @@ function thinkCities(g: Game, p: Player) {
     }
     if (city.queue.length) continue;
     const item = desired(g, p, city, danger);
-    if (item && item.kind === "bldg" && forecast(g, p).net < 1 && p.gold < 40) continue;
+    if (item && item.kind === "bldg") {
+      const led = forecast(g, p);
+      const maint = BLDG_BY[item.id]?.maint ?? 0;
+      if (led.net < 8 && maint > 0 && item.id !== "granary" && item.id !== "walls" && item.id !== "market" && item.id !== "mint") continue;
+      if (maint >= 2 && led.net < maint + 4) continue;
+    }
     if (item && !queueReason(g, p, city, item)) enqueue(g, p, city, item);
   }
 }
@@ -248,10 +259,13 @@ function desired(g: Game, p: Player, city: City, danger: boolean): QueueItem | n
   if (have("worker") < cities.length) return { kind: "unit", id: "worker" };
   if (have("scout") < 1 && (g.turn < 40 || p.met.length < 3)) return { kind: "unit", id: "scout" };
   if (canExpand(p) && cities.length < target && city.pop >= 2 && have("settler") < 1 && !atWar) return { kind: "unit", id: "settler" };
-  if (city.capital && city.pop >= 3 && !danger) {
-    for (const id of ["pyramids", "stonehenge", "greatLibrary", "hangingGardens", "oracle", "colossus"]) {
+  if (city.capital && city.pop >= 3 && !danger && forecast(g, p).net >= 5 && !cities.some((c) => c.queue.some((q) => BLDG_BY[q.id]?.wonder))) {
+    for (const id of ["pyramids", "stonehenge", "greatLibrary", "hangingGardens", "oracle", "colossus", "greatWall", "greatLighthouse", "artemis", "concord"]) {
       const item: QueueItem = { kind: "bldg", id };
-      if (!queueReason(g, p, city, item)) return item;
+      if (!queueReason(g, p, city, item)) {
+        if (!p.isHuman) note(g, `${civName(p)} has begun ${BLDG_BY[id]?.name ?? id}.`, "info", true);
+        return item;
+      }
     }
   }
   if (hasTech(p, "continuityThesis") && city.capital && !danger && personality(p) === "scholarly") {
@@ -324,13 +338,18 @@ function thinkDiplo(g: Game, p: Player) {
       (border <= 8 && ratio > 1.35 && g.turn > 50 && personality(p) !== "scholarly") ||
       (personality(p) === "mercantile" && border <= 6 && (p.opinion[other.id] ?? 0) < -8);
     const army = unitsOf(g, p.id).filter(isMil).length;
-    if (angry && army >= 3 && citiesOf(g, p.id).length >= 1 && personality(p) !== "scholarly" && personality(p) !== "pious") {
+    if (angry && p.gold >= 90 && forecast(g, p).net >= 2 && army >= 3 && citiesOf(g, p.id).length >= 1 && personality(p) !== "scholarly" && personality(p) !== "pious") {
         if (g.turn < 30) {
           sendDemand(g, p, other);
           continue;
         }
         const demand = (g.demands ?? []).find((d) => d.fromId === p.id && d.toId === other.id);
-        if (!demand || demand.state === "paid") {
+        if (!demand) {
+          sendDemand(g, p, other);
+          continue;
+        }
+        if (demand.state === "paid" || demand.state === "refused") {
+          if (g.turn < (demand.turn ?? 0) + 12) continue;
           sendDemand(g, p, other);
           continue;
         }
@@ -344,7 +363,7 @@ function thinkDiplo(g: Game, p: Player) {
         continue;
       }
       offerGoods(g, p, other);
-    } else if ((p.warTurns[other.id] ?? 0) > 6 && ratio < 0.8) {
+    } else if (((p.warTurns[other.id] ?? 0) > 6 && ratio < 0.8) || ((p.warTurns[other.id] ?? 0) > 14 && (p.gold < 120 || forecast(g, p).net < 4))) {
       const spec: DealSpec = { goldGive: ratio < 0.65 ? 40 : 0, goldAsk: 0, luxGive: null, luxGet: null, peace: true, borders: false };
       if (other.isHuman) pushOffer(g, p, other, spec, `${civName(p)} asks for peace.`);
       else proposeDeal(g, p, other, spec);
@@ -373,8 +392,11 @@ function sendDemand(g: Game, from: Player, to: Player) {
   g.demands ??= [];
   const prior = g.demands.find((d) => d.fromId === from.id && d.toId === to.id);
   if (prior?.state === "open") return;
-  if (prior) prior.state = "open";
-  else g.demands.push({ fromId: from.id, toId: to.id, gold: 30, state: "open" });
+  if (prior && (prior.state === "refused" || prior.state === "paid") && g.turn < (prior.turn ?? 0) + 12) return;
+  if (prior) {
+    prior.state = "open";
+    prior.turn = g.turn;
+  } else g.demands.push({ fromId: from.id, toId: to.id, gold: 30, state: "open", turn: g.turn });
   pushOffer(g, from, to, { goldGive: 0, goldAsk: 30, luxGive: null, luxGet: null, peace: false, borders: false }, `${civName(from)} demand 30 gold.`);
 }
 
@@ -469,6 +491,10 @@ function canFound(g: Game, u: Unit): boolean {
   const t = at(g, u.q, u.r);
   if (!t) return false;
   return cityDistanceOk(g, t.q, t.r) && foundSiteScore(g, t.q, t.r, playerBy(g, u.ownerId) ?? null) > -100 && t.elev !== "mountain" && !["ocean", "coast", "lake", "snow"].includes(t.terrain);
+}
+
+export function automateWorker(g: Game, p: Player, u: Unit) {
+  actWorker(g, p, u);
 }
 
 function actWorker(g: Game, p: Player, u: Unit) {
@@ -653,9 +679,39 @@ function nearestFog(g: Game, p: Player, u: Unit): Tile | null {
   return null;
 }
 
+export function earlyRaid(g: Game) {
+  if (g.earlyRaid || g.turn < 11 || g.turn > 15) return;
+  const you = g.players.find((p) => p.isHuman);
+  if (!you || you.eliminated) return;
+  const home = citiesOf(g, you.id)[0];
+  if (!home) return;
+  const close = g.units.find((u) => u.ownerId === BARB && hexDist(u.q, u.r, home.q, home.r) <= 5);
+  if (close) {
+    g.earlyRaid = true;
+    const prey = unitsOf(g, you.id).slice().sort((a, b) => hexDist(a.q, a.r, close.q, close.r) - hexDist(b.q, b.r, close.q, close.r))[0];
+    if (prey) orderUnit(g, close.id, prey.q, prey.r);
+    note(g, "A brigand is moving on your lands.", "war", true);
+    return;
+  }
+  const spot = g.tiles.find((t) => {
+    const d = hexDist(t.q, t.r, home.q, home.r);
+    return d >= 3 && d <= 4 && t.elev !== "mountain" && t.terrain !== "ocean" && t.terrain !== "coast" && t.terrain !== "lake" && !g.cities.some((c) => c.q === t.q && c.r === t.r) && !unitsAt(g, t.q, t.r).length;
+  });
+  if (!spot) return;
+  const brute = spawnUnit(g, BARB, "brute", spot.q, spot.r);
+  if (!brute) return;
+  g.earlyRaid = true;
+  you.vis[spot.i] = Math.max(you.vis[spot.i] ?? 0, 2);
+  const prey = unitsOf(g, you.id).filter((u) => u.kind !== "scout").sort((a, b) => hexDist(a.q, a.r, brute.q, brute.r) - hexDist(b.q, b.r, brute.q, brute.r))[0];
+  const loot = g.tiles.find((t) => t.ownerId === you.id && !!t.improvement && !t.pillaged);
+  const goal = prey ?? loot ?? home;
+  orderUnit(g, brute.id, goal.q, goal.r);
+  note(g, "A brigand is moving on your lands.", "war", true);
+}
+
 export function barbAct(g: Game) {
   for (const camp of g.camps) {
-    if (g.turn < 8) continue;
+    if (g.turn < 10) continue;
     camp.spawn -= 1;
     if (camp.spawn > 0) continue;
     const near = g.units.filter((u) => u.ownerId === BARB && hexDist(u.q, u.r, camp.q, camp.r) <= 3).length;

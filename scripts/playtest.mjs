@@ -40,6 +40,10 @@ await page.evaluate((mapSize) => window.__spoc.begin("franks", "play", mapSize),
 await page.waitForTimeout(400);
 await page.evaluate(() => window.__spoc.found());
 await page.waitForTimeout(200);
+const perf = await page.evaluate(() => window.__spoc.renderPerf());
+console.log(JSON.stringify({ render: perf }));
+if (!(perf.firstFrameMs > 0) || perf.firstFrameMs > 3000) errors.push(`first frame ${Math.round(perf.firstFrameMs)}ms, expected under 3000`);
+if (perf.worstChunkMs > 120) errors.push(`worst chunk paint ${Math.round(perf.worstChunkMs)}ms, expected under 120`);
 const started = await page.evaluate(() => {
   const g = window.__spoc.game();
   return g ? { turn: g.turn, players: g.players.length, w: g.w } : null;
@@ -72,17 +76,23 @@ for (let i = 0; i < turns; i++) {
     }
     const met = you.met.length;
     const aiMet = Math.max(0, ...next.players.filter((p) => p.id !== you.id).map((p) => p.met.length));
-    return { done: !!next.victory, turn: next.turn, gold: you.gold, people, mood: you.mind?.meters?.mood, count: next.cities.filter((c) => c.ownerId === you.id).reduce((s, c) => s + c.pop, 0), nations: next.players.filter((p) => !p.eliminated && p.id !== "barb" && next.cities.some((c) => c.ownerId === p.id)).length, met, aiMet, ms };
+    return { done: !!next.victory, turn: next.turn, gold: you.gold, people, mood: you.mind?.meters?.mood, count: next.cities.filter((c) => c.ownerId === you.id).reduce((s, c) => s + c.pop, 0), nations: next.players.filter((p) => !p.eliminated && p.id !== "barb" && next.cities.some((c) => c.ownerId === p.id)).length, met, aiMet, ms, incomeNet: next.incomeNet, incomeDelta: next.incomeDelta, debt: you.debt };
   });
   slowest = Math.max(slowest, Math.round(state.ms ?? 0));
   if (eraEnds.includes(state.turn) || state.turn === 50 || state.turn === 100) eraLog.push({ turn: state.turn, gold: Math.round(state.gold), people: Math.round(state.people), mood: state.mood, nations: state.nations, met: state.met, aiMet: state.aiMet });
   if (state.turn === 100 && !(state.met > 0)) errors.push("player met 0 tribes by turn 100");
   if (!Number.isFinite(state.gold) || !Number.isFinite(state.people)) errors.push(`NaN meter at turn ${state.turn}`);
+  if (state.incomeNet != null && state.incomeDelta !== state.incomeNet && !(state.gold === 0 && state.incomeDelta < state.incomeNet)) errors.push(`chip net ${state.incomeNet} != treasury delta ${state.incomeDelta} at turn ${state.turn}`);
   if (state.gold < -50) errors.push(`treasury collapsed below -50 at turn ${state.turn}`);
   if (state.gold > 2500) errors.push(`runaway gold ${state.gold} at turn ${state.turn}`);
   if (state.mood != null && (state.mood < 0 || state.mood > 100)) errors.push(`mood out of range at turn ${state.turn}`);
   if (state.mood === 100 && state.turn > 40) errors.push(`mood pinned at 100 on turn ${state.turn}`);
   if (state.gold > 1500) errors.push(`treasury ${Math.round(state.gold)} is past a careful few hundred at turn ${state.turn}`);
+  if (state.turn === 200 && !(state.gold > 200)) errors.push(`gold ${Math.round(state.gold)} at turn 200, expected above 200`);
+  if (state.turn === 300) {
+    const cities = await page.evaluate(() => window.__spoc.game().cities.filter((c) => c.ownerId === window.__spoc.game().humanId).length);
+    if (cities < 3) errors.push(`only ${cities} cities at turn 300, expected at least 3`);
+  }
   if (state.turn === last) stuck += 1;
   else stuck = 0;
   last = state.turn;
@@ -92,6 +102,30 @@ for (let i = 0; i < turns; i++) {
   }
   if (state.done) break;
 }
+await page.evaluate(() => {
+  const api = window.__spoc;
+  const g = api.game();
+  if (!g) return;
+  api.pan?.(40, 20);
+});
+await page.waitForTimeout(200);
+const holes = await page.evaluate(() => {
+  const canvas = document.querySelector("#map");
+  if (!canvas) return 1;
+  const ctx = canvas.getContext("2d");
+  const w = canvas.width;
+  const h = canvas.height;
+  const pix = ctx.getImageData(0, 0, w, h).data;
+  let black = 0;
+  for (let y = Math.floor(h * 0.2); y < h * 0.7; y += 8) {
+    for (let x = Math.floor(w * 0.15); x < w * 0.7; x += 8) {
+      const i = (y * w + x) * 4;
+      if (pix[i] < 8 && pix[i + 1] < 8 && pix[i + 2] < 8) black += 1;
+    }
+  }
+  return black;
+});
+if (holes > 0) errors.push(`black pixels in the map view after panning: ${holes}`);
 await page.screenshot({ path: "/opt/cursor/artifacts/spoc-playtest.png" });
 const blank = await page.evaluate(() => {
   const canvas = document.querySelector("#map");
@@ -119,9 +153,12 @@ const strip = await page.evaluate(() => {
     if (!(strip.people > 0)) errors.push("stateless people count fell to zero");
     if (strip.turn < 351) errors.push(`stateless turns stopped at ${strip.turn}`);
   }
+const render = await page.evaluate(() => window.__spoc.renderPerf());
 await browser.close();
 server.close();
-console.log(JSON.stringify({ eraLog, strip, last, slowest }));
+console.log(JSON.stringify({ eraLog, strip, last, slowest, render }));
+if (!(render.firstFrameMs > 0) || render.firstFrameMs > 3000) errors.push(`first frame ${Math.round(render.firstFrameMs)}ms, expected under 3000`);
+if (render.worstChunkMs > 120) errors.push(`worst chunk paint ${Math.round(render.worstChunkMs)}ms, expected under 120`);
 if (slowest >= 600) {
   console.error(`slowest turn ${slowest}ms`);
   process.exit(1);

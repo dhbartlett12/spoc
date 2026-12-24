@@ -156,22 +156,43 @@ export function generate(seed: number, width = RULES.mapW, height = RULES.mapH, 
   const springs = tiles
     .filter((t) => land(t) && t.elev !== "flat" && t.height > 0.6)
     .sort((a, b) => b.height - a.height)
-    .slice(0, 14);
+    .slice(0, 22);
   let rivers = 0;
+  const waterDist = (t: Tile) => {
+    let best = 99;
+    for (const o of tiles) {
+      if (o.terrain !== "ocean" && o.terrain !== "coast" && o.terrain !== "lake") continue;
+      best = Math.min(best, hexDist(t.q, t.r, o.q, o.r));
+      if (best <= 1) break;
+    }
+    return best;
+  };
   for (const spring of springs) {
-    if (rivers >= 8) break;
+    if (rivers >= 12) break;
     let cur = spring;
     const seen = new Set<number>();
     let steps = 0;
-    for (; steps < 18; steps++) {
+    for (; steps < 28; steps++) {
       if (seen.has(cur.i)) break;
       seen.add(cur.i);
       let next: Tile | null = null;
       let best = cur.height;
       for (const n of neigh(cur)) {
+        if (seen.has(n.i)) continue;
         if (n.height < best - 0.002) {
           best = n.height;
           next = n;
+        }
+      }
+      if (!next) {
+        let far = waterDist(cur);
+        for (const n of neigh(cur)) {
+          if (seen.has(n.i)) continue;
+          const d = waterDist(n);
+          if (d < far) {
+            far = d;
+            next = n;
+          }
         }
       }
       if (!next) break;
@@ -179,7 +200,7 @@ export function generate(seed: number, width = RULES.mapW, height = RULES.mapH, 
       if (!land(next)) break;
       cur = next;
     }
-    if (steps > 4) rivers += 1;
+    if (steps > 3) rivers += 1;
   }
 
   for (const t of tiles) {
@@ -196,6 +217,34 @@ export function generate(seed: number, width = RULES.mapW, height = RULES.mapH, 
   }
 
   const starts = pickStarts(tiles, W, H, startCount);
+  for (const s of starts) {
+    if (tiles.some((t) => t.riverEdges && hexDist(t.q, t.r, s.q, s.r) <= 4)) continue;
+    const spring = tiles
+      .filter((t) => land(t) && t.elev !== "flat" && hexDist(t.q, t.r, s.q, s.r) <= 8)
+      .sort((a, b) => b.height - a.height)[0]
+      ?? tiles.filter((t) => land(t) && t.elev !== "flat").sort((a, b) => hexDist(a.q, a.r, s.q, s.r) - hexDist(b.q, b.r, s.q, s.r))[0];
+    if (!spring) continue;
+    let cur = spring;
+    const seen = new Set<number>();
+    for (let steps = 0; steps < 24; steps++) {
+      if (seen.has(cur.i)) break;
+      seen.add(cur.i);
+      let next: Tile | null = null;
+      let best = hexDist(cur.q, cur.r, s.q, s.r) > 2 ? hexDist(cur.q, cur.r, s.q, s.r) : waterDist(cur);
+      for (const n of neigh(cur)) {
+        if (seen.has(n.i)) continue;
+        const d = hexDist(cur.q, cur.r, s.q, s.r) > 2 ? hexDist(n.q, n.r, s.q, s.r) : waterDist(n);
+        if (d < best) {
+          best = d;
+          next = n;
+        }
+      }
+      if (!next) break;
+      markRiver(cur, next);
+      if (!land(next)) break;
+      cur = next;
+    }
+  }
   for (const s of starts) {
     const home = byKey.get(`${s.q},${s.r}`);
     if (home) {
@@ -261,8 +310,8 @@ function placeResources(tiles: Tile[], starts: { q: number; r: number }[], rng: 
     if (res.hill && t.elev !== "hill") return false;
     if (res.flat && t.elev !== "flat") return false;
     if (res.features && !res.features.includes(t.feature)) return false;
-    if (id === "fish" && t.terrain !== "coast") return false;
-    if (id !== "fish" && ["ocean", "coast", "lake"].includes(t.terrain)) return false;
+    if ((id === "fish" || id === "whales") && t.terrain !== "coast") return false;
+    if (id !== "fish" && id !== "whales" && ["ocean", "coast", "lake"].includes(t.terrain)) return false;
     return true;
   };
   const put = (pool: Tile[], id: string) => {
@@ -276,7 +325,7 @@ function placeResources(tiles: Tile[], starts: { q: number; r: number }[], rng: 
     const ring = near(s, 1, 2);
     const foods = ["wheat", "cattle", "deer", "bananas", "sheep", "fish"];
     for (const id of foods) if (put(ring, id)) break;
-    const lux = ["wine", "cotton", "salt", "gems", "silk", "spices", "ivory", "dyes", "incense", "marble", "furs", "goldOre"];
+    const lux = ["wine", "cotton", "salt", "gems", "silk", "spices", "ivory", "dyes", "incense", "marble", "furs", "goldOre", "silver"];
     for (let n = 0; n < lux.length; n++) {
       const id = lux[rng.int(lux.length)];
       if (put(ring, id)) break;
@@ -284,8 +333,8 @@ function placeResources(tiles: Tile[], starts: { q: number; r: number }[], rng: 
     const strat = rng.next() < 0.5 ? "horses" : "iron";
     put(near(s, 2, 5), strat);
   }
-  const bonus = ["wheat", "cattle", "deer", "fish", "sheep", "stone", "bananas"];
-  const lux = ["gems", "goldOre", "spices", "silk", "wine", "ivory", "salt", "cotton", "dyes", "furs", "marble", "incense"];
+  const bonus = ["wheat", "cattle", "deer", "fish", "sheep", "stone", "bananas", "whales"];
+  const lux = ["gems", "goldOre", "silver", "spices", "silk", "wine", "ivory", "salt", "cotton", "dyes", "furs", "marble", "incense"];
   const scatter = Math.max(28, Math.round(tiles.length / 80));
   for (let n = 0; n < scatter; n++) put(tiles, bonus[rng.int(bonus.length)]);
   for (let n = 0; n < 18; n++) {
@@ -315,6 +364,12 @@ function placeRuins(tiles: Tile[], starts: { q: number; r: number }[], rng: Retu
     t.feature = "ruin";
     placed.push(t);
   }
+  for (const s of starts) {
+    if (tiles.some((t) => t.feature === "ruin" && hexDist(t.q, t.r, s.q, s.r) <= 6)) continue;
+    const near = tiles.filter((t) => landTile(t) && t.elev === "flat" && t.feature === "none" && !t.resource && !t.natural && hexDist(t.q, t.r, s.q, s.r) >= 3 && hexDist(t.q, t.r, s.q, s.r) <= 5);
+    if (!near.length) continue;
+    near[rng.int(near.length)].feature = "ruin";
+  }
 }
 
 function placeVillages(tiles: Tile[], starts: { q: number; r: number }[], rng: ReturnType<typeof makeRng>) {
@@ -327,6 +382,12 @@ function placeVillages(tiles: Tile[], starts: { q: number; r: number }[], rng: R
     if (placed.some((o) => hexDist(o.q, o.r, t.q, t.r) < 5)) continue;
     t.feature = "village";
     placed.push(t);
+  }
+  for (const s of starts) {
+    if (tiles.some((t) => t.feature === "village" && hexDist(t.q, t.r, s.q, s.r) <= 7)) continue;
+    const near = tiles.filter((t) => landTile(t) && t.elev === "flat" && t.feature === "none" && !t.resource && !t.natural && hexDist(t.q, t.r, s.q, s.r) >= 4 && hexDist(t.q, t.r, s.q, s.r) <= 6);
+    if (!near.length) continue;
+    near[rng.int(near.length)].feature = "village";
   }
 }
 

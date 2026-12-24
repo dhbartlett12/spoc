@@ -399,7 +399,7 @@ export function citySprite(look: CityLook, era: string, pop: number, color: stri
       ctx.fillStyle = pal.accent;
       ctx.fillRect(35, 96, 3, 12);
     }
-    const walled = buildings.includes("walls") || buildings.includes("castle") || buildings.includes("starfort");
+    const walled = pop >= 4 || buildings.includes("walls") || buildings.includes("castle") || buildings.includes("starfort");
     if (era === "medieval" || era === "classical" || era === "renaissance") {
       ctx.fillStyle = pal.trim;
       ctx.fillRect(96, 70, 28, 60);

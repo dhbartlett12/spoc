@@ -124,6 +124,13 @@ export function passable(g: Game, unit: Unit, tile: Tile): boolean {
   return tile.terrain !== "ocean";
 }
 
+function crossesRiver(from: Tile, to: Tile): boolean {
+  const di = dirIndex(to.q - from.q, to.r - from.r);
+  if (di >= 0 && (from.riverEdges & (1 << di))) return true;
+  const back = dirIndex(from.q - to.q, from.r - to.r);
+  return back >= 0 && (to.riverEdges & (1 << back)) !== 0;
+}
+
 function stepCost(unit: Unit, tile: Tile): number {
   const def = UNITS[unit.kind];
   if (!def) return 1;
@@ -346,12 +353,14 @@ function stepInto(g: Game, unit: Unit, tile: Tile): boolean {
   if (fromZoc && zoc && fromZoc.q === zoc.q && fromZoc.r === zoc.r && !(tile.q === zoc.q && tile.r === zoc.r)) return false;
   let cost = embark ? unit.moves : stepCost(unit, tile);
   if (tile.road && roadBonusBlocked(g, unit, tile) && cost < 2) cost = 2;
+  if (!embark && crossesRiver(from, tile) && !(from.road && tile.road)) cost = Math.max(cost, unit.moves);
   const nextLeft = embark || zoc ? 0 : unit.moves >= cost ? unit.moves - cost : 0;
   if (!canEnd(g, unit, tile) && nextLeft === 0) return false;
   unit.q = tile.q;
   unit.r = tile.r;
   claimRuin(g, unit, tile);
   unit.moves = nextLeft;
+  unit.acted = true;
   const def = UNITS[unit.kind];
   unit.embarked = !!def && def.domain === "land" && isWater(tile);
   unit.marched = true;
@@ -550,6 +559,7 @@ export function attackUnit(g: Game, att: Unit, def: Unit): string {
     fx(g, def.q, def.r, `−${dealt}`, "#e25b4a");
     att.moves = 0;
     att.marched = true;
+    att.acted = true;
     att.fortify = 0;
     att.sleep = false;
     if (def.hp <= 0) {
@@ -814,11 +824,16 @@ function travel(g: Game, unit: Unit, q: number, r: number): string {
   return "On the way.";
 }
 
+export function workerBusy(g: Game, u: Unit): boolean {
+  if (u.kind !== "worker") return false;
+  return g.tiles.some((t) => t.job?.unitId === u.id);
+}
+
 export function needsOrders(g: Game, u: Unit): boolean {
-  if (u.ownerId === BARB || u.moves <= 0 || u.sleep || u.fortify > 0) return false;
+  if (u.ownerId === BARB || u.moves <= 0 || u.sleep || u.fortify > 0 || u.acted) return false;
   if (u.gotoQ !== undefined && u.gotoR !== undefined) return false;
-  const tile = at(g, u.q, u.r);
-  if (u.kind === "worker" && tile?.job?.unitId === u.id) return false;
+  if (workerBusy(g, u)) return false;
+  if (u.kind === "worker" && u.auto) return false;
   return true;
 }
 
@@ -827,6 +842,7 @@ export function doFortify(unit: Unit) {
   unit.moves = 0;
   unit.sleep = false;
   unit.marched = false;
+  unit.acted = true;
 }
 
 export function doSleep(unit: Unit) {
@@ -834,16 +850,19 @@ export function doSleep(unit: Unit) {
   unit.moves = 0;
   unit.fortify = 0;
   unit.marched = false;
+  unit.acted = true;
 }
 
 export function doWake(unit: Unit) {
   unit.sleep = false;
   unit.fortify = 0;
+  unit.acted = false;
 }
 
 export function doSkip(unit: Unit) {
   unit.moves = 0;
   unit.marched = false;
+  unit.acted = true;
 }
 
 export function disband(g: Game, unit: Unit) {
@@ -928,6 +947,7 @@ export function startJob(g: Game, unit: Unit, kind: string): string {
   tile.job = { kind, left: opt.turns, unitId: unit.id };
   unit.moves = 0;
   unit.marched = true;
+  unit.acted = true;
   unit.fortify = 0;
   unit.sleep = false;
   return `${opt.name} will take ${opt.turns} turns.`;
@@ -1582,7 +1602,10 @@ export function acceptOffer(g: Game, id: string): string {
   if (spec.luxGet && (luxuryCopies(g, to)[spec.luxGet] ?? 0) < 1) return "You no longer have that resource.";
   applyDeal(g, from, to, spec);
   const demand = (g.demands ?? []).find((d) => d.fromId === o.fromId && d.toId === o.toId && d.state === "open");
-  if (demand) demand.state = "paid";
+  if (demand) {
+    demand.state = "paid";
+    demand.turn = g.turn;
+  }
   g.offers = g.offers.filter((x) => x.id !== id);
   note(g, `You accept ${civName(from)}.`, "gold", true);
   return "Signed.";
@@ -1595,7 +1618,10 @@ export function rejectOffer(g: Game, id: string) {
   const to = playerBy(g, o.toId);
   if (from && to) from.opinion[to.id] = (from.opinion[to.id] ?? 0) - 2;
   const demand = (g.demands ?? []).find((d) => d.fromId === o.fromId && d.toId === o.toId && d.state === "open");
-  if (demand) demand.state = "refused";
+  if (demand) {
+    demand.state = "refused";
+    demand.turn = g.turn;
+  }
   g.offers = g.offers.filter((x) => x.id !== id);
 }
 
@@ -1634,7 +1660,14 @@ export function resolvePlayer(g: Game, p: Player) {
   p.cultureBank += led.culture;
   p.faith += led.faith;
   p.tourism += led.tourism;
-  p.gold += led.net;
+  tolls(g, p);
+  const paid = forecast(g, p);
+  const goldBefore = p.gold;
+  p.gold += paid.net;
+  if (p.isHuman) {
+    g.incomeNet = paid.net;
+    g.incomeDelta = p.gold - goldBefore;
+  }
 
   if (p.gold < 0) {
     p.debt = Math.min(480, p.debt + Math.round(-p.gold));
@@ -1753,7 +1786,6 @@ export function resolvePlayer(g: Game, p: Player) {
   for (const line of tickUnify(g, p)) note(g, line, "good", p.isHuman);
   for (const line of tickRealmSystems(g, p)) note(g, line, "info", p.isHuman);
   for (const line of levantTick(g, p)) note(g, line, "info", p.isHuman);
-  tolls(g, p);
   for (const line of tickGovernment(g, p)) note(g, line, "war", true);
   p.order.unrest = Math.round(p.order.unrest);
   p.order.legitimacy = Math.round(p.order.legitimacy);
@@ -1889,9 +1921,6 @@ function tolls(g: Game, p: Player) {
       if (owner.warWith.includes(p.id)) {
         route.left = 0;
         if (p.isHuman) note(g, "A fort in the way has closed the trade road.", "bad", true);
-      } else {
-        p.gold -= 1;
-        owner.gold += 1;
       }
     }
   }
@@ -1905,6 +1934,11 @@ export function refreshPlayer(g: Game, p: Player) {
     u.embarked = !!tile && !!def && def.domain === "land" && isWater(tile);
     u.moves = u.embarked ? 1 : (def?.moves ?? 2) + (u.promo.includes("march") ? 1 : 0);
     u.marched = false;
+    u.acted = false;
+    if (u.kind === "worker" && g.tiles.some((t) => t.job?.unitId === u.id)) {
+      u.moves = 0;
+      u.acted = true;
+    }
     if (p.isHuman && u.gotoQ !== undefined && u.gotoR !== undefined && !u.sleep && u.moves > 0) {
       const before = `${u.q},${u.r}`;
       orderUnit(g, u.id, u.gotoQ, u.gotoR);

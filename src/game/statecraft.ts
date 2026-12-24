@@ -238,6 +238,7 @@ export function tickCraft(g: Game, p: Player): string[] {
 
 export function aiCraft(g: Game, p: Player) {
   ensure(p);
+  if (p.gold < 220) return;
   if (p.craft.holds.some((h) => h.strength > 28) && p.gold >= 30) {
     defend(g, p, p.order.legitimacy < 40 ? "loyalty" : "counter");
     return;

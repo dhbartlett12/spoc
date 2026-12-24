@@ -56,7 +56,7 @@ export const FAITHS: FaithDef[] = [
     id: "sunni",
     name: "Sunni Islam",
     family: "Islam",
-    kingship: "The ruler is legitimate when he keeps the community's law.",
+    kingship: "Legitimacy depends on keeping the community law.",
     structure: "Judges and scholars more than a single church. In this age, present here as a minority community with its own weight.",
     doctrine: "Trade, family, and public law.",
     active: true,

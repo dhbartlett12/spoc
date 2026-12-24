@@ -226,6 +226,7 @@ export function migrateGame(raw: unknown): Game | null {
   g.quests ??= [];
   g.ruinPick ??= null;
   g.demands ??= [];
+  g.earlyRaid ??= false;
   if (!Array.isArray(g.churches) || g.churches.length === 0) g.churches = freshChurches();
   for (const church of g.churches) {
     church.rot ??= 8;

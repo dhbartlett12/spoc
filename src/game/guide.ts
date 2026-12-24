@@ -1,5 +1,5 @@
 import { needsOrders } from "./actions";
-import { availableTechs, policyReady } from "./model";
+import { availableTechs, policyKey, policyReady } from "./model";
 import type { Game, Player } from "./types";
 
 export interface Decision {
@@ -13,6 +13,7 @@ export interface Decision {
 export interface GuideSkip {
   defer: string[];
   crisis: string;
+  policyHold?: string;
 }
 
 function unitNeeds(g: Game, id: string, unitId: string): boolean {
@@ -103,7 +104,7 @@ export function nextDecision(g: Game, p: Player, skip: GuideSkip): Decision | nu
       advice: "",
     };
   }
-  if (policyReady(p) && !skip.defer.includes("policy")) {
+  if (policyReady(p) && !skip.defer.includes("policy") && skip.policyHold !== policyKey(p)) {
     return {
       kind: "policy",
       id: "",

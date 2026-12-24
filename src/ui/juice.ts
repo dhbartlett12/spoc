@@ -338,7 +338,7 @@ export function ghost(g: Ghost) {
 }
 
 export function ghosts(now: number) {
-  return dead.filter((g) => now - g.t0 < 280);
+  return dead.filter((g) => now - g.t0 < 520);
 }
 
 export function shakeOffset(now: number) {
@@ -375,5 +375,5 @@ export function prune(now: number) {
   for (let i = slides.length - 1; i >= 0; i--) if (now - slides[i].t0 > slides[i].dur) slides.splice(i, 1);
   for (let i = lunges.length - 1; i >= 0; i--) if (now - lunges[i].t0 > 220) lunges.splice(i, 1);
   for (let i = ripples.length - 1; i >= 0; i--) if (now - ripples[i].t0 > 280) ripples.splice(i, 1);
-  for (let i = dead.length - 1; i >= 0; i--) if (now - dead[i].t0 > 280) dead.splice(i, 1);
+  for (let i = dead.length - 1; i >= 0; i--) if (now - dead[i].t0 > 520) dead.splice(i, 1);
 }

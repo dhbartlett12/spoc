@@ -49,6 +49,7 @@ export function unitOrders(g: Game, unit: Unit): UnitOrder[] {
   if (embarkTile(g, unit)) out.push({ act: "embark", id: "", label: "Embark", hint: "Step onto an adjacent coast. This spends the turn." });
   if (isMil(unit) && moves && unit.fortify === 0) out.push({ act: "fortify", id: "", label: "Fortify", hint: "Hold this tile. Defense rises while the unit stays." });
   if (unit.kind === "scout") out.push({ act: "auto-explore", id: "", label: unit.auto ? "Stop exploring" : "Auto explore", hint: "Scout explores fog on its own." });
+  if (unit.kind === "worker") out.push({ act: "automate", id: "", label: unit.auto ? "Stop automate" : "Automate", hint: "Worker improves nearby tiles on its own. A toggles this." });
   if (moves) out.push({ act: "move", id: "", label: "Move", hint: "Then tap a destination. On a mouse, left click moves the selected unit." });
   if (moves && !unit.sleep) out.push({ act: "sleep", id: "", label: "Sleep", hint: "Skip orders until the unit is woken." });
   if (moves) out.push({ act: "skip", id: "", label: "Skip", hint: "Do nothing else this turn." });

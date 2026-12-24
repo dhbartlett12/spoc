@@ -16,8 +16,9 @@ export interface Quest {
 export interface RuinPick {
   q: number;
   r: number;
-  a: "gold" | "map" | "science";
-  b: "gold" | "map" | "science";
+  a: "gold" | "map" | "science" | "unit";
+  b: "gold" | "map" | "science" | "unit";
+  c?: "gold" | "map" | "science" | "unit";
 }
 
 function reveal(p: Player, g: Game, tile: Tile, radius: number) {
@@ -26,10 +27,42 @@ function reveal(p: Player, g: Game, tile: Tile, radius: number) {
   }
 }
 
-function grant(g: Game, p: Player, tile: Tile, kind: "gold" | "map" | "science") {
+function grant(g: Game, p: Player, tile: Tile, kind: "gold" | "map" | "science" | "unit") {
   if (kind === "gold") {
     p.gold += 18;
     note(g, "Ruin reward: +18 gold.", "gold", p.isHuman);
+  } else if (kind === "unit") {
+    const unit = {
+      id: `u${g.nextId++}`,
+      kind: "warrior",
+      ownerId: p.id,
+      q: tile.q,
+      r: tile.r,
+      hp: 100,
+      moves: 0,
+      acted: true,
+      fortify: 0,
+      sleep: false,
+      promo: [] as string[],
+      embarked: false,
+      marched: false,
+    };
+    const free = !g.units.some((u) => u.q === tile.q && u.r === tile.r);
+    if (free) {
+      g.units.push(unit);
+      note(g, "Ruin reward: a warrior joins you.", "good", p.isHuman);
+    } else {
+      const spot = neighborsOf(g, tile.q, tile.r).find((n) => n.elev !== "mountain" && n.terrain !== "ocean" && !g.units.some((u) => u.q === n.q && u.r === n.r));
+      if (spot) {
+        unit.q = spot.q;
+        unit.r = spot.r;
+        g.units.push(unit);
+        note(g, "Ruin reward: a warrior joins you.", "good", p.isHuman);
+      } else {
+        p.gold += 18;
+        note(g, "Ruin reward: +18 gold.", "gold", p.isHuman);
+      }
+    }
   } else if (kind === "map") {
     reveal(p, g, tile, 3);
     note(g, "Ruin reward: the nearby map is revealed.", "info", p.isHuman);
@@ -51,7 +84,7 @@ export function claimSite(g: Game, unit: Unit, tile: Tile) {
   if (tile.feature === "ruin") {
     tile.feature = "none";
     if (p.isHuman) {
-      g.ruinPick = { q: tile.q, r: tile.r, a: "gold", b: "science" };
+      g.ruinPick = { q: tile.q, r: tile.r, a: "gold", b: "science", c: "unit" };
       note(g, "Ruin found. Choose a reward.", "info", true);
     } else grant(g, p, tile, "gold");
     return;
@@ -64,13 +97,14 @@ export function claimSite(g: Game, unit: Unit, tile: Tile) {
   }
 }
 
-export function chooseRuin(g: Game, p: Player, which: "a" | "b") {
+export function chooseRuin(g: Game, p: Player, which: "a" | "b" | "c") {
   const pick = g.ruinPick;
   if (!pick) return "No ruin reward is waiting.";
   const tile = g.tiles.find((t) => t.q === pick.q && t.r === pick.r);
   g.ruinPick = null;
   if (!tile) return "The ruin is gone.";
-  grant(g, p, tile, which === "a" ? pick.a : pick.b);
+  const kind = which === "c" ? (pick.c ?? "unit") : which === "b" ? pick.b : pick.a;
+  grant(g, p, tile, kind);
   return "Reward taken.";
 }
 

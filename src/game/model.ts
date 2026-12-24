@@ -1,4 +1,5 @@
 import { DIRS, hexDist, hexKey } from "./hex";
+import { fortsOf } from "./zoc";
 import {
   BLDG_BY,
   BUILDINGS,
@@ -237,8 +238,9 @@ export function dist(q1: number, r1: number, q2: number, r2: number): number {
 }
 
 export function note(g: Game, text: string, kind: LogLine["kind"] = "info", toast = false) {
-  if (g.log.some((line) => line.turn === g.turn && line.text === text)) return;
-  g.log.push({ turn: g.turn, text, kind, toast });
+  const id = `${kind}:${text}:${g.turn}`;
+  if (g.log.some((line) => (line.id ?? `${line.kind}:${line.text}:${line.turn}`) === id)) return;
+  g.log.push({ turn: g.turn, text, kind, toast, id });
   if (g.log.length > 100) g.log.splice(0, g.log.length - 100);
 }
 
@@ -684,10 +686,16 @@ export function itemCost(g: Game, p: Player, item: QueueItem): number {
     let c = u.cost;
     if (item.id === "settler") c = Math.round(c * (1 + gatherMods(g, p).settlerCostPct) * realmAdjust(p).settler);
     if (item.id === "settler" && citiesOf(g, p.id).length < 2) c = Math.min(c, 36);
-    return Math.max(20, c);
+    if (item.id === "worker" && !unitsOf(g, p.id).some((u) => u.kind === "worker")) c = Math.min(c, 16);
+    if (item.id === "warrior" && unitsOf(g, p.id).filter((u) => u.kind === "warrior").length < 2) c = Math.min(c, 22);
+    return Math.max(14, c);
   }
   const b = BLDG_BY[item.id];
-  return b?.cost ?? 9999;
+  if (!b) return 9999;
+  if ((item.id === "monument" || item.id === "shrine") && !citiesOf(g, p.id).some((c) => c.buildings.includes(item.id))) {
+    return Math.min(b.cost, item.id === "monument" ? 22 : 18);
+  }
+  return b.cost;
 }
 
 export function goldCost(g: Game, p: Player, item: QueueItem): number {
@@ -750,6 +758,28 @@ export function cityStrength(g: Game, city: City): number {
 
 export function roadBill(g: Game, p: Player): number {
   return Math.floor(g.tiles.filter((t) => t.ownerId === p.id && t.road).length / 4);
+}
+
+export function fortToll(g: Game, p: Player): { pay: number; gain: number } {
+  let pay = 0;
+  let gain = 0;
+  for (const route of g.routes) {
+    if (route.left <= 0) continue;
+    const from = g.cities.find((c) => c.id === route.fromId);
+    const to = g.cities.find((c) => c.id === route.toId);
+    if (!from || !to) continue;
+    const ownerId = route.ownerId;
+    for (const fort of fortsOf(g)) {
+      if (fort.ownerId === ownerId) continue;
+      const near = hexDist(fort.q, fort.r, from.q, from.r) <= fort.radius + 2 || hexDist(fort.q, fort.r, to.q, to.r) <= fort.radius + 2;
+      if (!near) continue;
+      const owner = g.players.find((o) => o.id === fort.ownerId);
+      if (!owner || owner.warWith.includes(ownerId)) continue;
+      if (ownerId === p.id) pay += 1;
+      if (fort.ownerId === p.id) gain += 1;
+    }
+  }
+  return { pay, gain };
 }
 
 export function courtBill(g: Game, p: Player): number {
@@ -872,7 +902,8 @@ export function forecast(g: Game, p: Player, tax: Tax = p.tax, stance: Stance = 
   }
   const roadUpkeep = roadBill(g, p);
   const courtUpkeep = courtBill(g, p);
-  const net = afterInflation - unitUpkeep - bldgUpkeep - interest - roadUpkeep - courtUpkeep;
+  const toll = fortToll(g, p);
+  const net = afterInflation - unitUpkeep - bldgUpkeep - interest - roadUpkeep - courtUpkeep - toll.pay + toll.gain;
 
   const effects: string[] = [];
   if (p.order.unrest > 60) effects.push("Unrest over 60: growth and production reduced.");
@@ -1223,14 +1254,17 @@ export function describeTile(g: Game, p: Player | null, tile: Tile): string[] {
   else if (tile.feature && tile.feature !== "none" && tile.feature !== "ice") name = `${FEATURES[tile.feature]?.name ?? tile.feature}, ${name}`;
   if (tile.feature === "ice") name = "Ice";
   lines.push(name);
-  if (tile.riverEdges && ter && !ter.water && tile.elev !== "mountain") lines.push("River");
+  if (tile.riverEdges && ter && !ter.water && tile.elev !== "mountain") lines.push("River: +1 gold. Crossing ends the move unless a road crosses.");
   const owner = tile.ownerId ? playerBy(g, tile.ownerId) : null;
   if (owner) lines.push(CIV_BY[owner.civId]?.name ?? "Claimed");
   else if (tile.ownerId === BARB) lines.push("Brigand ground");
   const viewer = owner ?? p;
   if (tile.resource && viewer && revealed(viewer, tile.resource)) {
     const res = RESOURCES[tile.resource];
-    lines.push(res ? `${res.name} (${res.kind})` : tile.resource);
+    if (res) {
+      const bits = [res.food ? `+${res.food} food` : "", res.prod ? `+${res.prod} hammers` : "", res.gold ? `+${res.gold} gold` : ""].filter(Boolean);
+      lines.push(`${res.name}: ${bits.join(", ") || "no yield"}`);
+    } else lines.push(tile.resource);
   } else if (tile.resource && viewer && !revealed(viewer, tile.resource)) {
     lines.push("Undiscovered resource");
   }
@@ -1253,6 +1287,11 @@ export function popNeed(pop: number): number {
 export function policyReady(p: Player): boolean {
   const n = p.policies.filter((id) => !POLICY_BY[id]?.finisher).length;
   return p.freePolicy || p.culture >= policyCost(n);
+}
+
+export function policyKey(p: Player): string {
+  const n = p.policies.filter((id) => !POLICY_BY[id]?.finisher).length;
+  return `${n}:${p.freePolicy ? 1 : 0}:${policyReady(p) ? 1 : 0}`;
 }
 
 export function knownCiv(p: Player, id: string): boolean {

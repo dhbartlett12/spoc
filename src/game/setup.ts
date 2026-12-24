@@ -195,6 +195,6 @@ function makeUnit(g: Game, ownerId: string, kind: string, q: number, r: number):
     promo: [],
     embarked: false,
     marched: false,
-    auto: kind === "scout",
+    auto: false,
   };
 }

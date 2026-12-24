@@ -380,6 +380,7 @@ export interface LogLine {
   text: string;
   kind: "info" | "good" | "bad" | "war" | "gold";
   toast: boolean;
+  id?: string;
 }
 
 export interface FolkRite {
@@ -432,8 +433,11 @@ export interface Game {
   fx: Fx[];
   pending: PendingJoin[];
   quests?: { id: string; kind: "camp"; q: number; r: number; reward: number; text: string; done: boolean }[];
-  ruinPick?: { q: number; r: number; a: "gold" | "map" | "science"; b: "gold" | "map" | "science" } | null;
-  demands?: { fromId: string; toId: string; gold: number; state: "open" | "paid" | "refused" }[];
+  ruinPick?: { q: number; r: number; a: "gold" | "map" | "science" | "unit"; b: "gold" | "map" | "science" | "unit"; c?: "gold" | "map" | "science" | "unit" } | null;
+  demands?: { fromId: string; toId: string; gold: number; state: "open" | "paid" | "refused"; turn?: number }[];
+  earlyRaid?: boolean;
+  incomeNet?: number;
+  incomeDelta?: number;
   combats?: number;
   /** Shared international religious bodies. Not owned by any one realm. */
   churches: WorldChurch[];
