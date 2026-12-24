@@ -40,13 +40,33 @@ interface ChunkArt {
 
 const chunks = new Map<string, ChunkArt>();
 
+interface ShoreBits {
+  kind: Uint8Array;
+  seen: Uint8Array;
+  water: Uint8Array;
+  land: Uint8Array;
+  revealed: Uint8Array;
+  fog: Uint8Array;
+  distLand: Float32Array;
+  distRevealed: Float32Array;
+  distFog: Float32Array;
+  sw: number;
+  sh: number;
+}
+
+const shores = new Map<string, ShoreBits>();
+const NAMES = Object.keys(RGB);
+let sampleCanvas: HTMLCanvasElement | null = null;
+let sampleImage: ImageData | null = null;
+
 let worstChunkMs = 0;
 let lastChunkMs = 0;
 let chunksPainted = 0;
 
 function hash(n: number): number {
-  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-  return x - Math.floor(x);
+  let x = Math.imul(n | 0, 374761393) + 668265263;
+  x = Math.imul(x ^ (x >>> 13), 1274126177);
+  return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
 }
 
 function groundKind(t: Tile): string {
@@ -106,25 +126,35 @@ function blurMask(seed: Uint8Array, sw: number, sh: number, passes: number): Flo
   let cur = new Float32Array(seed.length);
   for (let i = 0; i < seed.length; i++) cur[i] = seed[i];
   const radius = 3;
+  const tmp = new Float32Array(seed.length);
   for (let pass = 0; pass < passes; pass++) {
-    const next = new Float32Array(seed.length);
+    for (let y = 0; y < sh; y++) {
+      const row = y * sw;
+      for (let x = 0; x < sw; x++) {
+        let sum = 0;
+        let n = 0;
+        const x0 = Math.max(0, x - radius);
+        const x1 = Math.min(sw - 1, x + radius);
+        for (let nx = x0; nx <= x1; nx++) {
+          sum += cur[row + nx];
+          n += 1;
+        }
+        tmp[row + x] = sum / Math.max(1, n);
+      }
+    }
     for (let y = 0; y < sh; y++) {
       for (let x = 0; x < sw; x++) {
         let sum = 0;
         let n = 0;
-        for (let oy = -radius; oy <= radius; oy++) {
-          for (let ox = -radius; ox <= radius; ox++) {
-            const nx = x + ox;
-            const ny = y + oy;
-            if (nx < 0 || ny < 0 || nx >= sw || ny >= sh) continue;
-            sum += cur[ny * sw + nx];
-            n += 1;
-          }
+        const y0 = Math.max(0, y - radius);
+        const y1 = Math.min(sh - 1, y + radius);
+        for (let ny = y0; ny <= y1; ny++) {
+          sum += tmp[ny * sw + x];
+          n += 1;
         }
-        next[y * sw + x] = sum / Math.max(1, n);
+        cur[y * sw + x] = sum / Math.max(1, n);
       }
     }
-    cur = next;
   }
   return cur;
 }
@@ -157,8 +187,9 @@ function chamfer(seed: Uint8Array, sw: number, sh: number): Float32Array {
   return dist;
 }
 
-function paintChunkGround(g: Game, you: Player, cq: number, cr: number): ChunkArt {
-  const t0 = performance.now();
+function shoreBits(g: Game, you: Player, cq: number, cr: number, key: string): ShoreBits {
+  const hit = shores.get(key);
+  if (hit) return hit;
   const rect = chunkRect(cq, cr);
   const worldW = rect.maxX - rect.minX;
   const worldH = rect.maxY - rect.minY;
@@ -204,15 +235,19 @@ function paintChunkGround(g: Game, you: Player, cq: number, cr: number): ChunkAr
     const sx = i % sw;
     const sy = (i / sw) | 0;
     let pick = -1;
-    for (let oy = -4; oy <= 4 && pick < 0; oy++) {
-      for (let ox = -4; ox <= 4; ox++) {
-        const nx = sx + ox;
-        const ny = sy + oy;
-        if (nx < 0 || ny < 0 || nx >= sw || ny >= sh) continue;
-        const ni = ny * sw + nx;
-        if (!seen[ni]) continue;
-        if (landish && land[ni]) pick = ni;
-        if (!landish && water[ni]) pick = ni;
+    for (let rad = 1; rad <= 4 && pick < 0; rad++) {
+      for (let oy = -rad; oy <= rad && pick < 0; oy++) {
+        for (let ox = -rad; ox <= rad; ox++) {
+          if (Math.max(Math.abs(ox), Math.abs(oy)) !== rad) continue;
+          const nx = sx + ox;
+          const ny = sy + oy;
+          if (nx < 0 || ny < 0 || nx >= sw || ny >= sh) continue;
+          const ni = ny * sw + nx;
+          if (!seen[ni]) continue;
+          if (landish && land[ni]) pick = ni;
+          if (!landish && water[ni]) pick = ni;
+          if (pick >= 0) break;
+        }
       }
     }
     if (pick < 0) continue;
@@ -220,15 +255,47 @@ function paintChunkGround(g: Game, you: Player, cq: number, cr: number): ChunkAr
     land[i] = landish ? 1 : 0;
     water[i] = landish ? 0 : 1;
   }
-  const distLand = chamfer(land, sw, sh);
-  const distRevealed = chamfer(revealed, sw, sh);
-  const distFog = chamfer(fog, sw, sh);
+  const bits = {
+    kind, seen, water, land, revealed, fog, sw, sh,
+    distLand: chamfer(land, sw, sh),
+    distRevealed: chamfer(revealed, sw, sh),
+    distFog: chamfer(fog, sw, sh),
+  };
+  shores.set(key, bits);
+  if (shores.size > 96) {
+    const first = shores.keys().next().value;
+    if (first) shores.delete(first);
+  }
+  return bits;
+}
 
-  const sample = document.createElement("canvas");
-  sample.width = sw;
-  sample.height = sh;
+function paintChunkGround(g: Game, you: Player, cq: number, cr: number, key: string): ChunkArt {
+  const t0 = performance.now();
+  const rect = chunkRect(cq, cr);
+  const worldW = rect.maxX - rect.minX;
+  const worldH = rect.maxY - rect.minY;
+  const shore = shoreBits(g, you, cq, cr, key);
+  const sw = shore.sw;
+  const sh = shore.sh;
+  const kind = shore.kind;
+  const seen = shore.seen;
+  const water = shore.water;
+  const land = shore.land;
+  const names = NAMES;
+  const distLand = shore.distLand;
+  const distRevealed = shore.distRevealed;
+  const distFog = shore.distFog;
+
+  if (!sampleCanvas) sampleCanvas = document.createElement("canvas");
+  if (sampleCanvas.width !== sw || sampleCanvas.height !== sh) {
+    sampleCanvas.width = sw;
+    sampleCanvas.height = sh;
+    sampleImage = null;
+  }
+  const sample = sampleCanvas;
   const sctx = sample.getContext("2d")!;
-  const img = sctx.createImageData(sw, sh);
+  if (!sampleImage || sampleImage.width !== sw || sampleImage.height !== sh) sampleImage = sctx.createImageData(sw, sh);
+  const img = sampleImage;
   const pix = img.data;
   for (let sy = 0; sy < sh; sy++) {
     for (let sx = 0; sx < sw; sx++) {
@@ -238,13 +305,13 @@ function paintChunkGround(g: Game, you: Player, cq: number, cr: number): ChunkAr
       let rgb = RGB[names[kind[i]] ?? "fog"] ?? RGB.fog;
       if (seen[i] === 0) {
         const paper = hash(Math.floor(wx / 5) * 17 + Math.floor(wy / 5) * 31);
-        const fiber = Math.sin(wx * 0.11 + wy * 0.03) * Math.sin(wy * 0.07 - wx * 0.02);
-        const contour = Math.sin(wx * 0.021 + Math.sin(wy * 0.017) * 2.2) + Math.sin(wy * 0.013 + wx * 0.006);
+        const fiber = ((sx * 13 + sy * 7) & 15) === 0;
+        const contour = ((sx + sy * 3) & 31) === 0;
         const edge = Math.max(0, 1 - distRevealed[i] / 8);
         const vignette = Math.min(8, Math.round(distRevealed[i] * 0.18));
         rgb = [186 + Math.round(paper * 8) - vignette, 182 + Math.round(paper * 6) - vignette, 170 + Math.round(paper * 4) - vignette];
-        if (fiber > 0.92) rgb = [rgb[0] - 6, rgb[1] - 5, rgb[2] - 4];
-        if (contour > 1.86) rgb = [rgb[0] - 8, rgb[1] - 10, rgb[2] - 12];
+        if (fiber) rgb = [rgb[0] - 6, rgb[1] - 5, rgb[2] - 4];
+        if (contour) rgb = [rgb[0] - 8, rgb[1] - 10, rgb[2] - 12];
         if (edge > 0) rgb = [rgb[0] + Math.round(edge * 8), rgb[1] + Math.round(edge * 6), rgb[2] + Math.round(edge * 4)];
       } else if (water[i]) {
         const foam = distLand[i] <= 2.2;
@@ -259,8 +326,8 @@ function paintChunkGround(g: Game, you: Player, cq: number, cr: number): ChunkAr
         let mixG = 0;
         let mixB = 0;
         let mixN = 0;
-        for (let oy = -2; oy <= 2; oy++) {
-          for (let ox = -2; ox <= 2; ox++) {
+        for (let oy = -1; oy <= 1; oy++) {
+          for (let ox = -1; ox <= 1; ox++) {
             if (!ox && !oy) continue;
             const nx = sx + ox;
             const ny = sy + oy;
@@ -348,7 +415,7 @@ export function drawGround(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, vie
       live.add(key);
       let art = chunks.get(key);
       if (!art) {
-        art = paintChunkGround(g, you, cq, cr);
+        art = paintChunkGround(g, you, cq, cr, key);
         chunks.set(key, art);
       }
       const x = (art.minX - cam.x) * cam.z + viewW / 2;
@@ -376,4 +443,7 @@ export function resetGroundPerf() {
 
 export function clearGround() {
   chunks.clear();
+  shores.clear();
+  sampleCanvas = null;
+  sampleImage = null;
 }

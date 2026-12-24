@@ -1008,9 +1008,11 @@ const frames = new Map<string, HTMLCanvasElement>();
 
 /** Map figures drawn from the painted portrait, cached by pose and frame. */
 export function portraitFrame(img: HTMLImageElement, color: string, pose: string, frame: number, h: number): HTMLCanvasElement {
-  const key = `pf:${img.src}:${color}:${pose}:${frame}:${Math.round(h)}`;
+  const qh = Math.max(16, Math.round(h / 4) * 4);
+  const key = `pf:${img.src}:${color}:${pose}:${frame}:${qh}`;
   const hit = frames.get(key);
   if (hit) return hit;
+  h = qh;
   const c = document.createElement("canvas");
   const w = Math.round(h * (img.naturalWidth / Math.max(1, img.naturalHeight)));
   c.width = Math.max(8, w + 8);

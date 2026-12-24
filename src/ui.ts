@@ -535,7 +535,8 @@ function guideSkip() {
 
 function nextContact(g: Game, p: Player) {
   const ack = g.contactAck ?? [];
-  for (const row of g.contacts ?? []) {
+  const rows = g.contacts?.length ? g.contacts : (p.met ?? []).map((id) => ({ key: p.id < id ? `${p.id}|${id}` : `${id}|${p.id}`, a: p.id, b: id, turn: g.turn }));
+  for (const row of rows) {
     if (row.a !== p.id && row.b !== p.id) continue;
     if (ack.includes(row.key)) continue;
     const otherId = row.a === p.id ? row.b : row.a;
@@ -544,6 +545,11 @@ function nextContact(g: Game, p: Player) {
     return { key: row.key, name };
   }
   return null;
+}
+
+function refreshChip(g: Game, p: Player) {
+  g.chipNet = forecast(g, p).net;
+  ui.dirty = true;
 }
 
 function ackContact(g: Game) {
@@ -587,6 +593,7 @@ function paint(root: HTMLElement) {
   const p = human(g);
   if (p.regime?.notice && ui.screen === "none") ui.screen = "regime";
   const led = forecast(g, p);
+  g.chipNet = led.net;
   const host = hostOf(g, p);
   const tech = p.research ? TECH_BY[p.research] : null;
   const turns = researchTurns(g, p);
@@ -1410,7 +1417,7 @@ function objectiveLine(g: Game, p: Player) {
   const cities = citiesOf(g, p.id);
   const steps = [
     { done: cities.length > 0, text: "Found your capital." },
-    { done: !!p.riverGoalPaid || g.turn > 10, text: "Settle near a river." },
+    { done: !!p.riverGoalPaid || g.turn > 10, text: "Cities next to a river get +1 gold per river tile." },
     { done: (p.ruinsFound ?? 0) >= 3 || g.turn > 10, text: `Explore 3 ruins: +15 gold. ${p.ruinsFound ?? 0} of 3.` },
     { done: (p.met ?? []).length > 0, text: "Explore and meet a neighbor." },
     { done: unitsOf(g, p.id).some((u) => u.kind === "worker") || cities.some((c) => c.queue.some((q) => q.id === "worker")), text: "Build a worker." },
@@ -1552,7 +1559,7 @@ function optionsPanel(inGame: boolean) {
         ? `<div class="optrow"><span>Auto end turn</span><button data-act="auto-end">${ui.autoEnd ? "On" : "Off"}</button></div>
            <div class="optrow"><span>Opening advisor</span><button data-act="tutorial-toggle">${ui.tutorial ? "On" : "Off"}</button></div>
            <p class="mini">When on, the advisor names the next step for the first 30 turns. Dismiss hides it for this game.</p>`
-        : `<p>Right-click selects a unit, city, tile, camp, or ruin. Right-click again cycles stacked units. Left-click a tile moves the selected unit.</p><p>Enter moves to the next unit or city that needs orders. When nothing needs orders, Enter ends the turn. In a panel, Enter confirms the default button.</p><p>On a touch screen, tap to select, then use Move and tap a destination.</p><p>N or Enter selects the next unit. F fortifies. S sleeps. A automates a worker. E sends a scout to explore. B founds a city. G toggles the hex grid. Space skips the selected unit. T opens the tech tree. Esc opens this menu. Drag pans the map. The wheel zooms.</p><p>Hold the pointer still for half a second to open the info pane.</p>`;
+        : `<p>Right-click selects a unit, city, tile, camp, or ruin. Right-click again cycles stacked units. Left-click a tile moves the selected unit. With no unit selected, left-click your unit to select it.</p><p>Enter moves to the next unit or city that needs orders. When nothing needs orders, Enter ends the turn. In a panel, Enter confirms the default button.</p><p>On a touch screen, tap to select, then use Move and tap a destination.</p><p>N or Enter selects the next unit. F fortifies. S sleeps. A automates a worker. E sends a scout to explore. B founds a city. G toggles the hex grid. Space skips the selected unit. T opens the tech tree. Esc opens this menu. Drag pans the map. The wheel zooms.</p><p>Hold the pointer still for half a second to open the info pane.</p>`;
   return `<div class="optpanel"><h2>Options</h2>
     <div class="tabs">
       <button data-act="opt-tab" data-id="audio" class="${tab === "audio" ? "on" : ""}">Audio</button>
@@ -1852,11 +1859,11 @@ function orderPrompt(g: Game, p: Player, decision: Decision | null) {
   if (!u) return lesson ? `<div class="orderprompt solo tutor"><div><b>Advisor</b><p>${esc(lesson)}</p>${explore}<button data-act="tutor-hide">Dismiss</button></div></div>` : "";
   const name = UNITS[u.kind]?.name ?? u.kind;
   const hint = lesson || (u.kind === "worker"
-    ? "Right-click selects. Left-click a tile moves the selected unit. Press A to automate."
+    ? "Right-click selects. Left-click a tile moves the selected unit. With no unit selected, left-click your unit to select it. Press A to automate."
     : u.kind === "settler"
-      ? "Right-click selects. Left-click a tile moves the selected unit. Found a city on open land."
+      ? "Right-click selects. Left-click a tile moves the selected unit. With no unit selected, left-click your unit to select it. Found a city on open land."
       : u.kind === "scout"
-        ? "Right-click selects. Left-click a tile moves the selected unit. Press E to explore."
+        ? "Right-click selects. Left-click a tile moves the selected unit. With no unit selected, left-click your unit to select it. Press E to explore."
         : "Right-click selects. Left-click a tile moves the selected unit. With no unit selected, left-click your unit to select it. Press F to fortify.");
   return `<div class="orderprompt ${lesson ? "tutor" : ""}"><img src="${unitArtUrl(artCulture(p), u.kind)}" alt=""><div><b>${lesson ? "Advisor" : esc(name)}</b><p>${esc(hint)}</p><p class="mini">S sleeps. Space skips this unit. Enter selects the next unit.</p>${explore}${lesson ? `<button data-act="tutor-hide">Dismiss</button>` : ""}</div></div>`;
 }
@@ -2092,7 +2099,10 @@ function act(name: string, t: HTMLElement) {
   else if (name === "rename") { toast(g, chooseName(g, p, id, (t.dataset.kind as "keep") || "keep")); maybeAdvance(); }
   else if (name === "craft") { const o = playerBy(g, id); if (o) toast(g, craftOp(g, p, o, t.dataset.kind || "")); }
   else if (name === "defend") toast(g, defend(g, p, id, t.dataset.kind || ""));
-  else if (name === "tech" || name === "order" || name === "creed" || name === "ledger" || name === "record" || name === "diplo" || name === "trade" || name === "faith" || name === "institutions" || name === "regime" || name === "saves" || name === "join" || name === "treasury" || name === "people" || name === "log") ui.screen = name as Screen;
+  else if (name === "tech" || name === "order" || name === "creed" || name === "ledger" || name === "record" || name === "diplo" || name === "trade" || name === "faith" || name === "institutions" || name === "regime" || name === "saves" || name === "join" || name === "treasury" || name === "people" || name === "log") {
+    if (name === "diplo" && ui.contact) ackContact(g);
+    ui.screen = name as Screen;
+  }
   else if (name === "log-filter") ui.logFilter = id === "mine" || id === "war" ? id : "all";
   else if (name === "volume") { cycleVolume(); }
   else if (name === "anim") { cycleAnim(); }
@@ -2106,7 +2116,7 @@ function act(name: string, t: HTMLElement) {
     if (id && !ui.dismissed.includes(id)) ui.dismissed.push(id);
   }
   else if (name === "opt-tab" || name === "music-toggle" || name === "anim-set" || name === "auto-end" || name === "exit-menu") titleAct(t);
-  else if (name === "taxrate") toast(g, setNationTax(p, Number(id)));
+  else if (name === "taxrate") { toast(g, setNationTax(p, Number(id))); refreshChip(g, p); }
   else if (name === "lever") toast(g, lever(p, (t.dataset.kind as InstId) || "church", (id as Lever) || "fund"));
   else if (name === "auto") toast(g, toggleAuto(p, (id as InstId) || "church"));
   else if (name === "proclaim") toast(g, proclaim(g, p, id));
@@ -2174,7 +2184,7 @@ function act(name: string, t: HTMLElement) {
   else if (name === "raid" && selectedUnit()) toast(g, doRaid(g, selectedUnit()!));
   else if (name === "pillage" && selectedUnit()) toast(g, doPillage(g, selectedUnit()!));
   else if (name === "embark" && selectedUnit()) toast(g, doEmbark(g, selectedUnit()!));
-  else if (name === "job" && selectedUnit()) toast(g, startJob(g, selectedUnit()!, id));
+  else if (name === "job" && selectedUnit()) { toast(g, startJob(g, selectedUnit()!, id)); refreshChip(g, p); }
   else if (name === "vice") toast(g, setVice(g, p, id as Player["order"]["vice"]));
   else if (name === "muster") toast(g, setMuster(g, p, id as Player["order"]["muster"]));
   else if (name === "favor") toast(g, buyFavor(g, p, id as "nobles"));
@@ -2193,6 +2203,7 @@ function act(name: string, t: HTMLElement) {
   else if (name === "serf") toast(g, setSerfdom(p, id === "on"));
   else if (name === "policy") {
     toast(g, adoptPolicy(g, p, id));
+    refreshChip(g, p);
     ui.policyHold = "";
   }
   else if (name === "research") {
@@ -2205,8 +2216,8 @@ function act(name: string, t: HTMLElement) {
   else if (name === "unmet") ui.unmetOpen = !ui.unmetOpen;
   else if (name === "quick-combat") { ui.quickCombat = !ui.quickCombat; try { localStorage.setItem("spoc-quick", ui.quickCombat ? "1" : "0"); } catch { /* ignore */ } }
   else if (name === "exit-menu") { ui.g = null; ui.screen = "none"; ui.menu = "main"; playMenuMusic(); }
-  else if (name === "ruin") toast(g, chooseRuin(g, p, id === "c" ? "c" : id === "b" ? "b" : "a"));
-  else if (name === "herd") toast(g, chooseHerd(g, p, id === "hunt"));
+  else if (name === "ruin") { chooseRuin(g, p, id === "c" ? "c" : id === "b" ? "b" : "a"); ui.dirty = true; }
+  else if (name === "herd") { chooseHerd(g, p, id === "hunt"); ui.dirty = true; }
   else if (name === "automate" && selectedUnit()?.kind === "worker") toggleAutomate(selectedUnit()!);
   else if (name === "tutor-hide") { ui.tutorHide = true; ui.dirty = true; }
   else if (name === "quick-anim") { setAnim(animPace() === "normal" ? "fast" : "normal"); }
@@ -2256,8 +2267,8 @@ function act(name: string, t: HTMLElement) {
     else if (camp) centerOn(ui.cam, camp.q, camp.r);
     ui.screen = "none";
   }
-  else if (name === "tax") toast(g, setTax(g, p, id as Player["tax"]));
-  else if (name === "stance") toast(g, setStance(g, p, id as Player["stance"]));
+  else if (name === "tax") { toast(g, setTax(g, p, id as Player["tax"])); refreshChip(g, p); }
+  else if (name === "stance") { toast(g, setStance(g, p, id as Player["stance"])); refreshChip(g, p); }
   else if (name === "borrow") toast(g, borrow(g, p));
   else if (name === "repay") toast(g, repay(g, p));
   else if (name === "war") {
@@ -2281,6 +2292,7 @@ function act(name: string, t: HTMLElement) {
     if (!city) return;
     const item: QueueItem = { kind: (t.dataset.kind as QueueItem["kind"]) || "unit", id };
     toast(g, name === "buy" ? buyItem(g, p, city, item) : enqueue(g, p, city, item));
+    refreshChip(g, p);
     play("build");
     if (city.queue.length) { ui.screen = "none"; maybeAdvance(); }
   } else if (name === "dequeue") {
@@ -2291,7 +2303,10 @@ function act(name: string, t: HTMLElement) {
   } else if (name === "cancel-route") cancelRoute(g, p, id);
   else if (name === "focus") {
     const city = g.cities.find((c) => c.id === ui.city);
-    if (city) city.focus = id as typeof city.focus;
+    if (city) {
+      city.focus = id as typeof city.focus;
+      refreshChip(g, p);
+    }
   }
 }
 
@@ -2376,6 +2391,7 @@ function foundNow(g: Game, unit: Unit) {
     ui.city = city.id;
   }
   toast(g, text);
+  refreshChip(g, human(g));
 }
 
 function toast(g: Game, text: string) {
@@ -2547,7 +2563,7 @@ void RESOURCES;
     ui.screen = screen;
     ui.dirty = true;
   },
-  playHuman() {
+  actHuman() {
     const g = ui.g;
     if (!g) return { error: "no game" };
     if (g.victory) return { turn: g.turn, victory: g.victory };
@@ -2617,15 +2633,26 @@ void RESOURCES;
     }
     ui.skip = [];
     ui.screen = "none";
-    if (!g.victory) {
-      try {
-        (g as Game & { chipNet?: number }).chipNet = forecast(g, p).net;
-        endHumanTurn(g);
-      }
-      catch (err) { return { error: err instanceof Error ? `${err.message}\n${err.stack ?? ""}` : String(err), turn: g.turn }; }
+    refreshChip(g, p);
+    return { turn: g.turn, chip: g.chipNet, gold: p.gold };
+  },
+  finishTurn() {
+    const g = ui.g;
+    if (!g) return { error: "no game" };
+    if (g.victory) return { turn: g.turn, victory: g.victory };
+    const p = human(g);
+    try {
+      endHumanTurn(g);
+    } catch (err) {
+      return { error: err instanceof Error ? `${err.message}\n${err.stack ?? ""}` : String(err), turn: g.turn };
     }
     ui.dirty = true;
     return { turn: g.turn, victory: g.victory, cities: citiesOf(g, p.id).length, gold: p.gold };
+  },
+  playHuman() {
+    const acted = (window as unknown as { __spoc: { actHuman: () => { error?: string; turn?: number; victory?: unknown } } }).__spoc.actHuman();
+    if (acted?.error || acted?.victory) return acted;
+    return (window as unknown as { __spoc: { finishTurn: () => unknown } }).__spoc.finishTurn();
   },
   found() {
     const g = ui.g;
@@ -2643,6 +2670,7 @@ void RESOURCES;
       centerOn(ui.cam, city.q, city.r);
     }
     ui.dirty = true;
+    refreshChip(g, human(g));
     return text;
   },
   succeed(by: string) {

@@ -447,6 +447,8 @@ export interface Game {
   earlyRaid?: boolean;
   incomeNet?: number;
   incomeDelta?: number;
+  /** Net gold shown on the chip after the last forecast. */
+  chipNet?: number;
   combats?: number;
   /** Shared international religious bodies. Not owned by any one realm. */
   churches: WorldChurch[];

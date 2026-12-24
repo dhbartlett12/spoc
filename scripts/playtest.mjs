@@ -42,8 +42,8 @@ await page.evaluate(() => window.__spoc.found());
 await page.waitForTimeout(200);
 const perf = await page.evaluate(() => window.__spoc.renderPerf());
 console.log(JSON.stringify({ render: perf }));
-if (!(perf.firstFrameMs > 0) || perf.firstFrameMs > 3000) errors.push(`first frame ${Math.round(perf.firstFrameMs)}ms, expected under 3000`);
-if (perf.worstChunkMs > 120) errors.push(`worst chunk paint ${Math.round(perf.worstChunkMs)}ms, expected under 120`);
+if (!(perf.firstFrameMs > 0) || perf.firstFrameMs > 600) errors.push(`first frame ${Math.round(perf.firstFrameMs)}ms, expected under 600`);
+if (perf.worstChunkMs > 80) errors.push(`worst chunk paint ${Math.round(perf.worstChunkMs)}ms, expected under 80`);
 const started = await page.evaluate(() => {
   const g = window.__spoc.game();
   return g ? { turn: g.turn, players: g.players.length, w: g.w } : null;
@@ -157,8 +157,8 @@ const render = await page.evaluate(() => window.__spoc.renderPerf());
 await browser.close();
 server.close();
 console.log(JSON.stringify({ eraLog, strip, last, slowest, render }));
-if (!(render.firstFrameMs > 0) || render.firstFrameMs > 3000) errors.push(`first frame ${Math.round(render.firstFrameMs)}ms, expected under 3000`);
-if (render.worstChunkMs > 120) errors.push(`worst chunk paint ${Math.round(render.worstChunkMs)}ms, expected under 120`);
+if (!(render.firstFrameMs > 0) || render.firstFrameMs > 600) errors.push(`first frame ${Math.round(render.firstFrameMs)}ms, expected under 600`);
+if (render.worstChunkMs > 80) errors.push(`worst chunk paint ${Math.round(render.worstChunkMs)}ms, expected under 80`);
 if (slowest >= 600) {
   console.error(`slowest turn ${slowest}ms`);
   process.exit(1);

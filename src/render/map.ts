@@ -339,8 +339,8 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
     const housed = g.cities.some((c) => c.q === military.q && c.r === military.r);
     const u = military;
     const spot = unitSpot(u, cam, w, h, now);
-    const ux = spot.x;
-    const uy = spot.y + (housed ? r * 0.72 : r * 0.16);
+    const ux = spot.x + (housed ? -r * 0.46 : 0);
+    const uy = spot.y + (housed ? r * 0.58 : r * 0.16);
     if (ux < -80 || uy < -80 || ux > w + 80 || uy > h + 80) continue;
     later.push({
       y: uy + 4,
@@ -403,7 +403,8 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
     const hgt = 64 * cam.z * 0.6;
     if (img) {
       const sheet = portraitFrame(img, gh.color, "death", 0, hgt);
-      ctx.drawImage(sheet, x - sheet.width / 2, y - sheet.height + 8 * cam.z + age * 10);
+      const scaleH = hgt / Math.max(1, sheet.height - 12);
+      ctx.drawImage(sheet, x - (sheet.width * scaleH) / 2, y - sheet.height * scaleH + 8 * cam.z + age * 10, sheet.width * scaleH, sheet.height * scaleH);
     }
     ctx.restore();
   }
@@ -521,14 +522,19 @@ function drawBanner(ctx: CanvasRenderingContext2D, g: Game, c: City, x: number, 
   const band = c.pop >= 13 ? 3 : c.pop >= 8 ? 2 : c.pop >= 4 ? 1 : 0;
   const tier = [0.92, 1.42, 2.08, 2.28][band];
   const wdt = hexW * tier * (c.capital ? 1.04 : 1);
-  const hgt = wdt * (196 / 220);
+  const ownerTribe = owner ? tribeOf(owner) : undefined;
+  const look = lookForce ?? lookOf(owner?.tribeId ?? "", ownerTribe?.sphere ?? "");
+  const era = eraBand(g.turn).id;
+  const img = citySprite(look, era, c.pop, color, c.capital, c.buildings, coastCity(g, c) || c.buildings.includes("harbor"));
+  const hgt = wdt * (img.height / Math.max(1, img.width));
+  const cityTop = y - hgt + hexW * 0.28;
   const q = c.queue[0];
   ctx.font = "600 14px Fraunces, Georgia, serif";
   const nameW = ctx.measureText(c.name).width;
   const bw = Math.max(108, nameW + 52);
   const bh = 32;
   const bx = Math.round(x - bw / 2);
-  const by = Math.round(y - hgt - bh - 10);
+  const by = Math.round(cityTop - bh - 8);
   ctx.fillStyle = color;
   ctx.fillRect(bx, by, bw, bh);
   ctx.fillStyle = "rgba(18, 16, 12, 0.55)";
@@ -713,7 +719,10 @@ function drawUnit(ctx: CanvasRenderingContext2D, g: Game, u: Unit, x: number, y:
   ctx.shadowOffsetY = 1.2 * z;
   if (img && !medieval) {
     const sheet = portraitFrame(img, col, pose, frame, hgt);
-    ctx.drawImage(sheet, x - sheet.width / 2, y - sheet.height + 10 * z + bob);
+    const scaleH = hgt / Math.max(1, sheet.height - 12);
+    const dw = sheet.width * scaleH;
+    const dh = sheet.height * scaleH;
+    ctx.drawImage(sheet, x - dw / 2, y - dh + 10 * z + bob, dw, dh);
   } else {
     const sheet = unitSprite(u.kind, col, frame, pose, medieval ? "medieval" : "ancient");
     ctx.drawImage(sheet, x - 11 * z * scale, y - 22 * z * scale + bob, 22 * z * scale, 24 * z * scale);
@@ -1340,6 +1349,19 @@ function drawRivers(ctx: CanvasRenderingContext2D, g: Game, you: Player, cam: Ca
 
 let miniKey = "";
 let miniCanvas: HTMLCanvasElement | null = null;
+let miniBoundsCache: { minX: number; minY: number; maxX: number; maxY: number } | null = null;
+
+function miniRevealCount(you: Player) {
+  let seen = 0;
+  for (let i = 0; i < you.vis.length; i++) if (you.vis[i]) seen += 1;
+  return seen;
+}
+
+function miniUnitStamp(g: Game) {
+  let s = 0;
+  for (const u of g.units) s = (s + u.q * 73856093 + u.r * 19349663 + u.hp) | 0;
+  return s;
+}
 
 function miniBounds(g: Game, you: Player) {
   let minX = Infinity;
@@ -1371,7 +1393,13 @@ function miniBounds(g: Game, you: Player) {
 
 export function drawMinimap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, viewW: number, viewH: number) {
   const you = human(g);
-  const bounds = miniBounds(g, you);
+  const seen = miniRevealCount(you);
+  const stamp = `${g.seed}:${g.turn}:${seen}:${g.cities.length}:${miniUnitStamp(g)}`;
+  if (stamp !== miniKey || !miniBoundsCache) {
+    miniBoundsCache = miniBounds(g, you);
+    miniKey = "";
+  }
+  const bounds = miniBoundsCache;
   const aspect = Math.max(0.7, (bounds.maxX - bounds.minX) / Math.max(1, bounds.maxY - bounds.minY));
   const fitH = 148;
   const fitW = Math.max(120, Math.round(fitH * aspect));
@@ -1384,9 +1412,7 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, vi
   }
   const w = ctx.canvas.width;
   const h = ctx.canvas.height;
-  let seen = 0;
-  for (let i = 0; i < you.vis.length; i++) if (you.vis[i]) seen += 1;
-  const key = `${g.turn}:${seen}:${g.cities.length}:${g.units.length}:${you.vis.join("")}:${w}x${h}:${Math.round(bounds.minX)}:${Math.round(bounds.minY)}`;
+  const key = `${stamp}:${w}x${h}`;
   if (!miniCanvas || miniKey !== key) {
     miniCanvas = document.createElement("canvas");
     miniCanvas.width = w;

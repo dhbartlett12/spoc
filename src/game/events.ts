@@ -103,6 +103,7 @@ export function chooseRuin(g: Game, p: Player, which: "a" | "b" | "c") {
   if (!pick) return "No ruin reward is waiting.";
   const tile = g.tiles.find((t) => t.q === pick.q && t.r === pick.r);
   g.ruinPick = null;
+  dropNotes(g, "Ruin found.");
   if (!tile) return "The ruin is gone.";
   const kind = which === "c" ? (pick.c ?? "unit") : which === "b" ? pick.b : pick.a;
   grant(g, p, tile, kind);
@@ -177,10 +178,15 @@ export function offerHerd(g: Game, p: Player) {
   note(g, `A herd is spotted near ${city.name}.`, "info", true);
 }
 
+function dropNotes(g: Game, prefix: string) {
+  g.log = g.log.filter((line) => !line.text.startsWith(prefix));
+}
+
 export function chooseHerd(g: Game, p: Player, hunt: boolean) {
   const pick = g.herdPick;
   g.herdPick = null;
   if (!pick) return "No herd is waiting.";
+  dropNotes(g, "A herd is spotted near ");
   if (!hunt) {
     note(g, `The herd near ${pick.city} was left alone.`, "info", true);
     return "The herd was left alone.";

@@ -47,16 +47,29 @@ Terrain is painted as one blended ground, with no hex outlines unless the Grid b
 
 ## Controls
 
+- Left click moves the selected unit. With no unit selected, left-click your unit to select it.
 - Right click selects a unit, city, tile, camp, or ruin. Right click again cycles a stack.
-- Left click moves the selected unit.
 - Enter moves to the next unit or city that needs orders. When nothing needs orders, Enter ends the turn.
-- B founds a city with the selected Settler. A automates a Worker. F fortifies. S sleeps. Space skips.
-- G toggles the hex grid. T opens research. Esc opens the menu. Drag pans. The wheel zooms.
+- F fortifies the selected unit.
+- S sleeps the selected unit.
+- Space skips the selected unit.
+- E sends the selected scout to explore. It heads for the nearest known ruin or village, then the fog.
+- A automates the selected Worker.
+- B founds a city with the selected Settler.
+- G toggles the hex grid.
+- T opens research. Esc opens the menu. Drag pans. The wheel zooms. Click or drag the minimap to pan.
 - Greyed controls say what they require.
+
+## Victory
+
+- Domination: hold every original capital.
+- Science: finish the Continuity Thesis and the Continuity Engine. The Engine needs the modern age.
+- Score: the game ends after turn 300. The score counts years sovereign, people, and identity. A purpose held for 20 turns also ends the game on score.
+- Defeat: your starting people are gone, by destruction or by full assimilation.
 
 ## Credits
 
-Original art, interface icons, map sprites, and interface sounds were made for SPOC. Fonts are Fraunces and Source Sans 3, both under the SIL Open Font License. Music is public domain or CC0. Track credits are in `public/music/CREDITS.md` and `public/music/credits.json`.
+Original art, interface icons, map sprites, city drawings, unit figures, and interface sounds were made for SPOC. Fonts are Fraunces and Source Sans 3, both under the SIL Open Font License. Music is public domain or CC0. Track titles, performers, sources, and license notes are in `public/music/CREDITS.md` and `public/music/credits.json`.
 
 ## How a turn feels
 

@@ -29,7 +29,19 @@ const focused = await page.evaluate(() => ({ id: document.activeElement?.id ?? "
 if (focused.id !== "seed") errors.push(`seed field focus after one click was ${focused.id || "none"}`);
 if (!focused.value.endsWith("z")) errors.push(`seed field did not take typed text after one click: ${focused.value}`);
 
-const seeds = ["play", "ledger", "fortseed"];
+const seeds = ["checker2", "play", "alpha", "ledger", "fortseed"];
+const required = {
+  checker2: [49],
+  play: [18, 55, 67],
+  alpha: [10, 92, 120],
+};
+const seenRequired = new Set();
+
+function chipNumber(text) {
+  const n = Number(String(text ?? "").replace("+", "").trim());
+  return Number.isFinite(n) ? n : null;
+}
+
 for (const seed of seeds) {
   await page.evaluate((s) => window.__spoc.begin("franks", s, "normal"), seed);
   await page.waitForTimeout(150);
@@ -49,26 +61,45 @@ for (const seed of seeds) {
     const before = await page.evaluate(() => {
       const g = window.__spoc.game();
       const p = g.players.find((x) => x.id === g.humanId);
-      return { turn: g.turn, gold: p.gold, done: !!g.victory };
+      return { turn: g.turn, gold: p.gold, done: !!g.victory, cities: g.cities.filter((c) => c.ownerId === g.humanId).length, tax: p.tax };
     });
     if (before.done) break;
-    const step = await page.evaluate(() => window.__spoc.playHuman());
+    const step = await page.evaluate(() => window.__spoc.actHuman());
     if (step?.error) { errors.push(`${seed}: ${step.error}`); break; }
+    await page.waitForTimeout(40);
+    const seen = await page.evaluate(() => {
+      const g = window.__spoc.game();
+      const chip = document.querySelector(".topbar .ychip small")?.textContent ?? "";
+      return { turn: g.turn, chip, stored: g.chipNet, cities: g.cities.filter((c) => c.ownerId === g.humanId).length, tax: g.players.find((x) => x.id === g.humanId).tax };
+    });
+    const shown = chipNumber(seen.chip);
+    if (shown == null) errors.push(`${seed} turn ${before.turn}: gold chip was not visible`);
+    const ended = await page.evaluate(() => window.__spoc.finishTurn());
+    if (ended?.error) { errors.push(`${seed}: ${ended.error}`); break; }
     const after = await page.evaluate(() => {
       const g = window.__spoc.game();
       const p = g.players.find((x) => x.id === g.humanId);
       const log = g.log.filter((line) => line.turn >= g.turn - 1).map((line) => line.text).join(" | ");
-      return { turn: g.turn, gold: p.gold, net: g.incomeNet, delta: g.incomeDelta, chip: g.chipNet, log };
+      return { turn: g.turn, gold: p.gold, net: g.incomeNet, delta: g.incomeDelta, log };
     });
     const applied = after.delta;
-    const forecast = after.chip ?? after.net;
-    if (forecast !== applied && !(after.gold === 0 && applied < forecast)) {
+    if (shown !== applied && !(after.gold === 0 && applied < shown)) {
       const eventGold = [...after.log.matchAll(/([+-]\d+) gold|Half the cost returned|tribute not paid/g)].length;
       const cause = eventGold ? after.log : "no gold event in the log";
-      if (!eventGold) errors.push(`${seed} turn ${before.turn}: chip ${forecast} != applied ${applied}. net ${after.net}. cause: ${cause}`);
-      else console.log(`${seed} turn ${before.turn}: chip ${forecast} != applied ${applied}. cause: ${cause}`);
+      if (!eventGold) errors.push(`${seed} turn ${before.turn}: chip ${shown} != applied ${applied}. net ${after.net}. cities ${before.cities}->${seen.cities}. tax ${before.tax}->${seen.tax}. cause: ${cause}`);
+      else console.log(`${seed} turn ${before.turn}: chip ${shown} != applied ${applied}. cause: ${cause}`);
       if (errors.length > 12) break;
     }
+    if ((required[seed] ?? []).includes(before.turn)) {
+      seenRequired.add(`${seed}:${before.turn}`);
+      console.log(`${seed} turn ${before.turn}: chip ${shown} applied ${applied} cities ${before.cities}->${seen.cities} tax ${before.tax}->${seen.tax}`);
+    }
+  }
+}
+
+for (const [seed, turns] of Object.entries(required)) {
+  for (const turn of turns) {
+    if (!seenRequired.has(`${seed}:${turn}`)) errors.push(`ledger did not check ${seed} turn ${turn}`);
   }
 }
 
