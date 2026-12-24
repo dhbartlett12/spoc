@@ -64,6 +64,10 @@ for (const seed of seeds) {
       return { turn: g.turn, gold: p.gold, done: !!g.victory, cities: g.cities.filter((c) => c.ownerId === g.humanId).length, tax: p.tax };
     });
     if (before.done) break;
+    await page.waitForTimeout(40);
+    const start = await page.evaluate(() => ({ chip: document.querySelector(".topbar .ychip small")?.textContent ?? "", fresh: window.__spoc.forecastNet() }));
+    const startShown = chipNumber(start.chip);
+    if (startShown !== start.fresh) errors.push(`${seed} turn ${before.turn}: chip at turn start ${startShown} != forecast ${start.fresh}`);
     const step = await page.evaluate(() => window.__spoc.actHuman());
     if (step?.error) { errors.push(`${seed}: ${step.error}`); break; }
     await page.waitForTimeout(40);

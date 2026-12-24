@@ -598,7 +598,7 @@ function paint(root: HTMLElement) {
   const tech = p.research ? TECH_BY[p.research] : null;
   const turns = researchTurns(g, p);
   const pending = nextContact(g, p);
-  if (pending && !ui.contact) {
+  if (pending && !ui.contact && ui.screen !== "diplo") {
     ui.contact = pending.name;
     ui.contactKey = pending.key;
   }
@@ -642,7 +642,7 @@ function paint(root: HTMLElement) {
     </div>
     ${ui.banner && ui.banner !== "closed" ? `<div class="moment"><b>${esc(ui.banner)}</b><button data-act="banner-close">Close</button></div>` : ""}
     ${(() => { objectiveLine(g, p); const clerkText = g.victory || decision ? "" : clerk(g, p); const hide = ui.screen === "none" ? "" : "hide"; return clerkText ? `<div class="clerk ${hide}">${esc(clerkText)}</div>` : ""; })()}
-    ${!ui.war && !g.ruinPick && !g.herdPick && ui.contact ? `<div class="warask contactask"><b>First contact with ${esc(ui.contact)}.</b><p>Open Foreign to review relations and diplomacy.</p><button data-act="diplo">Open diplomacy</button> <button data-act="contact-close">Close</button></div>` : ""}
+    ${!ui.war && !g.ruinPick && !g.herdPick && ui.contact && ui.screen !== "diplo" ? `<div class="warask contactask"><b>First contact with ${esc(ui.contact)}.</b><p>Open Foreign to review relations and diplomacy.</p><button data-act="diplo">Open diplomacy</button> <button data-act="contact-close">Close</button></div>` : ""}
     ${ui.war ? `<div class="warask"><b>Declare war on ${esc(civName(playerBy(g, ui.war.ownerId) ?? p))}?</b><p>This breaks your treaties. True legitimacy −8. Consent −6. Opinion falls by 35 for you and 55 for them.${ui.war.q >= 0 ? " The attack happens when you confirm." : ""}</p><button data-act="war-yes">${ui.war.q >= 0 ? "Declare and attack" : "Declare war"}</button> <button data-act="war-no">Stand down</button></div>` : !ui.war && g.ruinPick ? `<div class="ruinask"><b>Ruin found.</b><p>Choose one reward.</p><button data-act="ruin" data-id="a">Take gold</button> <button data-act="ruin" data-id="b">Take science</button> <button data-act="ruin" data-id="c">Take a warrior</button></div>` : !ui.war && g.herdPick ? `<div class="ruinask herdask"><b>A herd is spotted near ${esc(g.herdPick.city)}.</b><p>Send hunters: +20 food. A worker, if you have one, is busy for 2 turns. Or ignore the herd.</p><button data-act="herd" data-id="hunt">Send hunters</button> <button data-act="herd" data-id="ignore">Ignore</button></div>` : (() => { const offer = (g.offers ?? []).find((o) => o.toId === p.id); return offer ? `<div class="warask"><b>${esc(offer.text)}</b><button data-act="accept" data-id="${offer.id}">Accept</button> <button data-act="reject" data-id="${offer.id}">Refuse</button></div>` : ""; })()}
     ${g.victory ? endScreen(g, p) : ""}
     <div class="advisors ${ui.screen === "city" ? "hide" : ""}">
@@ -2457,6 +2457,7 @@ function end() {
   ui.ack = "";
   const err = writeAutosave(g);
   if (err) g.log.push({ turn: g.turn, text: err, kind: "bad", toast: false });
+  refreshChip(g, human(g));
   const next = nextDecision(g, human(g), guideSkip());
   if (next) focusDecision(next);
 }
@@ -2646,8 +2647,12 @@ void RESOURCES;
     } catch (err) {
       return { error: err instanceof Error ? `${err.message}\n${err.stack ?? ""}` : String(err), turn: g.turn };
     }
-    ui.dirty = true;
+    refreshChip(g, p);
     return { turn: g.turn, victory: g.victory, cities: citiesOf(g, p.id).length, gold: p.gold };
+  },
+  forecastNet() {
+    const g = ui.g;
+    return g ? Math.round(forecast(g, human(g)).net) : null;
   },
   playHuman() {
     const acted = (window as unknown as { __spoc: { actHuman: () => { error?: string; turn?: number; victory?: unknown } } }).__spoc.actHuman();

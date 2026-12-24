@@ -236,7 +236,7 @@ export function pathOutline(root: string): { title: string; note: string }[] {
     return [
       { title: "Folk rite", note: "Slavic or highland household practice." },
       { title: "Early Christianity", note: "An early Christian church." },
-      { title: "Orthodoxy", note: "The church stands with the prince." },
+      { title: "Orthodoxy", note: "The church supports the ruler." },
     ];
   }
   if (family === "indic") {

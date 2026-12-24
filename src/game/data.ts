@@ -457,7 +457,7 @@ export const CIVS: CivDef[] = [
     traits: [
       { id: "mandate", name: "Mandate of Heaven", text: "If legitimacy stays low, the mandate is judged failed. The dynasty renews in scandal: unrest, a thinner treasury, decadence cut down." },
       { id: "exams", name: "Examination elite", text: "Each library adds science and subtracts military production." },
-      { id: "steppe", name: "Steppe pressure", text: "On a timer, the grassland asks for tribute. Pay, or lose legitimacy and quiet on the frontier." },
+      { id: "steppe", name: "Steppe pressure", text: "On a timer, steppe nomads demand tribute. Pay, or lose legitimacy and quiet on the frontier." },
     ],
     cities: ["Luoyang", "Chang'an", "Kaifeng", "Chengdu", "Yangzhou", "Taiyuan", "Xiangyang", "Jingzhou", "Hangzhou", "Ye"],
     play: "Low legitimacy can fail the mandate. Libraries add science and reduce military production. Steppe tribute is due on a timer.",
