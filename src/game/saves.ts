@@ -226,6 +226,21 @@ export function migrateGame(raw: unknown): Game | null {
   g.quests ??= [];
   g.ruinPick ??= null;
   g.demands ??= [];
+  g.contacts ??= [];
+  g.contactAck ??= [];
+  if (!g.contacts.length) {
+    const seen = new Set<string>();
+    for (const p of g.players) {
+      for (const id of p.met ?? []) {
+        const key = p.id < id ? `${p.id}|${id}` : `${id}|${p.id}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        g.contacts.push({ key, a: p.id, b: id, turn: g.turn });
+        const other = g.players.find((o) => o.id === id);
+        if (p.isHuman || other?.isHuman) g.contactAck.push(key);
+      }
+    }
+  }
   g.earlyRaid ??= false;
   if (!Array.isArray(g.churches) || g.churches.length === 0) g.churches = freshChurches();
   for (const church of g.churches) {

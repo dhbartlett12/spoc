@@ -340,14 +340,14 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
     const u = military;
     const spot = unitSpot(u, cam, w, h, now);
     const ux = spot.x;
-    const uy = spot.y + (housed ? r * 0.46 : r * 0.16);
+    const uy = spot.y + (housed ? r * 0.72 : r * 0.16);
     if (ux < -80 || uy < -80 || ux > w + 80 || uy > h + 80) continue;
     later.push({
       y: uy + 4,
       draw: () => {
         drawUnit(ctx, g, u, ux, uy, cam.z, opts.selected === u.id || extras.some((o) => o.id === opts.selected), opts.pulse, now);
         const civilian = extras.find((o) => (UNITS[o.kind]?.str ?? 0) <= 0);
-        if (civilian) drawUnit(ctx, g, civilian, ux + 16 * cam.z, uy + 6 * cam.z, cam.z * 0.92, opts.selected === civilian.id, opts.pulse, now);
+        if (civilian) drawUnit(ctx, g, civilian, ux + 22 * cam.z, uy + 8 * cam.z, cam.z * 0.92, opts.selected === civilian.id, opts.pulse, now);
       },
     });
   }
@@ -682,10 +682,9 @@ function drawUnit(ctx: CanvasRenderingContext2D, g: Game, u: Unit, x: number, y:
   const pose = flashed ? "hit" : striking ? "attack" : hop ? "walk" : u.fortify > 0 ? "fortify" : u.kind === "settler" && liveSettle(now) ? "found" : "idle";
   const frame = pace === "off" ? 0 : Math.floor(pulse * (pace === "fast" ? 3 : 1.4)) % 2;
   const bob = pace === "off" ? 0 : Math.sin(pulse * (hop ? 10 : 3) + u.q) * (hop ? 3.2 : 1.6) * z;
-  const military = (UNITS[u.kind]?.cls ?? "civilian") !== "civilian";
-  const scale = military ? 1.3 : 1;
+  const scale = 1.5;
   const hexH = 64 * z;
-  const hgt = hexH * 0.34 * scale;
+  const hgt = hexH * 0.6;
   ctx.fillStyle = "rgba(0,0,0,0.35)";
   ctx.beginPath();
   ctx.ellipse(x, y + 6 * z, 12 * z * scale, 4.2 * z * scale, 0, 0, Math.PI * 2);
@@ -1342,25 +1341,40 @@ function drawRivers(ctx: CanvasRenderingContext2D, g: Game, you: Player, cam: Ca
 let miniKey = "";
 let miniCanvas: HTMLCanvasElement | null = null;
 
-export function drawMinimap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, viewW: number, viewH: number) {
-  let minX0 = Infinity;
-  let minY0 = Infinity;
-  let maxX0 = -Infinity;
-  let maxY0 = -Infinity;
+function miniBounds(g: Game, you: Player) {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  let any = false;
   for (const t of g.tiles) {
+    if ((you.vis[t.i] ?? 0) < 1) continue;
     const p = hexToPixel(t.q, t.r);
-    if (p.x < minX0) minX0 = p.x;
-    if (p.y < minY0) minY0 = p.y;
-    if (p.x > maxX0) maxX0 = p.x;
-    if (p.y > maxY0) maxY0 = p.y;
+    minX = Math.min(minX, p.x);
+    minY = Math.min(minY, p.y);
+    maxX = Math.max(maxX, p.x);
+    maxY = Math.max(maxY, p.y);
+    any = true;
   }
-  minX0 -= HEX_SIZE;
-  minY0 -= HEX_SIZE;
-  maxX0 += HEX_SIZE;
-  maxY0 += HEX_SIZE;
-  const aspect = Math.max(0.4, (maxX0 - minX0) / Math.max(1, maxY0 - minY0));
+  if (!any) {
+    for (const t of g.tiles) {
+      const p = hexToPixel(t.q, t.r);
+      minX = Math.min(minX, p.x);
+      minY = Math.min(minY, p.y);
+      maxX = Math.max(maxX, p.x);
+      maxY = Math.max(maxY, p.y);
+    }
+  }
+  const margin = HEX_SIZE * 3;
+  return { minX: minX - margin, minY: minY - margin, maxX: maxX + margin, maxY: maxY + margin };
+}
+
+export function drawMinimap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, viewW: number, viewH: number) {
+  const you = human(g);
+  const bounds = miniBounds(g, you);
+  const aspect = Math.max(0.7, (bounds.maxX - bounds.minX) / Math.max(1, bounds.maxY - bounds.minY));
   const fitH = 148;
-  const fitW = Math.max(96, Math.round(fitH * aspect));
+  const fitW = Math.max(120, Math.round(fitH * aspect));
   if (ctx.canvas.width !== fitW || ctx.canvas.height !== fitH) {
     ctx.canvas.width = fitW;
     ctx.canvas.height = fitH;
@@ -1370,76 +1384,63 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, vi
   }
   const w = ctx.canvas.width;
   const h = ctx.canvas.height;
-  const you = human(g);
   let seen = 0;
   for (let i = 0; i < you.vis.length; i++) if (you.vis[i]) seen += 1;
-  const key = `${g.turn}:${seen}:${g.cities.length}:${g.units.length}:${you.vis.join("")}:${w}x${h}`;
+  const key = `${g.turn}:${seen}:${g.cities.length}:${g.units.length}:${you.vis.join("")}:${w}x${h}:${Math.round(bounds.minX)}:${Math.round(bounds.minY)}`;
   if (!miniCanvas || miniKey !== key) {
     miniCanvas = document.createElement("canvas");
     miniCanvas.width = w;
     miniCanvas.height = h;
     const m = miniCanvas.getContext("2d")!;
-    m.fillStyle = "#0c1418";
+    m.fillStyle = "#10160f";
     m.fillRect(0, 0, w, h);
-    const minX = minX0;
-    const minY = minY0;
-    const maxX = maxX0;
-    const maxY = maxY0;
-    const pad = 3;
-    const sc = Math.min((w - pad * 2) / Math.max(1, maxX - minX), (h - pad * 2) / Math.max(1, maxY - minY));
-    const cell = Math.max(2, Math.ceil(sc * HEX_SIZE * 1.7));
+    const pad = 4;
+    const sc = Math.min((w - pad * 2) / Math.max(1, bounds.maxX - bounds.minX), (h - pad * 2) / Math.max(1, bounds.maxY - bounds.minY));
+    const cell = Math.max(3, Math.ceil(sc * HEX_SIZE * 1.85));
+    const plot = (q: number, r: number) => {
+      const p = hexToPixel(q, r);
+      return { x: pad + (p.x - bounds.minX) * sc, y: pad + (p.y - bounds.minY) * sc };
+    };
     for (const t of g.tiles) {
-      const p = hexToPixel(t.q, t.r);
       const vis = you.vis[t.i] ?? 0;
-      const x = pad + (p.x - HEX_SIZE * 0.85 - minX) * sc;
-      const y = pad + (p.y - HEX_SIZE * 0.85 - minY) * sc;
       if (vis < 1) continue;
+      const atp = plot(t.q, t.r);
       if (t.elev === "mountain") m.fillStyle = "#9aa0aa";
       else if (t.feature === "forest" || t.feature === "jungle") m.fillStyle = "#2f6b32";
-      else m.fillStyle = TERRAIN_TINT[t.terrain] ?? "#666";
-      m.globalAlpha = vis >= 2 ? 1 : 0.45;
-      m.fillRect(x, y, cell, cell);
+      else m.fillStyle = TERRAIN_TINT[t.terrain] ?? "#6ea34a";
+      m.globalAlpha = vis >= 2 ? 1 : 0.55;
+      m.fillRect(atp.x - cell / 2, atp.y - cell / 2, cell, cell);
       m.globalAlpha = 1;
-      if (t.ownerId && t.ownerId !== "barb") {
-        const owner = g.players.find((pl) => pl.id === t.ownerId);
-        if (owner) {
-          m.fillStyle = ownerColor(owner);
-          m.globalAlpha = vis >= 2 ? 0.45 : 0.22;
-          m.fillRect(x, y, cell, Math.max(1, cell * 0.28));
-          m.globalAlpha = 1;
-        }
-      }
     }
     for (const c of g.cities) {
       const tile = at(g, c.q, c.r);
-      const vis = tile ? (you.vis[tile.i] ?? 0) : 0;
-      if (!tile || vis < 1) continue;
+      if (!tile || (you.vis[tile.i] ?? 0) < 1) continue;
       const owner = g.players.find((pl) => pl.id === c.ownerId);
-      const p = hexToPixel(c.q, c.r);
-      m.globalAlpha = vis >= 2 ? 1 : 0.5;
-      m.fillStyle = owner ? ownerColor(owner) : "#fff";
+      const atp = plot(c.q, c.r);
+      m.fillStyle = owner ? ownerColor(owner) : "#f4ead7";
       m.beginPath();
-      m.arc(pad + (p.x - HEX_SIZE * 0.85 - minX) * sc + cell / 2, pad + (p.y - HEX_SIZE * 0.85 - minY) * sc + cell / 2, Math.max(2.5, cell * 0.7), 0, Math.PI * 2);
+      m.arc(atp.x, atp.y, Math.max(3.2, cell * 0.55), 0, Math.PI * 2);
       m.fill();
-      m.strokeStyle = "#f6f1e4";
-      m.lineWidth = 1;
+      m.strokeStyle = "#fff8ea";
+      m.lineWidth = 1.2;
       m.stroke();
-      m.globalAlpha = 1;
     }
     for (const u of g.units) {
       const tile = at(g, u.q, u.r);
       if (!tile || (you.vis[tile.i] ?? 0) < 2) continue;
-      if (u.ownerId !== you.id && (you.vis[tile.i] ?? 0) < 2) continue;
       const owner = g.players.find((pl) => pl.id === u.ownerId);
-      const p = hexToPixel(u.q, u.r);
-      m.fillStyle = owner ? ownerColor(owner) : "#c4b49a";
-      m.fillRect(pad + (p.x - HEX_SIZE * 0.85 - minX) * sc + cell * 0.3, pad + (p.y - HEX_SIZE * 0.85 - minY) * sc + cell * 0.3, Math.max(2, cell * 0.35), Math.max(2, cell * 0.35));
+      const atp = plot(u.q, u.r);
+      m.fillStyle = u.ownerId === "barb" ? "#6b5344" : owner ? ownerColor(owner) : "#f4ead7";
+      m.beginPath();
+      m.arc(atp.x, atp.y, Math.max(1.6, cell * 0.28), 0, Math.PI * 2);
+      m.fill();
     }
     miniKey = key;
-    (miniCanvas as HTMLCanvasElement & { sc?: number; minX?: number; minY?: number; pad?: number }).sc = sc;
-    (miniCanvas as HTMLCanvasElement & { minX?: number }).minX = minX;
-    (miniCanvas as HTMLCanvasElement & { minY?: number }).minY = minY;
-    (miniCanvas as HTMLCanvasElement & { pad?: number }).pad = pad;
+    const bag = miniCanvas as HTMLCanvasElement & { sc?: number; minX?: number; minY?: number; pad?: number };
+    bag.sc = sc;
+    bag.minX = bounds.minX;
+    bag.minY = bounds.minY;
+    bag.pad = pad;
   }
   ctx.drawImage(miniCanvas, 0, 0);
   const bag = miniCanvas as HTMLCanvasElement & { sc?: number; minX?: number; minY?: number; pad?: number };
@@ -1449,9 +1450,9 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, vi
   const pad = bag.pad ?? 4;
   const worldW = viewW / cam.z;
   const worldH = viewH / cam.z;
-  ctx.strokeStyle = "#f3ead6";
-  ctx.lineWidth = 1;
-  ctx.strokeRect(pad + (cam.x - worldW / 2 - HEX_SIZE * 0.85 - minX) * sc, pad + (cam.y - worldH / 2 - HEX_SIZE * 0.85 - minY) * sc, worldW * sc, worldH * sc);
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(pad + (cam.x - worldW / 2 - minX) * sc, pad + (cam.y - worldH / 2 - minY) * sc, worldW * sc, worldH * sc);
 }
 
 export function miniJump(cam: Cam, mini: HTMLCanvasElement, sx: number, sy: number) {
@@ -1464,8 +1465,8 @@ export function miniJump(cam: Cam, mini: HTMLCanvasElement, sx: number, sy: numb
   const rect = mini.getBoundingClientRect();
   const x = ((sx - rect.left) / Math.max(1, rect.width)) * mini.width;
   const y = ((sy - rect.top) / Math.max(1, rect.height)) * mini.height;
-  cam.x = (x - pad) / sc + minX + HEX_SIZE * 0.85;
-  cam.y = (y - pad) / sc + minY + HEX_SIZE * 0.85;
+  cam.x = (x - pad) / sc + minX;
+  cam.y = (y - pad) / sc + minY;
 }
 
 export function tileAtScreen(g: Game, cam: Cam, w: number, h: number, sx: number, sy: number) {

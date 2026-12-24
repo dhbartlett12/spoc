@@ -47,6 +47,8 @@ export function newGame(seedText: string, civId: string, size: "small" | "normal
     quests: [],
     ruinPick: null,
     demands: [],
+    contacts: [],
+    contactAck: [],
     churches: freshChurches(),
   };
   boot(g);

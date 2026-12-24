@@ -102,6 +102,33 @@ function warp(wx: number, wy: number): { x: number; y: number } {
   };
 }
 
+function blurMask(seed: Uint8Array, sw: number, sh: number, passes: number): Float32Array {
+  let cur = new Float32Array(seed.length);
+  for (let i = 0; i < seed.length; i++) cur[i] = seed[i];
+  const radius = 3;
+  for (let pass = 0; pass < passes; pass++) {
+    const next = new Float32Array(seed.length);
+    for (let y = 0; y < sh; y++) {
+      for (let x = 0; x < sw; x++) {
+        let sum = 0;
+        let n = 0;
+        for (let oy = -radius; oy <= radius; oy++) {
+          for (let ox = -radius; ox <= radius; ox++) {
+            const nx = x + ox;
+            const ny = y + oy;
+            if (nx < 0 || ny < 0 || nx >= sw || ny >= sh) continue;
+            sum += cur[ny * sw + nx];
+            n += 1;
+          }
+        }
+        next[y * sw + x] = sum / Math.max(1, n);
+      }
+    }
+    cur = next;
+  }
+  return cur;
+}
+
 function chamfer(seed: Uint8Array, sw: number, sh: number): Float32Array {
   const dist = new Float32Array(sw * sh);
   for (let i = 0; i < dist.length; i++) dist[i] = seed[i] ? 0 : 1e6;
@@ -169,6 +196,30 @@ function paintChunkGround(g: Game, you: Player, cq: number, cr: number): ChunkAr
       else land[i] = 1;
     }
   }
+  const softLand = blurMask(land, sw, sh, 3);
+  for (let i = 0; i < kind.length; i++) {
+    if (!seen[i]) continue;
+    const landish = softLand[i] >= 0.46;
+    if (landish === !!land[i]) continue;
+    const sx = i % sw;
+    const sy = (i / sw) | 0;
+    let pick = -1;
+    for (let oy = -4; oy <= 4 && pick < 0; oy++) {
+      for (let ox = -4; ox <= 4; ox++) {
+        const nx = sx + ox;
+        const ny = sy + oy;
+        if (nx < 0 || ny < 0 || nx >= sw || ny >= sh) continue;
+        const ni = ny * sw + nx;
+        if (!seen[ni]) continue;
+        if (landish && land[ni]) pick = ni;
+        if (!landish && water[ni]) pick = ni;
+      }
+    }
+    if (pick < 0) continue;
+    kind[i] = kind[pick];
+    land[i] = landish ? 1 : 0;
+    water[i] = landish ? 0 : 1;
+  }
   const distLand = chamfer(land, sw, sh);
   const distRevealed = chamfer(revealed, sw, sh);
   const distFog = chamfer(fog, sw, sh);
@@ -204,6 +255,34 @@ function paintChunkGround(g: Game, you: Player, cq: number, cr: number): ChunkAr
         const n = hash(sx * 19 + sy * 47 + kind[i] * 3);
         const d = Math.round((n - 0.5) * 8);
         rgb = [rgb[0] + d, rgb[1] + d, rgb[2] + d];
+        let mixR = 0;
+        let mixG = 0;
+        let mixB = 0;
+        let mixN = 0;
+        for (let oy = -2; oy <= 2; oy++) {
+          for (let ox = -2; ox <= 2; ox++) {
+            if (!ox && !oy) continue;
+            const nx = sx + ox;
+            const ny = sy + oy;
+            if (nx < 0 || ny < 0 || nx >= sw || ny >= sh) continue;
+            const ni = ny * sw + nx;
+            if (!seen[ni] || kind[ni] === kind[i] || water[ni]) continue;
+            const other = RGB[names[kind[ni]] ?? "fog"] ?? RGB.fog;
+            const wgt = 1 / (1 + Math.hypot(ox, oy));
+            mixR += other[0] * wgt;
+            mixG += other[1] * wgt;
+            mixB += other[2] * wgt;
+            mixN += wgt;
+          }
+        }
+        if (mixN) {
+          const t = Math.min(0.48, mixN * 0.16);
+          rgb = [
+            Math.round(rgb[0] * (1 - t) + (mixR / mixN) * t),
+            Math.round(rgb[1] * (1 - t) + (mixG / mixN) * t),
+            Math.round(rgb[2] * (1 - t) + (mixB / mixN) * t),
+          ];
+        }
         if (names[kind[i]] === "desert") {
           const dune = Math.sin(wx * 0.16 + Math.sin(wy * 0.05) * 2.2);
           if (dune > 0.78) rgb = [rgb[0] - 22, rgb[1] - 18, rgb[2] - 10];

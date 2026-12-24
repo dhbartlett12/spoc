@@ -22,6 +22,12 @@ npm run preview
 
 The build is written to `dist/`. Serve that folder with any static host.
 
+Typecheck the source, including a clean checkout:
+
+```bash
+npm test
+```
+
 A headless full-game check on the Normal map:
 
 ```bash

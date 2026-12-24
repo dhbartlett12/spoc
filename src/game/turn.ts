@@ -4,7 +4,7 @@ import { ensureEarlyContact, human, note, recomputeVision, updateAllContacts } f
 import { newGame } from "./setup";
 import { eraBand } from "./eras";
 import { checkEnd, mindOf } from "./nation";
-import { autoExplore, offerCampQuest, spawnNearCamp } from "./events";
+import { autoExplore, offerCampQuest, offerHerd, spawnNearCamp, wakeHerdWorkers } from "./events";
 import type { Game } from "./types";
 
 export { newGame };
@@ -26,6 +26,8 @@ export function endHumanTurn(g: Game) {
   g.offers = g.offers.filter((o) => o.expires > g.turn);
   if (!you.eliminated) {
     refreshPlayer(g, you);
+    wakeHerdWorkers(g, you);
+    offerHerd(g, you);
     autoExplore(g, you);
     for (const unit of g.units) {
       if (unit.ownerId === you.id && unit.kind === "worker" && unit.auto && unit.moves > 0) automateWorker(g, you, unit);

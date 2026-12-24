@@ -27,6 +27,8 @@ async function firstChoice() {
   return page.evaluate(() => {
     const ruin = document.querySelector(".ruinask button[data-act=ruin]");
     if (ruin) { ruin.click(); return "ruin"; }
+    const herd = document.querySelector(".herdask button[data-act=herd]");
+    if (herd) { herd.click(); return "herd"; }
     const contact = document.querySelector(".contactask button[data-act=contact-close]");
     if (contact) { contact.click(); return "contact"; }
     const refuse = document.querySelector(".warask button[data-act=reject], .warask button[data-act=war-no], .warask button[data-act=accept]");
@@ -54,7 +56,7 @@ for (let step = 0; step < 1600; step++) {
     const g = window.__spoc.game();
     const button = document.querySelector("button.enter")?.textContent ?? "";
     const prompt = document.querySelector(".clerk")?.textContent ?? "";
-    return { turn: g?.turn ?? 0, button, prompt, screenOpen: !!document.querySelector(".overlay, .cityhud, .warask, .ruinask, .contactask") };
+    return { turn: g?.turn ?? 0, button, prompt, screenOpen: !!document.querySelector(".overlay, .cityhud, .warask, .ruinask, .contactask, .herdask") };
   });
   if (state.turn >= 60) break;
   const acted = await firstChoice();

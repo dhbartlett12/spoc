@@ -1,5 +1,6 @@
 import { RULES, UNITS } from "./data";
 import { hexDist } from "./hex";
+import { makeRng } from "./rng";
 import { BARB, at, availableTechs, citiesOf, human, neighborsOf, note, playerBy, unitsOf } from "./model";
 import type { Game, Player, Tile, Unit } from "./types";
 
@@ -162,6 +163,46 @@ export function spawnNearCamp(g: Game) {
       note(g, `A barbarian camp is near ${home.name}.`, "war", true);
     }
   }
+}
+
+export function offerHerd(g: Game, p: Player) {
+  if (!p.isHuman || g.turn < 10 || g.turn % 10 !== 0 || g.herdPick || g.ruinPick) return;
+  const cities = citiesOf(g, p.id);
+  if (!cities.length) return;
+  const rng = makeRng((g.rng || 1) + g.turn * 17);
+  g.rng = rng.state();
+  if (rng.next() > 0.72) return;
+  const city = cities[Math.floor(rng.next() * cities.length)] ?? cities[0];
+  g.herdPick = { city: city.name };
+  note(g, `A herd is spotted near ${city.name}.`, "info", true);
+}
+
+export function chooseHerd(g: Game, p: Player, hunt: boolean) {
+  const pick = g.herdPick;
+  g.herdPick = null;
+  if (!pick) return "No herd is waiting.";
+  if (!hunt) {
+    note(g, `The herd near ${pick.city} was left alone.`, "info", true);
+    return "The herd was left alone.";
+  }
+  const city = citiesOf(g, p.id).find((c) => c.name === pick.city) ?? citiesOf(g, p.id)[0];
+  if (city) city.foodBox += 20;
+  const worker = unitsOf(g, p.id).find((u) => u.kind === "worker");
+  if (worker) {
+    worker.sleep = true;
+    worker.moves = 0;
+    g.herdBusyUntil = g.turn + 2;
+  }
+  note(g, worker ? `Hunters from ${pick.city} brought in 20 food. The worker is busy for 2 turns.` : `Hunters from ${pick.city} brought in 20 food.`, "good", true);
+  return "Hunters brought in 20 food.";
+}
+
+export function wakeHerdWorkers(g: Game, p: Player) {
+  if (!g.herdBusyUntil || g.turn < g.herdBusyUntil) return;
+  for (const worker of unitsOf(g, p.id)) {
+    if (worker.kind === "worker") worker.sleep = false;
+  }
+  g.herdBusyUntil = 0;
 }
 
 export function autoExplore(g: Game, p: Player) {

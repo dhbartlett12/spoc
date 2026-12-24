@@ -437,6 +437,12 @@ export interface Game {
   pending: PendingJoin[];
   quests?: { id: string; kind: "camp"; q: number; r: number; reward: number; text: string; done: boolean }[];
   ruinPick?: { q: number; r: number; a: "gold" | "map" | "science" | "unit"; b: "gold" | "map" | "science" | "unit"; c?: "gold" | "map" | "science" | "unit" } | null;
+  herdPick?: { city: string } | null;
+  herdBusyUntil?: number;
+  /** First-contact records. Each nation pair appears once. */
+  contacts?: { key: string; a: string; b: string; turn: number }[];
+  /** Pair keys whose first-contact prompt the player has already closed. */
+  contactAck?: string[];
   demands?: { fromId: string; toId: string; gold: number; state: "open" | "paid" | "refused"; turn?: number }[];
   earlyRaid?: boolean;
   incomeNet?: number;

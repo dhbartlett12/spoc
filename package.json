@@ -8,6 +8,8 @@
     "build": "tsc --noEmit && vite build && node scripts/bake.mjs",
     "preview": "vite preview --host 0.0.0.0 --port 4179",
     "sim": "tsx src/sim.ts",
+    "test": "tsc --noEmit",
+    "first-contact": "npm run build && node scripts/first-contact.mjs",
     "playtest": "npm run build && node scripts/playtest.mjs",
     "enter-drive": "npm run build && node scripts/enter-drive.mjs",
     "gold-ledger": "npm run build && node scripts/gold-ledger.mjs"

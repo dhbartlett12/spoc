@@ -1048,13 +1048,19 @@ function realmsTouch(g: Game, a: Player, b: Player, owned: Map<string, Tile[]>, 
   return false;
 }
 
+export function contactKey(a: string, b: string) {
+  return a < b ? `${a}|${b}` : `${b}|${a}`;
+}
+
 function markMet(g: Game, p: Player, o: Player) {
-  const fresh = !p.met.includes(o.id);
   if (!p.met.includes(o.id)) p.met.push(o.id);
   if (!o.met.includes(p.id)) o.met.push(p.id);
   p.opinion[o.id] = p.opinion[o.id] ?? 0;
   o.opinion[p.id] = o.opinion[p.id] ?? 0;
-  if (!fresh) return;
+  g.contacts ??= [];
+  const key = contactKey(p.id, o.id);
+  if (g.contacts.some((row) => row.key === key)) return;
+  g.contacts.push({ key, a: p.id, b: o.id, turn: g.turn });
   if (p.isHuman || o.isHuman) {
     const name = (p.isHuman ? o.stateName : p.stateName) || CIV_BY[p.isHuman ? o.civId : p.civId]?.name || "A neighbor";
     note(g, `First contact with ${name}. Open Foreign to review relations.`, "info", true);

@@ -44,7 +44,7 @@ import { BLDG_BY, BUILDINGS, CIV_BY, FEATURES, PANTHEONS, POLICIES, POLICY_BY, P
 import { automateWorker } from "./game/ai";
 import { nextDecision, type Decision } from "./game/guide";
 import { chooseCharter, chooseName } from "./game/incorporation";
-import { autoExplore, chooseRuin } from "./game/events";
+import { autoExplore, chooseHerd, chooseRuin } from "./game/events";
 import { legalJobs } from "./game/model";
 import { folkLabel, SPHERES, TRIBES, tribeOf } from "./game/peoples";
 import { craftOp, defend } from "./game/statecraft";
@@ -138,6 +138,7 @@ interface UI {
   dirty: boolean;
   seen: number;
   drag: { x: number; y: number; cx: number; cy: number; moved: boolean } | null;
+  miniDrag: boolean;
   confirm: { n: number; kind: "save" | "delete" } | null;
   note: string;
   skip: string[];
@@ -145,7 +146,7 @@ interface UI {
   size: "small" | "normal" | "large";
   war: { ownerId: string; q: number; r: number } | null;
   contact: string;
-  contactSeen: string;
+  contactKey: string;
   moveArm: boolean;
   menu: MenuPage;
   optTab: "audio" | "video" | "gameplay" | "controls";
@@ -193,6 +194,7 @@ const ui: UI = {
   dirty: true,
   seen: 0,
   drag: null,
+  miniDrag: false,
   confirm: null,
   note: "",
   skip: [],
@@ -200,7 +202,7 @@ const ui: UI = {
   size: "normal",
   war: null,
   contact: "",
-  contactSeen: "",
+  contactKey: "",
   moveArm: false,
   menu: "main",
   optTab: "audio",
@@ -336,7 +338,18 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
     ui.touch = e.pointerType === "touch";
     if (e.button === 0 || e.button === 1 || e.button === 2) ui.drag = { x: e.clientX, y: e.clientY, cx: ui.cam.x, cy: ui.cam.y, moved: false };
   });
+  root.addEventListener("pointerdown", (ev) => {
+    const mini = (ev.target as HTMLElement | null)?.closest("#minimap") as HTMLCanvasElement | null;
+    if (!mini || !ui.g) return;
+    ui.miniDrag = true;
+    miniJump(ui.cam, mini, ev.clientX, ev.clientY);
+  });
   addEventListener("pointermove", (e) => {
+    if (ui.miniDrag && ui.g) {
+      const mini = document.querySelector("#minimap") as HTMLCanvasElement | null;
+      if (mini) miniJump(ui.cam, mini, e.clientX, e.clientY);
+      return;
+    }
     if (!ui.drag) {
       if (!ui.g) return;
       const over = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
@@ -371,6 +384,7 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
   addEventListener("pointerup", () => {
     ui.panned = !!ui.drag?.moved;
     ui.drag = null;
+    ui.miniDrag = false;
   });
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
@@ -413,8 +427,8 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
           tech?.click();
           return;
         }
-        const modal = document.querySelector(".overlay, .cityhud, .warask, .ruinask, .contactask");
-        const primary = modal?.querySelector("button[data-act=policy]:not(.locked), button[data-act=research], button[data-act=suggest], button[data-act=ruin], button[data-act=defer], button.end") as HTMLButtonElement | null;
+        const modal = document.querySelector(".overlay, .cityhud, .warask, .ruinask, .contactask, .herdask");
+        const primary = modal?.querySelector("button[data-act=policy]:not(.locked), button[data-act=research], button[data-act=suggest], button[data-act=ruin], button[data-act=herd], button[data-act=defer], button.end") as HTMLButtonElement | null;
         if (primary) primary.click();
         else {
           ui.screen = "none";
@@ -422,10 +436,12 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
         }
         return;
       }
+      if (ui.g?.herdPick) {
+        (document.querySelector(".herdask button[data-act=herd]") as HTMLButtonElement | null)?.click();
+        return;
+      }
       if (ui.contact) {
-        const line = ui.g.log.find((item) => item.text.startsWith("First contact with "));
-        ui.contactSeen = line?.id ?? line?.text ?? "seen";
-        ui.contact = "";
+        ackContact(ui.g);
         ui.dirty = true;
         return;
       }
@@ -517,6 +533,27 @@ function guideSkip() {
   return { defer: ui.skip, crisis: ui.ack, policyHold: ui.policyHold };
 }
 
+function nextContact(g: Game, p: Player) {
+  const ack = g.contactAck ?? [];
+  for (const row of g.contacts ?? []) {
+    if (row.a !== p.id && row.b !== p.id) continue;
+    if (ack.includes(row.key)) continue;
+    const otherId = row.a === p.id ? row.b : row.a;
+    const other = playerBy(g, otherId);
+    const name = other?.stateName || (other ? CIV_BY[other.civId]?.name : "") || "A neighbor";
+    return { key: row.key, name };
+  }
+  return null;
+}
+
+function ackContact(g: Game) {
+  g.contactAck ??= [];
+  const key = ui.contactKey || nextContact(g, human(g))?.key;
+  if (key && !g.contactAck.includes(key)) g.contactAck.push(key);
+  ui.contact = "";
+  ui.contactKey = "";
+}
+
 function paint(root: HTMLElement) {
   let hud = root.querySelector("#hud") as HTMLElement | null;
   let modal = root.querySelector("#modal") as HTMLElement | null;
@@ -553,9 +590,10 @@ function paint(root: HTMLElement) {
   const host = hostOf(g, p);
   const tech = p.research ? TECH_BY[p.research] : null;
   const turns = researchTurns(g, p);
-  const contactLine = g.log.find((line) => line.text.startsWith("First contact with "));
-  if (contactLine && ui.contactSeen !== (contactLine.id ?? contactLine.text) && !ui.contact) {
-    ui.contact = contactLine.text.replace(/^First contact with /, "").replace(/\. Open Foreign.*$/, "");
+  const pending = nextContact(g, p);
+  if (pending && !ui.contact) {
+    ui.contact = pending.name;
+    ui.contactKey = pending.key;
   }
   const decision = ui.war || ui.contact ? { kind: "event" as const, id: ui.war?.ownerId ?? "contact", button: "Make a decision", prompt: "Make a decision.", advice: ui.contact ? "First contact is waiting." : "A war declaration is waiting." } : nextDecision(g, p, guideSkip());
   if (ui.screen === "none") speakPrompt(voiceLine(decision));
@@ -596,9 +634,9 @@ function paint(root: HTMLElement) {
       <button class="ychip" data-act="record" title="Victory progress">Victory</button>
     </div>
     ${ui.banner && ui.banner !== "closed" ? `<div class="moment"><b>${esc(ui.banner)}</b><button data-act="banner-close">Close</button></div>` : ""}
-    ${(() => { const goal = objectiveLine(g, p); const clerkText = g.victory ? "" : decision ? decision.prompt : clerk(g, p); const hide = ui.screen === "none" ? "" : "hide"; return `${clerkText ? `<div class="clerk ${hide}">${esc(clerkText)}</div>` : ""}${goal && !g.victory ? `<div class="goal ${hide}">${esc(goal)}</div>` : ""}`; })()}
-    ${!ui.war && !g.ruinPick && ui.contact ? `<div class="warask contactask"><b>First contact with ${esc(ui.contact)}.</b><p>Open Foreign to review relations and diplomacy.</p><button data-act="diplo">Open diplomacy</button> <button data-act="contact-close">Close</button></div>` : ""}
-    ${ui.war ? `<div class="warask"><b>Declare war on ${esc(civName(playerBy(g, ui.war.ownerId) ?? p))}?</b><p>This breaks your treaties. True legitimacy −8. Consent −6. Opinion falls by 35 for you and 55 for them.${ui.war.q >= 0 ? " The attack happens when you confirm." : ""}</p><button data-act="war-yes">${ui.war.q >= 0 ? "Declare and attack" : "Declare war"}</button> <button data-act="war-no">Stand down</button></div>` : !ui.war && g.ruinPick ? `<div class="ruinask"><b>Ruin found.</b><p>Choose one reward.</p><button data-act="ruin" data-id="a">Take gold</button> <button data-act="ruin" data-id="b">Take science</button> <button data-act="ruin" data-id="c">Take a warrior</button></div>` : (() => { const offer = (g.offers ?? []).find((o) => o.toId === p.id); return offer ? `<div class="warask"><b>${esc(offer.text)}</b><button data-act="accept" data-id="${offer.id}">Accept</button> <button data-act="reject" data-id="${offer.id}">Refuse</button></div>` : ""; })()}
+    ${(() => { objectiveLine(g, p); const clerkText = g.victory || decision ? "" : clerk(g, p); const hide = ui.screen === "none" ? "" : "hide"; return clerkText ? `<div class="clerk ${hide}">${esc(clerkText)}</div>` : ""; })()}
+    ${!ui.war && !g.ruinPick && !g.herdPick && ui.contact ? `<div class="warask contactask"><b>First contact with ${esc(ui.contact)}.</b><p>Open Foreign to review relations and diplomacy.</p><button data-act="diplo">Open diplomacy</button> <button data-act="contact-close">Close</button></div>` : ""}
+    ${ui.war ? `<div class="warask"><b>Declare war on ${esc(civName(playerBy(g, ui.war.ownerId) ?? p))}?</b><p>This breaks your treaties. True legitimacy −8. Consent −6. Opinion falls by 35 for you and 55 for them.${ui.war.q >= 0 ? " The attack happens when you confirm." : ""}</p><button data-act="war-yes">${ui.war.q >= 0 ? "Declare and attack" : "Declare war"}</button> <button data-act="war-no">Stand down</button></div>` : !ui.war && g.ruinPick ? `<div class="ruinask"><b>Ruin found.</b><p>Choose one reward.</p><button data-act="ruin" data-id="a">Take gold</button> <button data-act="ruin" data-id="b">Take science</button> <button data-act="ruin" data-id="c">Take a warrior</button></div>` : !ui.war && g.herdPick ? `<div class="ruinask herdask"><b>A herd is spotted near ${esc(g.herdPick.city)}.</b><p>Send hunters: +20 food. A worker, if you have one, is busy for 2 turns. Or ignore the herd.</p><button data-act="herd" data-id="hunt">Send hunters</button> <button data-act="herd" data-id="ignore">Ignore</button></div>` : (() => { const offer = (g.offers ?? []).find((o) => o.toId === p.id); return offer ? `<div class="warask"><b>${esc(offer.text)}</b><button data-act="accept" data-id="${offer.id}">Accept</button> <button data-act="reject" data-id="${offer.id}">Refuse</button></div>` : ""; })()}
     ${g.victory ? endScreen(g, p) : ""}
     <div class="advisors ${ui.screen === "city" ? "hide" : ""}">
       <button data-act="treasury" class="${citiesOf(g, p.id).length ? markUnlock("tab:treasury") : "locked"}" title="${citiesOf(g, p.id).length ? "Domestic. Tax, budget, and the treasury." : "Requires a city."}">${icon("domestic")}</button>
@@ -1940,7 +1978,7 @@ function start(g: Game) {
   ui.skip = [];
   ui.ack = "";
   ui.contact = "";
-  ui.contactSeen = "";
+  ui.contactKey = "";
   const u = g.units.find((x) => x.ownerId === g.humanId && x.kind === "settler");
   if (u) centerOn(ui.cam, u.q, u.r);
   ui.menu = "main";
@@ -2168,6 +2206,7 @@ function act(name: string, t: HTMLElement) {
   else if (name === "quick-combat") { ui.quickCombat = !ui.quickCombat; try { localStorage.setItem("spoc-quick", ui.quickCombat ? "1" : "0"); } catch { /* ignore */ } }
   else if (name === "exit-menu") { ui.g = null; ui.screen = "none"; ui.menu = "main"; playMenuMusic(); }
   else if (name === "ruin") toast(g, chooseRuin(g, p, id === "c" ? "c" : id === "b" ? "b" : "a"));
+  else if (name === "herd") toast(g, chooseHerd(g, p, id === "hunt"));
   else if (name === "automate" && selectedUnit()?.kind === "worker") toggleAutomate(selectedUnit()!);
   else if (name === "tutor-hide") { ui.tutorHide = true; ui.dirty = true; }
   else if (name === "quick-anim") { setAnim(animPace() === "normal" ? "fast" : "normal"); }
@@ -2177,14 +2216,10 @@ function act(name: string, t: HTMLElement) {
     try { localStorage.setItem("spoc-tutorial", ui.tutorial ? "1" : "0"); } catch { /* ignore */ }
   }
   else if (name === "contact-close") {
-    const line = g.log.find((item) => item.text.startsWith("First contact with "));
-    ui.contactSeen = line?.id ?? line?.text ?? "seen";
-    ui.contact = "";
+    ackContact(g);
   }
   else if (name === "diplo" && ui.contact) {
-    const line = g.log.find((item) => item.text.startsWith("First contact with "));
-    ui.contactSeen = line?.id ?? line?.text ?? "seen";
-    ui.contact = "";
+    ackContact(g);
     ui.screen = "diplo";
   }
   else if (name === "explore") startExplore();
@@ -2355,9 +2390,11 @@ function end() {
   const g = ui.g;
   if (!g || g.victory) return;
   if (ui.contact) {
-    const line = g.log.find((item) => item.text.startsWith("First contact with "));
-    ui.contactSeen = line?.id ?? line?.text ?? "seen";
-    ui.contact = "";
+    ackContact(g);
+    ui.dirty = true;
+    return;
+  }
+  if (g.herdPick) {
     ui.dirty = true;
     return;
   }
@@ -2523,6 +2560,7 @@ void RESOURCES;
       }
     }
     if (g.ruinPick) chooseRuin(g, p, "a");
+    if (g.herdPick) chooseHerd(g, p, false);
     for (const offer of [...g.offers]) if (offer.toId === p.id && /demand/.test(offer.text)) acceptOffer(g, offer.id);
     if (!p.research) {
       const tech = availableTechs(p)[0];
