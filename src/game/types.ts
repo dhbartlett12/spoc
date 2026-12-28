@@ -270,6 +270,8 @@ export interface Player {
   goldenPoints?: number;
   goldenLeft?: number;
   goldenCount?: number;
+  /** Debug only: fixes happiness at this value when set. */
+  debugHappiness?: number | null;
   freePolicy: boolean;
   eliminated: boolean;
   vis: number[];

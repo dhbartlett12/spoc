@@ -237,10 +237,10 @@ export function dist(q1: number, r1: number, q2: number, r2: number): number {
   return hexDist(q1, r1, q2, r2);
 }
 
-export function note(g: Game, text: string, kind: LogLine["kind"] = "info", toast = false) {
-  const id = `${kind}:${text}:${g.turn}`;
+export function note(g: Game, text: string, kind: LogLine["kind"] = "info", toast = false, turn = g.turn) {
+  const id = `${kind}:${text}:${turn}`;
   if (g.log.some((line) => (line.id ?? `${line.kind}:${line.text}:${line.turn}`) === id)) return;
-  g.log.push({ turn: g.turn, text, kind, toast, id });
+  g.log.push({ turn, text, kind, toast, id });
   if (g.log.length > 100) g.log.splice(0, g.log.length - 100);
 }
 
@@ -707,6 +707,7 @@ export function happiness(g: Game, p: Player, tax: Tax = p.tax): { total: number
   for (const id of p.warWith) wear += Math.floor((p.warTurns[id] ?? 0) / RULES.warWearEvery);
   push("War weariness", -wear);
   const total = parts.reduce((s, x) => s + x.value, 0);
+  if (typeof p.debugHappiness === "number") return { total: p.debugHappiness, parts: [...parts, { label: "Debug override", value: p.debugHappiness - total }] };
   return { total, parts };
 }
 

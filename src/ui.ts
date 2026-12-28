@@ -39,6 +39,8 @@ import {
   setVice,
   startJob,
   tradeSlots,
+  combatPower,
+  tickHappiness,
 } from "./game/actions";
 import { BLDG_BY, BUILDINGS, CIV_BY, FEATURES, PANTHEONS, POLICIES, POLICY_BY, PROJECTS, RESOURCES, RULES, TECHS, TECH_BY, TERRAIN, TREES, UNITS, WONDERS, policyCost } from "./game/data";
 import { automateWorker } from "./game/ai";
@@ -47,6 +49,7 @@ import { chooseCharter, chooseName } from "./game/incorporation";
 import { autoExplore, chooseHerd, chooseRuin } from "./game/events";
 import { legalJobs } from "./game/model";
 import { folkLabel, SPHERES, TRIBES, tribeOf } from "./game/peoples";
+import { readPeople } from "./game/people";
 import { craftOp, defend } from "./game/statecraft";
 import { FAITH_BY, easeHierarchy, isFolkFaith, nameHeir, patronizeSecondRite, paySteppe, setSerfdom } from "./game/faiths";
 import { FOLK_THRESHOLD, edgesFor, ensureFolk, pathOutline, propFolk, resolveIndicReform, resolveReformation, takeFaithStep } from "./game/faithpath";
@@ -62,6 +65,7 @@ import {
   clerk,
   describeTile, happiness, goldenNeed, tileTechNotes, unhappyFactor,
   forecast,
+  cityNumbers,
   gatherMods,
   goldCost,
   itemCost,
@@ -1535,7 +1539,7 @@ function namesOf(p: Player) {
 function visibleNote(g: Game, p: Player, text: string) {
   if (namesOf(p).some((name) => text.includes(name))) return true;
   if (g.cities.some((c) => c.ownerId === p.id && text.includes(c.name))) return true;
-  if (/far-off land|demand|camp|Ruin|Village|Quest|treasury|needs orders/i.test(text)) return true;
+  if (/far-off land|demand|camp|Ruin|Village|Quest|treasury|needs orders|Golden Age|Rebels appear/i.test(text)) return true;
   if (/declare war|make peace/.test(text)) {
     return g.players.some((o) => o.id !== p.id && p.met.includes(o.id) && namesOf(o).some((name) => text.includes(name)));
   }
@@ -2787,6 +2791,54 @@ void RESOURCES;
   forecastNet() {
     const g = ui.g;
     return g ? Math.round(forecast(g, human(g)).net) : null;
+  },
+  /** Debug readout for verification: happiness, city yields, unit strength, Order and People. */
+  debug() {
+    const g = ui.g;
+    if (!g) return null;
+    const p = human(g);
+    const mods = gatherMods(g, p);
+    const led = forecast(g, p);
+    const commons = p.order.factions.find((f) => f.id === "commons");
+    return {
+      turn: g.turn,
+      happiness: happiness(g, p).total,
+      override: p.debugHappiness ?? null,
+      unrest: p.order.unrest,
+      commonsMood: commons?.mood ?? null,
+      people: p.people ?? null,
+      ledger: { gross: led.gross, afterInflation: led.afterInflation, net: led.net },
+      golden: { points: p.goldenPoints ?? 0, left: p.goldenLeft ?? 0, count: p.goldenCount ?? 0 },
+      cities: citiesOf(g, p.id).map((c) => {
+        const rep = cityReport(g, p, c);
+        const raw = cityNumbers(g, p, c, mods);
+        return { id: c.id, name: c.name, pop: c.pop, foodBox: c.foodBox, food: rep.yields.food, surplus: rep.surplus, need: rep.need, growTurns: rep.growTurns, prodRaw: raw.prod, prodApplied: rep.prod, queue: c.queue[0] ?? null, goldRaw: raw.gold, goldApplied: Math.round(raw.gold * unhappyFactor(g, p)), unhappyFactor: unhappyFactor(g, p), goldExact: raw.gold * unhappyFactor(g, p) };
+      }),
+      units: unitsOf(g, p.id).map((u) => ({ id: u.id, kind: u.kind, q: u.q, r: u.r, str: combatPower(g, u, "melee", false), defStr: combatPower(g, u, "melee", true) })),
+      sideNotes: [...document.querySelectorAll(".rightstack .notice")].filter((e) => !(e as HTMLElement).hidden).map((e) => (e.textContent ?? "").replace(/\s+/g, " ").trim()),
+    };
+  },
+  /** Debug: run only the happiness to Order/People step and return before/after. */
+  happinessStep() {
+    const g = ui.g;
+    if (!g) return null;
+    const p = human(g);
+    const commons = () => p.order.factions.find((f) => f.id === "commons")?.mood ?? null;
+    p.people = readPeople(p);
+    const before = { happiness: happiness(g, p).total, unrest: p.order.unrest, commonsMood: commons(), people: p.people ?? null };
+    tickHappiness(g, p);
+    p.people = readPeople(p);
+    const after = { happiness: happiness(g, p).total, unrest: p.order.unrest, commonsMood: commons(), people: p.people ?? null };
+    ui.dirty = true;
+    return { before, after };
+  },
+  /** Debug: fix happiness at n, or pass null to clear. */
+  setHappiness(n: number | null) {
+    const g = ui.g;
+    if (!g) return null;
+    human(g).debugHappiness = n;
+    ui.dirty = true;
+    return happiness(g, human(g)).total;
   },
   playHuman() {
     const acted = (window as unknown as { __spoc: { actHuman: () => { error?: string; turn?: number; victory?: unknown } } }).__spoc.actHuman();

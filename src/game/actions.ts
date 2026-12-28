@@ -510,7 +510,7 @@ function civVerb(p: Player, one: string, many: string): string {
   return /s$/.test(civName(p)) ? many : one;
 }
 
-function combatPower(g: Game, unit: Unit, mode: "melee" | "ranged", defending: boolean): number {
+export function combatPower(g: Game, unit: Unit, mode: "melee" | "ranged", defending: boolean): number {
   const d = UNITS[unit.kind];
   if (!d) return 1;
   let s = mode === "ranged" ? d.ranged : d.str;
@@ -1674,7 +1674,7 @@ export function rejectOffer(g: Game, id: string) {
  * Happiness after the People tick: routes unhappiness into Order and the commons,
  * spawns rebels when very unhappy, and runs the Golden Age counter.
  */
-function tickHappiness(g: Game, p: Player) {
+export function tickHappiness(g: Game, p: Player) {
   const h = happiness(g, p).total;
   const commons = p.order.factions.find((f) => f.id === "commons");
   if (h < 0) {
@@ -1696,7 +1696,7 @@ function tickHappiness(g: Game, p: Player) {
   }
   if ((p.goldenLeft ?? 0) > 0) {
     p.goldenLeft = (p.goldenLeft ?? 0) - 1;
-    if (p.goldenLeft === 0 && p.isHuman) note(g, "The Golden Age ends.", "info", true);
+    if (p.goldenLeft === 0 && p.isHuman) note(g, "The Golden Age ends.", "info", true, g.turn + 1);
     return;
   }
   if (h >= 0) p.goldenPoints = (p.goldenPoints ?? 0) + h;
@@ -1705,7 +1705,7 @@ function tickHappiness(g: Game, p: Player) {
     p.goldenPoints = (p.goldenPoints ?? 0) - need;
     p.goldenCount = (p.goldenCount ?? 0) + 1;
     p.goldenLeft = RULES.goldenTurns;
-    if (p.isHuman) note(g, `A Golden Age begins: ${RULES.goldenTurns} turns. +1 gold on worked tiles that give gold, +${Math.round(RULES.goldenMod * 100)}% production and culture.`, "good", true);
+    if (p.isHuman) note(g, `A Golden Age begins: ${RULES.goldenTurns} turns. +1 gold on worked tiles that give gold, +${Math.round(RULES.goldenMod * 100)}% production and culture.`, "good", true, g.turn + 1);
   }
 }
 
