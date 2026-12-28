@@ -331,7 +331,7 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
     }
     const r = canvas.getBoundingClientRect();
     const tile = tileAtScreen(ui.g, ui.cam, canvas.clientWidth, canvas.clientHeight, e.clientX - r.left, e.clientY - r.top);
-    if (tile) selectTile(tile);
+    if (tile && selectedUnit()) moveSelected(tile);
     ui.dirty = true;
   });
   canvas.addEventListener("pointerdown", (e) => {
@@ -751,7 +751,11 @@ function dockCard(g: Game, p: Player) {
         ${workerJobLine(g, u)}
         ${strike ? `<div class="mini">${esc(strike)}</div>` : ""}
       </div>
-      <div class="uacts">${orders.map((o) => `<button class="ubtn" data-act="${o.act}" ${o.id ? `data-id="${esc(o.id)}"` : ""} title="${esc(o.hint)}">${icon(o.act)}</button>`).join("")}</div>
+      <div class="uacts">${orders.map((o) => {
+        const armed = o.act === "move" && ui.moveArm;
+        const on = o.active || armed;
+        return `<button class="ubtn${on ? " on" : ""}" data-act="${o.act}" ${o.id ? `data-id="${esc(o.id)}"` : ""} ${o.disabled ? "disabled" : ""} title="${esc(o.hint)}">${icon(o.act)}<span>${esc(o.label)}</span></button>`;
+      }).join("")}</div>
       <div class="promos" title="Promotions">${u.promoReady ? `<button data-act="promo" data-id="drill">Drill</button> <button data-act="promo" data-id="march">March</button>` : u.promo.length ? u.promo.map((id) => `<span class="promo">${icon("promo")}${esc(id)}</span>`).join("") : `<span class="promo empty">${icon("promo")}No promotion</span>`}</div>
     </div>`;
   }
@@ -1567,7 +1571,7 @@ function optionsPanel(inGame: boolean) {
         ? `<div class="optrow"><span>Auto end turn</span><button data-act="auto-end">${ui.autoEnd ? "On" : "Off"}</button></div>
            <div class="optrow"><span>Opening advisor</span><button data-act="tutorial-toggle">${ui.tutorial ? "On" : "Off"}</button></div>
            <p class="mini">When on, the advisor names the next step for the first 30 turns. Dismiss hides it for this game.</p>`
-        : `<p>Right-click selects a unit, city, tile, camp, or ruin. Right-click again cycles stacked units. Left-click a tile moves the selected unit. With no unit selected, left-click your unit to select it.</p><p>Enter moves to the next unit or city that needs orders. When nothing needs orders, Enter ends the turn. In a panel, Enter confirms the default button.</p><p>On a touch screen, tap to select, then use Move and tap a destination.</p><p>N or Enter selects the next unit. F fortifies. S sleeps. A automates a worker. E sends a scout to explore. B founds a city. G toggles the hex grid. Space skips the selected unit. T opens the tech tree. Esc opens this menu. Drag pans the map. The wheel zooms.</p><p>Hold the pointer still for half a second to open the info pane.</p>`;
+        : `<p>Left-click selects a unit, city, tile, camp, or ruin. Left-click again cycles stacked units. Right-click a tile moves the selected unit or attacks an enemy on that tile.</p><p>Enter moves to the next unit or city that needs orders. When nothing needs orders, Enter ends the turn. In a panel, Enter confirms the default button.</p><p>On a touch screen, tap to select, then use Move and tap a destination.</p><p>N or Enter selects the next unit. F fortifies. S sleeps. A automates a worker. E sends a scout to explore. B founds a city. G toggles the hex grid. Space skips the selected unit. T opens the tech tree. Esc opens this menu. Drag pans the map. The wheel zooms.</p><p>Hold the pointer still for half a second to open the info pane.</p>`;
   return `<div class="optpanel"><h2>Options</h2>
     <div class="tabs">
       <button data-act="opt-tab" data-id="audio" class="${tab === "audio" ? "on" : ""}">Audio</button>
@@ -1867,12 +1871,12 @@ function orderPrompt(g: Game, p: Player, decision: Decision | null) {
   if (!u) return lesson ? `<div class="orderprompt solo tutor"><div><b>Advisor</b><p>${esc(lesson)}</p>${explore}<button data-act="tutor-hide">Dismiss</button></div></div>` : "";
   const name = UNITS[u.kind]?.name ?? u.kind;
   const hint = lesson || (u.kind === "worker"
-    ? "Right-click selects. Left-click a tile moves the selected unit. With no unit selected, left-click your unit to select it. Press A to automate."
+    ? "Left-click selects. Right-click a tile moves the selected unit. Press A to automate."
     : u.kind === "settler"
-      ? "Right-click selects. Left-click a tile moves the selected unit. With no unit selected, left-click your unit to select it. Found a city on open land."
+      ? "Left-click selects. Right-click a tile moves the selected unit. Found a city on open land."
       : u.kind === "scout"
-        ? "Right-click selects. Left-click a tile moves the selected unit. With no unit selected, left-click your unit to select it. Press E to explore."
-        : "Right-click selects. Left-click a tile moves the selected unit. With no unit selected, left-click your unit to select it. Press F to fortify.");
+        ? "Left-click selects. Right-click a tile moves the selected unit. Press E to explore."
+        : "Left-click selects. Right-click a tile moves or attacks with the selected unit. Press F to fortify.");
   return `<div class="orderprompt ${lesson ? "tutor" : ""}"><img src="${unitArtUrl(artCulture(p), u.kind)}" alt=""><div><b>${lesson ? "Advisor" : esc(name)}</b><p>${esc(hint)}</p><p class="mini">S sleeps. Space skips this unit. Enter selects the next unit.</p>${explore}${lesson ? `<button data-act="tutor-hide">Dismiss</button>` : ""}</div></div>`;
 }
 
@@ -1915,9 +1919,8 @@ function onClick(ev: Event, canvas: HTMLCanvasElement) {
   }
   const tile = tileAtScreen(ui.g, ui.cam, canvas.clientWidth, canvas.clientHeight, me.clientX - r.left, me.clientY - r.top);
   if (!tile) return;
-  const own = ui.g.units.some((u) => u.q === tile.q && u.r === tile.r && u.ownerId === human(ui.g!).id);
-  if ((ui.touch && !ui.moveArm) || (!selectedUnit() && own)) selectTile(tile);
-  else moveSelected(tile);
+  if (ui.moveArm && selectedUnit()) moveSelected(tile);
+  else selectTile(tile);
   ui.dirty = true;
 }
 

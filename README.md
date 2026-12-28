@@ -47,8 +47,8 @@ Terrain is painted as one blended ground, with no hex outlines unless the Grid b
 
 ## Controls
 
-- Left click moves the selected unit. With no unit selected, left-click your unit to select it.
-- Right click selects a unit, city, tile, camp, or ruin. Right click again cycles a stack.
+- Left click selects a unit, city, tile, camp, or ruin. Left click again cycles a stack.
+- Right click moves the selected unit or attacks an enemy on that tile.
 - Enter moves to the next unit or city that needs orders. When nothing needs orders, Enter ends the turn.
 - F fortifies the selected unit.
 - S sleeps the selected unit.
@@ -73,7 +73,7 @@ Original art, interface icons, map sprites, city drawings, unit figures, and int
 
 ## How a turn feels
 
-Pick a tribe. Every people starts in its own folk rite. Catholic, Orthodox, Hindu, Confucian, and Islamic practice are adopted later from the Faiths screen. The **Start Game** button stays on screen while you scroll the list. You begin with a settler and a warrior among related neighbors. Found a city on fresh water. Drag the map to pan and scroll to zoom. Right click selects a unit, city, or tile. Left click moves the selected unit. Enter moves to the next thing that needs orders, or ends the turn.
+Pick a tribe. Every people starts in its own folk rite. Catholic, Orthodox, Hindu, Confucian, and Islamic practice are adopted later from the Faiths screen. The **Start Game** button stays on screen while you scroll the list. You begin with a settler and a warrior among related neighbors. Found a city on fresh water. Drag the map to pan and scroll to zoom. Left click selects a unit, city, or tile. Right click moves or attacks with the selected unit. Enter moves to the next thing that needs orders, or ends the turn.
 
 **Enter** or **Next Turn** does not skip work. The button names the next decision: a unit, research, city production, an incorporation, a faction, an institution, a creed, or a crisis. The line under the top bar is the plain status. For the first 30 turns the advisor names the next action in one sentence.
 

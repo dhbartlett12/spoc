@@ -734,7 +734,10 @@ button:active { transform: none; filter: brightness(0.92); }
 .optpanel select, .setuphead select { appearance: none; background: #fffaf0; color: #1c1914; border: 1px solid #8a7044; padding: 4px 8px; }
 .check { display: flex; gap: 8px; align-items: center; }
 .check input { accent-color: #8a7044; width: 16px; height: 16px; }
-.ubtn { width: 42px; height: 42px; }
+.ubtn { width: auto; height: auto; min-height: 32px; padding: 4px 8px; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; line-height: 1.1; white-space: nowrap; color: #f4ead7; }
+.ubtn svg { width: 15px; height: 15px; flex-shrink: 0; }
+.ubtn.on { background: #5a4526; border-color: #e6c56a; color: #fff6d8; }
+.ubtn:disabled { opacity: 0.42; cursor: not-allowed; filter: grayscale(0.45); }
 .promos { grid-column: 1 / -1; display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .promo { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: #f0e2b0; }
 .promo svg { width: 14px; height: 14px; }
