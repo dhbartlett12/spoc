@@ -934,7 +934,8 @@ export function forecast(g: Game, p: Player, tax: Tax = p.tax, stance: Stance = 
   if (p.order.legitimacy > 70 && p.order.cohesion > 62 && p.order.unrest < 25) culture = Math.round(culture * 1.08);
   if ((p.goldenLeft ?? 0) > 0) culture = Math.round(culture * (1 + RULES.goldenMod));
 
-  cityGold = Math.round(cityGold * unhappyFactor(g, p));
+  const happyGold = unhappyFactor(g, p);
+  cityGold = happyGold < 1 ? Math.floor(cityGold * happyGold + 1e-9) : Math.round(cityGold);
   let cityGoldTaxed = cityGold;
   if (tax === "tithe") cityGoldTaxed = Math.round(cityGold * 0.7);
   if (tax === "levy") cityGoldTaxed = Math.round(cityGold * 1.4);

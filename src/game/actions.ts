@@ -1690,7 +1690,7 @@ export function tickHappiness(g: Game, p: Player) {
       const c = cities[Math.floor(Math.random() * cities.length)];
       const spot = neighborsOf(g, c.q, c.r).find((t) => t.elev !== "mountain" && !["ocean", "coast", "lake"].includes(t.terrain) && !unitsAt(g, t.q, t.r).length && !cityAt(g, t.q, t.r));
       if (spot && spawnUnit(g, BARB, "warrior", spot.q, spot.r)) {
-        note(g, `Rebels appear near ${c.name}. Happiness ${h}.`, "bad", true);
+        note(g, `Rebels appear near ${c.name}. Happiness ${h}.`, "bad", true, g.turn + 1);
       }
     }
   }

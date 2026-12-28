@@ -807,3 +807,4 @@ button:active { transform: none; filter: brightness(0.92); }
   background: rgba(244, 234, 215, 0.94); color: #1c1914; border: 1px solid #b08a3e;
 }
 .warask button.wardefault { background: #c4a36a; color: #1c140c; font-weight: 600; outline: 2px solid #6b5428; outline-offset: 1px; }
+.rightstack.hide { display: none; }

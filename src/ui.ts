@@ -771,7 +771,7 @@ function paint(root: HTMLElement) {
       <button data-act="log" title="Log. Filter events.">Log</button>
       <button data-act="pause" title="Menu. Save, load, options.">${icon("menu")}</button>
     </div>
-    <div class="rightstack">    <div class="notices ${ui.screen === "city" || g.victory ? "hide" : ""}">${notes.map((line) => `<div class="notice ${fresh ? "" : "fade"}" data-act="note" data-id="${esc(line.id ?? `${line.kind}:${line.text}:${line.turn}`)}" title="${esc(line.text)}"><span class="noteicon">${icon(noteKind(line.text))}</span><span class="notetext">${esc(line.text)}</span><button class="notedismiss" data-act="dismiss-note" data-id="${esc(line.id ?? `${line.kind}:${line.text}:${line.turn}`)}" title="Dismiss">×</button></div>`).join("")}</div>
+    <div class="rightstack${g.herdPick ? " hide" : ""}">    <div class="notices ${ui.screen === "city" || g.victory ? "hide" : ""}">${notes.map((line) => `<div class="notice ${fresh ? "" : "fade"}" data-act="note" data-id="${esc(line.id ?? `${line.kind}:${line.text}:${line.turn}`)}" title="${esc(line.text)}"><span class="noteicon">${icon(noteKind(line.text))}</span><span class="notetext">${esc(line.text)}</span><button class="notedismiss" data-act="dismiss-note" data-id="${esc(line.id ?? `${line.kind}:${line.text}:${line.turn}`)}" title="Dismiss">×</button></div>`).join("")}</div>
     ${sideNotes(g, p)}
     </div>
     <div class="unitdock ${ui.screen === "city" || g.victory ? "hide" : ""}"><div class="unitpanel">${dockCard(g, p)}</div></div>
@@ -1239,7 +1239,7 @@ function happyTip(g: Game, p: Player): string {
   const parts = h.parts.map((x) => `${x.label} ${x.value > 0 ? "+" : ""}${x.value}`).join(", ");
   let state = "";
   if (h.total <= RULES.revoltAt) state = " Very unhappy: no growth, no Settlers, -33% combat, rebels.";
-  else if (h.total < 0) state = ` Unhappy: -${Math.round((1 - unhappyFactor(g, p)) * 100)}% production and gold.`;
+  else if (h.total < 0) state = ` Unhappy: -${Math.round((1 - unhappyFactor(g, p)) * 100)}% production and gold. People meter -${Math.min(10, -h.total)} at the end of each turn while unhappy.`;
   const ga = (p.goldenLeft ?? 0) > 0 ? ` Golden Age: ${p.goldenLeft} turns left, +1 gold on worked tiles that give gold, +${Math.round(RULES.goldenMod * 100)}% production and culture.` : ` Golden Age progress ${Math.floor(p.goldenPoints ?? 0)}/${goldenNeed(p)}.`;
   return `Happiness ${h.total}: ${parts}.${state}${ga}`;
 }
@@ -2812,7 +2812,7 @@ void RESOURCES;
       cities: citiesOf(g, p.id).map((c) => {
         const rep = cityReport(g, p, c);
         const raw = cityNumbers(g, p, c, mods);
-        return { id: c.id, name: c.name, pop: c.pop, foodBox: c.foodBox, food: rep.yields.food, surplus: rep.surplus, need: rep.need, growTurns: rep.growTurns, prodRaw: raw.prod, prodApplied: rep.prod, queue: c.queue[0] ?? null, goldRaw: raw.gold, goldApplied: Math.round(raw.gold * unhappyFactor(g, p)), unhappyFactor: unhappyFactor(g, p), goldExact: raw.gold * unhappyFactor(g, p) };
+        return { id: c.id, name: c.name, pop: c.pop, foodBox: c.foodBox, food: rep.yields.food, surplus: rep.surplus, need: rep.need, growTurns: rep.growTurns, prodRaw: raw.prod, prodApplied: rep.prod, queue: c.queue[0] ?? null, goldRaw: raw.gold, goldApplied: unhappyFactor(g, p) < 1 ? Math.floor(raw.gold * unhappyFactor(g, p) + 1e-9) : Math.round(raw.gold), unhappyFactor: unhappyFactor(g, p), goldExact: raw.gold * unhappyFactor(g, p) };
       }),
       units: unitsOf(g, p.id).map((u) => ({ id: u.id, kind: u.kind, q: u.q, r: u.r, str: combatPower(g, u, "melee", false), defStr: combatPower(g, u, "melee", true) })),
       sideNotes: [...document.querySelectorAll(".rightstack .notice")].filter((e) => !(e as HTMLElement).hidden).map((e) => (e.textContent ?? "").replace(/\s+/g, " ").trim()),
