@@ -457,6 +457,10 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
         (document.querySelector(".herdask button[data-act=herd]") as HTMLButtonElement | null)?.click();
         return;
       }
+      if (ui.g?.ruinPick && !ui.war) {
+        (document.querySelector(".ruinask button[data-act=ruin]") as HTMLButtonElement | null)?.click();
+        return;
+      }
       end();
     }
     if (e.key === "n") cycle();
@@ -637,7 +641,7 @@ function paint(root: HTMLElement) {
     seenNote.add(key);
     notes.push(line);
   }
-  notes.splice(0, Math.max(0, notes.length - 5));
+  notes.splice(0, Math.max(0, notes.length - 2));
   const noteKey = notes.map((line) => line.text).join("|");
   if (noteKey !== ui.note) {
     ui.note = noteKey;
@@ -680,8 +684,9 @@ function paint(root: HTMLElement) {
       <button data-act="log" title="Log. Filter events.">Log</button>
       <button data-act="pause" title="Menu. Save, load, options.">${icon("menu")}</button>
     </div>
-    <div class="notices ${ui.screen === "city" || g.victory ? "hide" : ""}">${notes.map((line) => `<div class="notice ${fresh ? "" : "fade"}" data-act="note" data-id="${esc(line.id ?? `${line.kind}:${line.text}:${line.turn}`)}" title="${esc(line.text)}"><span class="noteicon">${icon(noteKind(line.text))}</span><span class="notetext">${esc(line.text)}</span><button class="notedismiss" data-act="dismiss-note" data-id="${esc(line.id ?? `${line.kind}:${line.text}:${line.turn}`)}" title="Dismiss">×</button></div>`).join("")}</div>
+    <div class="rightstack">    <div class="notices ${ui.screen === "city" || g.victory ? "hide" : ""}">${notes.map((line) => `<div class="notice ${fresh ? "" : "fade"}" data-act="note" data-id="${esc(line.id ?? `${line.kind}:${line.text}:${line.turn}`)}" title="${esc(line.text)}"><span class="noteicon">${icon(noteKind(line.text))}</span><span class="notetext">${esc(line.text)}</span><button class="notedismiss" data-act="dismiss-note" data-id="${esc(line.id ?? `${line.kind}:${line.text}:${line.turn}`)}" title="Dismiss">×</button></div>`).join("")}</div>
     ${sideNotes(g, p)}
+    </div>
     <div class="unitdock ${ui.screen === "city" || g.victory ? "hide" : ""}"><div class="unitpanel">${dockCard(g, p)}</div></div>
     <div class="corner ${ui.screen === "city" || g.victory ? "hide" : ""}">
       ${orderPrompt(g, p, decision)}
