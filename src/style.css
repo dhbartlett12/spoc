@@ -767,9 +767,9 @@ button:active { transform: none; filter: brightness(0.92); }
 
 /* First-contact side notifications: compact, non-blocking, right edge. */
 .sidenotes {
-  position: absolute; right: 12px; top: 46%; transform: translateY(-50%);
+  position: absolute; right: 14px; top: 56px;
   display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
-  z-index: 6; pointer-events: none; max-height: 40vh;
+  z-index: 6; pointer-events: none;
 }
 .sidenote {
   pointer-events: auto; cursor: pointer;
@@ -789,3 +789,4 @@ button:active { transform: none; filter: brightness(0.92); }
   width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%;
   background: transparent; color: #d8c7a4; font-size: 14px; line-height: 18px; cursor: pointer;
 }
+.sidenote.sidenotemore { grid-template-columns: auto 18px; padding: 4px 4px 4px 12px; min-height: 30px; border-left-width: 1px; }

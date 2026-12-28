@@ -298,7 +298,9 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
     const side = (ev.target as HTMLElement).closest(".sidenote") as HTMLElement | null;
     if (side && ui.g) {
       ev.preventDefault();
-      ackContactKey(ui.g, side.dataset.id || "");
+      if (side.classList.contains("sidenotemore")) {
+        for (const row of pendingContacts(ui.g, human(ui.g))) ackContactKey(ui.g, row.key);
+      } else ackContactKey(ui.g, side.dataset.id || "");
       ui.dirty = true;
       return;
     }
@@ -442,7 +444,7 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
           tech?.click();
           return;
         }
-        const modal = document.querySelector(".overlay, .cityhud, .warask, .ruinask, ..herdask");
+        const modal = document.querySelector(".overlay, .cityhud, .warask, .ruinask, .herdask");
         const primary = modal?.querySelector("button[data-act=policy]:not(.locked), button[data-act=research], button[data-act=suggest], button[data-act=ruin], button[data-act=herd], button[data-act=defer], button.end") as HTMLButtonElement | null;
         if (primary) primary.click();
         else {
@@ -570,11 +572,20 @@ function ackContactKey(g: Game, key: string) {
   if (key && !g.contactAck.includes(key)) g.contactAck.push(key);
 }
 
+const MAX_SIDE_NOTES = 3;
+
 function sideNotes(g: Game, p: Player) {
   if (ui.screen !== "none" || g.victory) return "";
+  if (ui.war || g.ruinPick || g.herdPick || p.regime?.notice) return "";
+  if ((g.offers ?? []).some((o) => o.toId === p.id)) return "";
+  if ((g.pending ?? []).some((j) => g.cities.some((c) => c.id === j.cityId && c.ownerId === p.id))) return "";
   const rows = pendingContacts(g, p);
   if (!rows.length) return "";
-  return `<div class="sidenotes">${rows.map((row) => `<div class="sidenote" data-act="contact-open" data-id="${esc(row.key)}" data-nation="${esc(row.id)}" style="--nation:${esc(row.color)}" title="First contact with ${esc(row.name)}. Left-click to open Diplomacy. Right-click or × to dismiss."><span class="sidenoteicon">${icon("foreign")}</span><span class="sidenotelabel">Met ${esc(row.name)}</span><button class="sidenotex" data-act="contact-dismiss" data-id="${esc(row.key)}" title="Dismiss">×</button></div>`).join("")}</div>`;
+  const shown = rows.slice(0, MAX_SIDE_NOTES);
+  const more = rows.length - shown.length;
+  const badges = shown.map((row) => `<div class="sidenote" data-act="contact-open" data-id="` + esc(row.key) + `" data-nation="` + esc(row.id) + `" style="--nation:` + esc(row.color) + `" title="First contact with ` + esc(row.name) + `. Left-click to open Diplomacy. Right-click or × to dismiss."><span class="sidenoteicon">` + icon("foreign") + `</span><span class="sidenotelabel">Met ` + esc(row.name) + `</span><button class="sidenotex" data-act="contact-dismiss" data-id="` + esc(row.key) + `" title="Dismiss">×</button></div>`).join("");
+  const morePill = more > 0 ? `<div class="sidenote sidenotemore" data-act="contact-more" title="` + more + ` more first contacts. Left-click to open Diplomacy. Right-click or × to dismiss all contact badges."><span class="sidenotelabel">+` + more + ` more</span><button class="sidenotex" data-act="contact-more-dismiss" title="Dismiss all contact badges">×</button></div>` : "";
+  return `<div class="sidenotes">` + badges + morePill + `</div>`;
 }
 
 function paint(root: HTMLElement) {
@@ -2249,6 +2260,12 @@ function act(name: string, t: HTMLElement) {
   }
   else if (name === "contact-dismiss") {
     ackContactKey(g, id);
+  }
+  else if (name === "contact-more") {
+    ui.screen = "diplo";
+  }
+  else if (name === "contact-more-dismiss") {
+    for (const row of pendingContacts(g, p)) ackContactKey(g, row.key);
   }
   else if (name === "explore") startExplore();
   else if (name === "auto-explore" && selectedUnit()) {
