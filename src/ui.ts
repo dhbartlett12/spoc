@@ -249,7 +249,7 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
     canvas.style.height = `${root.clientHeight}px`;
   };
   resize();
-  addEventListener("resize", resize);
+  addEventListener("resize", () => { resize(); ui.dirty = true; });
   const loop = (t: number) => {
     try {
       if (ui.tipKey && !ui.tipReady && performance.now() - ui.tipAt >= 500) {
@@ -279,6 +279,7 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
       }
       if (ui.dirty) {
         paint(root);
+        fitRightStack(root);
         ui.dirty = false;
         const tip = root.querySelector("#hovertip") as HTMLElement | null;
         if (tip && ui.tip && ui.tipReady) placeTip(tip, ui.tip.x, ui.tip.y);
@@ -453,13 +454,22 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
         }
         return;
       }
+      if (ui.war) {
+        (document.querySelector(".warask button[data-act=war-no]") as HTMLButtonElement | null)?.click();
+        return;
+      }
       if (ui.g?.herdPick) {
         (document.querySelector(".herdask button[data-act=herd]") as HTMLButtonElement | null)?.click();
         return;
       }
-      if (ui.g?.ruinPick && !ui.war) {
+      if (ui.g?.ruinPick) {
         (document.querySelector(".ruinask button[data-act=ruin]") as HTMLButtonElement | null)?.click();
         return;
+      }
+      {
+        const g = ui.g;
+        const p = g ? human(g) : null;
+        if (g && p && ((g.offers ?? []).some((o) => o.toId === p.id) || p.regime?.notice || (g.pending ?? []).some((j) => g.cities.some((c) => c.id === j.cityId && c.ownerId === p.id)))) return;
       }
       end();
     }
@@ -588,8 +598,78 @@ function sideNotes(g: Game, p: Player) {
   const shown = rows.slice(0, MAX_SIDE_NOTES);
   const more = rows.length - shown.length;
   const badges = shown.map((row) => `<div class="sidenote" data-act="contact-open" data-id="` + esc(row.key) + `" data-nation="` + esc(row.id) + `" style="--nation:` + esc(row.color) + `" title="First contact with ` + esc(row.name) + `. Left-click to open Diplomacy. Right-click or × to dismiss."><span class="sidenoteicon">` + icon("foreign") + `</span><span class="sidenotelabel">Met ` + esc(row.name) + `</span><button class="sidenotex" data-act="contact-dismiss" data-id="` + esc(row.key) + `" title="Dismiss">×</button></div>`).join("");
-  const morePill = more > 0 ? `<div class="sidenote sidenotemore" data-act="contact-more" title="` + more + ` more first contacts. Left-click to open Diplomacy. Right-click or × to dismiss all contact badges."><span class="sidenotelabel">+` + more + ` more</span><button class="sidenotex" data-act="contact-more-dismiss" title="Dismiss all contact badges">×</button></div>` : "";
+  const morePill = `<div class="sidenote sidenotemore" data-folded="` + more + `" data-act="contact-more" title="` + more + ` more first contacts. Left-click to open Diplomacy. Right-click or × to dismiss all contact badges.">` + (more > 0 ? "" : " hidden") + `<span class="sidenotelabel">+` + more + ` more</span><button class="sidenotex" data-act="contact-more-dismiss" title="Dismiss all contact badges">×</button></div>`;
   return `<div class="sidenotes">` + badges + morePill + `</div>`;
+}
+
+/**
+ * Fits the right column (turn notifications, then contact badges) above the right dock
+ * by measured height. Drops older notifications first, then folds badges into "+N more".
+ */
+function fitRightStack(root: HTMLElement) {
+  const stack = root.querySelector(".rightstack") as HTMLElement | null;
+  const dock = root.querySelector(".corner") as HTMLElement | null;
+  if (!stack || !dock || dock.classList.contains("hide") || dock.offsetParent === null) return;
+  const limit = dock.getBoundingClientRect().top - 8;
+  const notices = stack.querySelector(".notices") as HTMLElement | null;
+  const notes = notices && !notices.classList.contains("hide") ? ([...notices.querySelectorAll(".notice")] as HTMLElement[]) : [];
+  const badges = [...stack.querySelectorAll(".sidenote:not(.sidenotemore)")] as HTMLElement[];
+  const more = stack.querySelector(".sidenotemore") as HTMLElement | null;
+  const baseFolded = more ? Number(more.dataset.folded || 0) : 0;
+  for (const el of [...notes, ...badges]) el.hidden = false;
+  let notePill = notices?.querySelector(".notesmore") as HTMLElement | null;
+  if (notes.length && notices && !notePill) {
+    notices.insertAdjacentHTML("beforeend", `<div class="notesmore" data-act="notes-more" title="More notifications. Opens the Log." hidden></div>`);
+    notePill = notices.querySelector(".notesmore") as HTMLElement | null;
+  }
+  if (notePill) notePill.hidden = true;
+  let hiddenNotes = 0;
+  let shownBadges = badges.length;
+  const setMore = () => {
+    if (!more) return;
+    const folded = baseFolded + (badges.length - shownBadges);
+    more.hidden = folded <= 0;
+    const label = more.querySelector(".sidenotelabel");
+    if (label) label.textContent = `+` + folded + ` more`;
+  };
+  setMore();
+  const fits = () => {
+    const items = [...stack.querySelectorAll(".notice, .sidenote, .notesmore")] as HTMLElement[];
+    let bottom = -Infinity;
+    for (const el of items) {
+      if (el.hidden || el.offsetParent === null) continue;
+      bottom = Math.max(bottom, el.getBoundingClientRect().bottom);
+    }
+    return bottom <= limit;
+  };
+  let guard = 0;
+  while (!fits() && guard++ < 20) {
+    if (notes.length > 1 && hiddenNotes < notes.length - 1) {
+      notes[hiddenNotes].hidden = true;
+      hiddenNotes += 1;
+      if (notePill) {
+        notePill.hidden = false;
+        notePill.textContent = `+` + hiddenNotes + ` more notification` + (hiddenNotes === 1 ? "" : "s");
+      }
+      continue;
+    }
+    if (shownBadges > 0) {
+      shownBadges -= 1;
+      badges[shownBadges].hidden = true;
+      setMore();
+      continue;
+    }
+    if (hiddenNotes < notes.length) {
+      notes[hiddenNotes].hidden = true;
+      hiddenNotes += 1;
+      if (notePill) {
+        notePill.hidden = false;
+        notePill.textContent = `+` + hiddenNotes + ` more notification` + (hiddenNotes === 1 ? "" : "s");
+      }
+      continue;
+    }
+    break;
+  }
 }
 
 function paint(root: HTMLElement) {
@@ -641,7 +721,7 @@ function paint(root: HTMLElement) {
     seenNote.add(key);
     notes.push(line);
   }
-  notes.splice(0, Math.max(0, notes.length - 2));
+  notes.splice(0, Math.max(0, notes.length - 5));
   const noteKey = notes.map((line) => line.text).join("|");
   if (noteKey !== ui.note) {
     ui.note = noteKey;
@@ -669,7 +749,7 @@ function paint(root: HTMLElement) {
     </div>
     ${ui.banner && ui.banner !== "closed" ? `<div class="moment"><b>${esc(ui.banner)}</b><button data-act="banner-close">Close</button></div>` : ""}
     ${(() => { objectiveLine(g, p); const clerkText = g.victory || decision ? "" : clerk(g, p); const hide = ui.screen === "none" ? "" : "hide"; return clerkText ? `<div class="clerk ${hide}">${esc(clerkText)}</div>` : ""; })()}
-    ${ui.war ? `<div class="warask"><b>Declare war on ${esc(civName(playerBy(g, ui.war.ownerId) ?? p))}?</b><p>This breaks your treaties. True legitimacy −8. Consent −6. Opinion falls by 35 for you and 55 for them.${ui.war.q >= 0 ? " The attack happens when you confirm." : ""}</p><button data-act="war-yes">${ui.war.q >= 0 ? "Declare and attack" : "Declare war"}</button> <button data-act="war-no">Stand down</button></div>` : !ui.war && g.ruinPick ? `<div class="ruinask"><b>Ruin found.</b><p>Choose one reward.</p><button data-act="ruin" data-id="a">Take gold</button> <button data-act="ruin" data-id="b">Take science</button> <button data-act="ruin" data-id="c">Take a warrior</button></div>` : !ui.war && g.herdPick ? `<div class="ruinask herdask"><b>A herd is spotted near ${esc(g.herdPick.city)}.</b><p>Send hunters: +20 food. A worker, if you have one, is busy for 2 turns. Or ignore the herd.</p><button data-act="herd" data-id="hunt">Send hunters</button> <button data-act="herd" data-id="ignore">Ignore</button></div>` : (() => { const offer = (g.offers ?? []).find((o) => o.toId === p.id); return offer ? `<div class="warask"><b>${esc(offer.text)}</b><button data-act="accept" data-id="${offer.id}">Accept</button> <button data-act="reject" data-id="${offer.id}">Refuse</button></div>` : ""; })()}
+    ${ui.war ? `<div class="warask"><b>Declare war on ${esc(civName(playerBy(g, ui.war.ownerId) ?? p))}?</b><p>This breaks your treaties. True legitimacy −8. Consent −6. Opinion falls by 35 for you and 55 for them.${ui.war.q >= 0 ? " The attack happens when you confirm." : ""}</p><button data-act="war-yes">${ui.war.q >= 0 ? "Declare and attack" : "Declare war"}</button> <button class="wardefault" data-act="war-no" title="Enter: Stand down">Stand down</button></div>` : !ui.war && g.ruinPick ? `<div class="ruinask"><b>Ruin found.</b><p>Choose one reward.</p><button data-act="ruin" data-id="a">Take gold</button> <button data-act="ruin" data-id="b">Take science</button> <button data-act="ruin" data-id="c">Take a warrior</button></div>` : !ui.war && g.herdPick ? `<div class="ruinask herdask"><b>A herd is spotted near ${esc(g.herdPick.city)}.</b><p>Send hunters: +20 food. A worker, if you have one, is busy for 2 turns. Or ignore the herd.</p><button data-act="herd" data-id="hunt">Send hunters</button> <button data-act="herd" data-id="ignore">Ignore</button></div>` : (() => { const offer = (g.offers ?? []).find((o) => o.toId === p.id); return offer ? `<div class="warask"><b>${esc(offer.text)}</b><button data-act="accept" data-id="${offer.id}">Accept</button> <button data-act="reject" data-id="${offer.id}">Refuse</button></div>` : ""; })()}
     ${g.victory ? endScreen(g, p) : ""}
     <div class="advisors ${ui.screen === "city" ? "hide" : ""}">
       <button data-act="treasury" class="${citiesOf(g, p.id).length ? markUnlock("tab:treasury") : "locked"}" title="${citiesOf(g, p.id).length ? "Domestic. Tax, budget, and the treasury." : "Requires a city."}">${icon("domestic")}</button>
@@ -2268,6 +2348,9 @@ function act(name: string, t: HTMLElement) {
   }
   else if (name === "contact-more") {
     ui.screen = "diplo";
+  }
+  else if (name === "notes-more") {
+    ui.screen = "log";
   }
   else if (name === "contact-more-dismiss") {
     for (const row of pendingContacts(g, p)) ackContactKey(g, row.key);
