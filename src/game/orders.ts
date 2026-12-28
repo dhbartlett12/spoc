@@ -57,8 +57,8 @@ export function unitOrders(g: Game, unit: Unit): UnitOrder[] {
   if (unit.kind === "worker") {
     const working = tile.job?.unitId === unit.id;
     for (const job of legalJobs(g, p, tile)) {
-      const ok = moves && !working;
-      const why = working ? "Already working on this tile." : !moves ? noMoves : `${job.name} on this tile. ${job.turns} turns.`;
+      const ok = moves && !working && !job.locked;
+      const why = job.locked ? `Requires ${job.locked}.` : working ? "Already working on this tile." : !moves ? noMoves : `${job.name} on this tile. ${job.turns} turns.`;
       out.push({ act: "job", id: job.id, label: job.name, hint: why, disabled: !ok });
     }
     out.push({ act: "automate", id: "", label: unit.auto ? "Stop Auto" : "Automate", hint: "Worker improves nearby tiles on its own. A toggles this.", active: !!unit.auto });

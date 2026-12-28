@@ -12,6 +12,11 @@ export const RULES = {
   luxHappy: 4,
   growthBase: 10,
   growthPer: 4,
+  /** Civ 5 growth curve 15 + 8(n-1) + (n-1)^1.5, scaled. */
+  growthScale: 1.0,
+  /** Golden Age points needed for the first Golden Age; each later one needs +50%. */
+  goldenNeed: 24,
+  goldenTurns: 10,
   popEat: 2,
   popCap: 28,
   goldenAt: 10,
@@ -71,11 +76,11 @@ export const TERRAIN: Record<string, TerrainDef> = {
 
 export const FEATURES: Record<string, { name: string; food: number; prod: number; gold: number; rough?: boolean }> = {
   none: { name: "", food: 0, prod: 0, gold: 0 },
-  forest: { name: "Forest", food: 0, prod: 1, gold: 0, rough: true },
-  jungle: { name: "Jungle", food: 0, prod: 0, gold: 0, rough: true },
-  marsh: { name: "Marsh", food: 0, prod: 0, gold: 0, rough: true },
+  forest: { name: "Forest", food: 1, prod: 1, gold: 0, rough: true },
+  jungle: { name: "Jungle", food: 1, prod: -1, gold: 0, rough: true },
+  marsh: { name: "Marsh", food: -1, prod: 0, gold: 0, rough: true },
   floodplains: { name: "Flood plains", food: 2, prod: 0, gold: 0 },
-  oasis: { name: "Oasis", food: 2, prod: 0, gold: 1 },
+  oasis: { name: "Oasis", food: 3, prod: 0, gold: 1 },
   ice: { name: "Ice", food: 0, prod: 0, gold: 0 },
   ruin: { name: "Ruin", food: 0, prod: 0, gold: 0 },
   village: { name: "Village", food: 0, prod: 0, gold: 0 },
@@ -93,6 +98,10 @@ export interface ResDef {
   hill?: boolean;
   flat?: boolean;
   features?: string[];
+  /** Tech that reveals a strategic resource. */
+  reveal?: string;
+  /** Second improvement that counts as improved (offshore platform for oil). */
+  impAlt?: string;
 }
 
 export const RESOURCES: Record<string, ResDef> = {
@@ -103,22 +112,32 @@ export const RESOURCES: Record<string, ResDef> = {
   sheep: { id: "sheep", name: "Sheep", kind: "bonus", food: 1, prod: 0, gold: 0, imp: "pasture", terrains: ["grassland", "plains", "tundra"], hill: true },
   stone: { id: "stone", name: "Stone", kind: "bonus", food: 0, prod: 1, gold: 0, imp: "quarry", terrains: ["grassland", "plains", "desert", "tundra"] },
   bananas: { id: "bananas", name: "Bananas", kind: "bonus", food: 1, prod: 0, gold: 0, imp: "plantation", terrains: ["grassland", "plains"], features: ["jungle"] },
-  gems: { id: "gems", name: "Gems", kind: "luxury", food: 0, prod: 0, gold: 2, imp: "mine", terrains: ["grassland", "plains", "desert", "tundra"], hill: true },
+  gems: { id: "gems", name: "Gems", kind: "luxury", food: 0, prod: 0, gold: 3, imp: "mine", terrains: ["grassland", "plains", "desert", "tundra"], hill: true },
   goldOre: { id: "goldOre", name: "Gold", kind: "luxury", food: 0, prod: 0, gold: 2, imp: "mine", terrains: ["desert", "plains", "grassland"], hill: true },
-  spices: { id: "spices", name: "Spices", kind: "luxury", food: 1, prod: 0, gold: 1, imp: "plantation", terrains: ["grassland", "plains"], features: ["jungle"] },
+  spices: { id: "spices", name: "Spices", kind: "luxury", food: 0, prod: 0, gold: 2, imp: "plantation", terrains: ["grassland", "plains"], features: ["jungle"] },
   silk: { id: "silk", name: "Silk", kind: "luxury", food: 0, prod: 0, gold: 2, imp: "plantation", terrains: ["grassland", "plains"], features: ["forest"] },
   wine: { id: "wine", name: "Wine", kind: "luxury", food: 0, prod: 0, gold: 2, imp: "plantation", terrains: ["grassland", "plains"] },
-  ivory: { id: "ivory", name: "Ivory", kind: "luxury", food: 0, prod: 1, gold: 1, imp: "camp", terrains: ["plains", "grassland"], features: ["forest", "none"] },
+  ivory: { id: "ivory", name: "Ivory", kind: "luxury", food: 0, prod: 0, gold: 2, imp: "camp", terrains: ["plains", "grassland"], features: ["forest", "none"] },
   salt: { id: "salt", name: "Salt", kind: "luxury", food: 1, prod: 0, gold: 1, imp: "mine", terrains: ["desert", "plains"] },
   cotton: { id: "cotton", name: "Cotton", kind: "luxury", food: 0, prod: 0, gold: 2, imp: "plantation", terrains: ["grassland", "desert", "plains"] },
   dyes: { id: "dyes", name: "Dyes", kind: "luxury", food: 0, prod: 0, gold: 2, imp: "plantation", terrains: ["grassland", "plains"], features: ["jungle", "forest"] },
   furs: { id: "furs", name: "Furs", kind: "luxury", food: 0, prod: 0, gold: 2, imp: "camp", terrains: ["tundra", "plains"], features: ["forest", "none"] },
-  marble: { id: "marble", name: "Marble", kind: "luxury", food: 0, prod: 1, gold: 1, imp: "quarry", terrains: ["grassland", "plains", "desert"] },
+  marble: { id: "marble", name: "Marble", kind: "luxury", food: 0, prod: 0, gold: 2, imp: "quarry", terrains: ["grassland", "plains", "desert"] },
   incense: { id: "incense", name: "Incense", kind: "luxury", food: 0, prod: 0, gold: 2, imp: "plantation", terrains: ["desert", "plains"] },
-  horses: { id: "horses", name: "Horses", kind: "strategic", food: 0, prod: 1, gold: 0, imp: "pasture", terrains: ["grassland", "plains"] },
-  iron: { id: "iron", name: "Iron", kind: "strategic", food: 0, prod: 1, gold: 0, imp: "mine", terrains: ["grassland", "plains", "desert", "tundra"], hill: true },
+  horses: { id: "horses", name: "Horses", kind: "strategic", food: 0, prod: 1, gold: 0, imp: "pasture", terrains: ["grassland", "plains"], reveal: "animalHusbandry" },
+  iron: { id: "iron", name: "Iron", kind: "strategic", food: 0, prod: 1, gold: 0, imp: "mine", terrains: ["grassland", "plains", "desert", "tundra"], hill: true, reveal: "bronzeWorking" },
   silver: { id: "silver", name: "Silver", kind: "luxury", food: 0, prod: 0, gold: 2, imp: "mine", terrains: ["grassland", "plains", "desert", "tundra"], hill: true },
   whales: { id: "whales", name: "Whales", kind: "bonus", food: 1, prod: 0, gold: 1, imp: "boats", terrains: ["coast"] },
+  coal: { id: "coal", name: "Coal", kind: "strategic", food: 0, prod: 1, gold: 0, imp: "mine", terrains: ["grassland", "plains"], hill: true, reveal: "steam" },
+  oil: { id: "oil", name: "Oil", kind: "strategic", food: 0, prod: 1, gold: 0, imp: "oilWell", impAlt: "offshore", terrains: ["desert", "tundra", "snow", "plains", "coast"], reveal: "industry" },
+  aluminum: { id: "aluminum", name: "Aluminum", kind: "strategic", food: 0, prod: 1, gold: 0, imp: "mine", terrains: ["plains", "desert", "tundra"], hill: true, reveal: "electricity" },
+  uranium: { id: "uranium", name: "Uranium", kind: "strategic", food: 0, prod: 1, gold: 0, imp: "mine", terrains: ["grassland", "plains", "tundra", "desert"], reveal: "massMedia" },
+  pearls: { id: "pearls", name: "Pearls", kind: "luxury", food: 0, prod: 0, gold: 2, imp: "boats", terrains: ["coast"] },
+  sugar: { id: "sugar", name: "Sugar", kind: "luxury", food: 0, prod: 0, gold: 2, imp: "plantation", terrains: ["grassland", "plains", "desert"], features: ["marsh", "floodplains"] },
+  citrus: { id: "citrus", name: "Citrus", kind: "luxury", food: 1, prod: 0, gold: 1, imp: "plantation", terrains: ["grassland", "plains"] },
+  copper: { id: "copper", name: "Copper", kind: "luxury", food: 0, prod: 0, gold: 2, imp: "mine", terrains: ["grassland", "plains", "desert", "tundra"], hill: true },
+  crab: { id: "crab", name: "Crab", kind: "luxury", food: 1, prod: 0, gold: 1, imp: "boats", terrains: ["coast"] },
+  truffles: { id: "truffles", name: "Truffles", kind: "luxury", food: 0, prod: 0, gold: 2, imp: "camp", terrains: ["grassland", "plains"], features: ["forest", "jungle", "marsh"] },
 };
 
 export interface ImpDef {
@@ -147,6 +166,8 @@ export const IMPROVEMENTS: Record<string, ImpDef> = {
   starfort: { id: "starfort", name: "Star fort", tech: "gunpowder", turns: 8, food: 0, prod: 0, gold: 0 },
   railroad: { id: "railroad", name: "Railroad", tech: "industry", turns: 4, food: 0, prod: 1, gold: 0 },
   canal: { id: "canal", name: "Canal", tech: "banking", turns: 10, food: 0, prod: 0, gold: 0 },
+  oilWell: { id: "oilWell", name: "Oil well", tech: "industry", turns: 7, food: 0, prod: 3, gold: 0 },
+  offshore: { id: "offshore", name: "Offshore platform", tech: "industry", turns: 7, food: 0, prod: 3, gold: 0 },
 };
 
 export interface TechDef {
@@ -184,17 +205,17 @@ export const TECHS: TechDef[] = [
   { id: "drama", name: "Drama", era: "classical", cost: 155, prereqs: ["philosophy"], blurb: "Unlocks amphitheaters and tourism.", row: 5, col: 1, extras: ["Tourism"] },
   { id: "optics", name: "Optics", era: "classical", cost: 148, prereqs: ["sailing", "mathematics"], blurb: "Unlocks the lighthouse and embarkation.", row: 5, col: 0, extras: ["Embarkation"] },
   { id: "metalCasting", name: "Metal Casting", era: "classical", cost: 160, prereqs: ["ironWorking", "engineering"], blurb: "Forges and workshops.", row: 5, col: 4, extras: [] },
-  { id: "feudalism", name: "Feudalism", era: "medieval", cost: 190, prereqs: ["metalCasting", "construction"], blurb: "Unlocks Knights and feudal monarchy.", row: 7, col: 2, extras: ["Knights", "Feudal monarchy"] },
+  { id: "feudalism", name: "Feudalism", era: "medieval", cost: 190, prereqs: ["metalCasting", "construction"], blurb: "Unlocks Knights and feudal monarchy. +1 food on fresh-water farms.", row: 7, col: 2, extras: ["Knights", "Feudal monarchy", "+1 food on fresh-water farms"] },
   { id: "theology", name: "Theology", era: "medieval", cost: 185, prereqs: ["philosophy", "drama"], blurb: "Unlocks universities and theocracy.", row: 7, col: 0, extras: ["Theocracy"] },
   { id: "chivalry", name: "Chivalry", era: "medieval", cost: 200, prereqs: ["feudalism", "horsebackRiding"], blurb: "Medieval mounted warfare tech.", row: 8, col: 3, extras: [] },
   { id: "guilds", name: "Guilds", era: "medieval", cost: 195, prereqs: ["currency", "feudalism"], blurb: "Unlocks confederation.", row: 8, col: 1, extras: ["Confederation"] },
   { id: "printing", name: "Printing", era: "renaissance", cost: 240, prereqs: ["theology", "guilds"], blurb: "Unlocks the press.", row: 9, col: 0, extras: ["The press"] },
-  { id: "gunpowder", name: "Gunpowder", era: "renaissance", cost: 250, prereqs: ["chivalry", "metalCasting"], blurb: "Unlocks Musketeers and Cannon.", row: 9, col: 3, extras: ["Musketeers", "Cannon"] },
-  { id: "banking", name: "Banking", era: "renaissance", cost: 245, prereqs: ["guilds", "printing"], blurb: "Unlocks absolute monarchy and constitutional monarchy.", row: 10, col: 1, extras: ["Absolute monarchy", "Constitutional monarchy"] },
-  { id: "steam", name: "Steam", era: "industrial", cost: 300, prereqs: ["banking", "gunpowder"], blurb: "Unlocks factories.", row: 11, col: 2, extras: ["Factories"] },
-  { id: "industry", name: "Industry", era: "industrial", cost: 320, prereqs: ["steam"], blurb: "Unlocks Riflemen. Industrial revolutionaries can appear.", row: 12, col: 2, extras: ["Riflemen", "Industrial revolutionaries"] },
-  { id: "electricity", name: "Electricity", era: "modern", cost: 360, prereqs: ["industry"], blurb: "Unlocks dictatorship.", row: 13, col: 1, extras: ["Dictatorship"] },
-  { id: "massMedia", name: "Mass media", era: "modern", cost: 370, prereqs: ["electricity", "printing"], blurb: "Unlocks mass media and modern ideologies.", row: 14, col: 2, extras: ["Mass media", "Modern ideologies"] },
+  { id: "gunpowder", name: "Gunpowder", era: "renaissance", cost: 250, prereqs: ["chivalry", "metalCasting"], blurb: "Unlocks Musketeers and Cannon. +1 production on mines and quarries.", row: 9, col: 3, extras: ["Musketeers", "Cannon", "+1 production on mines and quarries"] },
+  { id: "banking", name: "Banking", era: "renaissance", cost: 245, prereqs: ["guilds", "printing"], blurb: "Unlocks absolute monarchy and constitutional monarchy. +1 gold on trading posts.", row: 10, col: 1, extras: ["Absolute monarchy", "Constitutional monarchy", "+1 gold on trading posts"] },
+  { id: "steam", name: "Steam", era: "industrial", cost: 300, prereqs: ["banking", "gunpowder"], blurb: "Unlocks factories. Reveals Coal. +1 production on lumber camps.", row: 11, col: 2, extras: ["Factories", "Reveals Coal", "+1 production on lumber camps"] },
+  { id: "industry", name: "Industry", era: "industrial", cost: 320, prereqs: ["steam"], blurb: "Unlocks Riflemen. Industrial revolutionaries can appear. Reveals Oil and unlocks oil wells and offshore platforms. +1 food on farms without fresh water and on plantations.", row: 12, col: 2, extras: ["Riflemen", "Industrial revolutionaries", "Reveals Oil", "+1 food on dry farms and plantations"] },
+  { id: "electricity", name: "Electricity", era: "modern", cost: 360, prereqs: ["industry"], blurb: "Unlocks dictatorship. Reveals Aluminum.", row: 13, col: 1, extras: ["Dictatorship", "Reveals Aluminum"] },
+  { id: "massMedia", name: "Mass media", era: "modern", cost: 370, prereqs: ["electricity", "printing"], blurb: "Unlocks mass media and modern ideologies. Reveals Uranium.", row: 14, col: 2, extras: ["Mass media", "Modern ideologies", "Reveals Uranium"] },
   { id: "continuityThesis", name: "The Continuity Thesis", era: "thesis", cost: 520, prereqs: ["massMedia"], blurb: "Unlocks the Continuity Engine.", row: 15, col: 2, extras: ["Continuity Engine"] },
 ];
 
@@ -265,6 +286,10 @@ export interface BldgDef {
   river?: boolean;
   coast?: boolean;
   resFood?: string[];
+  /** Building that must already stand in the city. */
+  needs?: string;
+  /** One of these resources must lie within 3 tiles of the city. */
+  nearRes?: string[];
   note: string;
   onComplete?: "worker" | "freeTech" | "freePolicy" | "engine";
   mods?: Mod[];
@@ -291,6 +316,9 @@ export const BUILDINGS: BldgDef[] = [
   { id: "hospital", name: "Hospital", cost: 300, maint: 4, tech: "electricity", food: 1, note: "Vitality rises. Upkeep 4 gold." },
   { id: "amphitheater", name: "Amphitheater", cost: 100, maint: 1, tech: "drama", cul: 3, tour: 3, note: "+3 culture, +3 tourism." },
   { id: "colosseum", name: "Colosseum", cost: 100, maint: 1, tech: "construction", happy: 2, note: "+2 happiness. Lowers crime. Lowers family stability." },
+  { id: "circus", name: "Circus", cost: 75, maint: 1, tech: "construction", happy: 2, nearRes: ["horses", "ivory"], note: "+2 happiness. Requires Horses or Ivory within 3 tiles." },
+  { id: "zoo", name: "Zoo", cost: 200, maint: 2, tech: "industry", happy: 2, needs: "colosseum", note: "+2 happiness. Requires a Colosseum." },
+  { id: "stadium", name: "Stadium", cost: 300, maint: 3, tech: "electricity", happy: 4, needs: "zoo", note: "+4 happiness. Requires a Zoo." },
   { id: "lighthouse", name: "Lighthouse", cost: 78, maint: 1, tech: "optics", coast: true, seaFood: 1, note: "+1 food on worked water tiles. Coastal cities only." },
   { id: "forge", name: "Forge", cost: 110, maint: 1, tech: "metalCasting", prodPct: 0.15, note: "+15% production." },
   { id: "aqueduct", name: "Aqueduct", cost: 110, maint: 1, tech: "engineering", growthKeep: 0.4, note: "Keeps 40% of the food bin when the city grows." },

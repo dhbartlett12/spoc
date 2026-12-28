@@ -1,5 +1,5 @@
 import { BLDG_BY, CIV_BY, RESOURCES, UNITS } from "../game/data";
-import { cityReport, gatherMods, itemCost, tileYield } from "../game/model";
+import { cityReport, gatherMods, itemCost, revealed, tileYield } from "../game/model";
 import { DIRS, HEX_SIZE, hexToPixel, pixelToHex } from "../game/hex";
 import { at, human, isWater } from "../game/model";
 import { tribeOf } from "../game/peoples";
@@ -88,9 +88,7 @@ function ownerColor(p: Player) {
 
 function seenRes(p: Player, t: Tile) {
   if (!t.resource) return false;
-  if (t.resource === "horses") return p.techs.includes("animalHusbandry");
-  if (t.resource === "iron") return p.techs.includes("bronzeWorking");
-  return true;
+  return revealed(p, t.resource);
 }
 
 export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: DrawOpts) {

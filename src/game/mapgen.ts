@@ -311,8 +311,11 @@ function placeResources(tiles: Tile[], starts: { q: number; r: number }[], rng: 
     if (res.hill && t.elev !== "hill") return false;
     if (res.flat && t.elev !== "flat") return false;
     if (res.features && !res.features.includes(t.feature)) return false;
-    if ((id === "fish" || id === "whales") && t.terrain !== "coast") return false;
-    if (id !== "fish" && id !== "whales" && ["ocean", "coast", "lake"].includes(t.terrain)) return false;
+    const sea = id === "fish" || id === "whales" || id === "pearls" || id === "crab";
+    if (sea && t.terrain !== "coast") return false;
+    if (!sea && id !== "oil" && ["ocean", "coast", "lake"].includes(t.terrain)) return false;
+    if (id === "oil" && ["ocean", "lake"].includes(t.terrain)) return false;
+    if (id === "oil" && t.terrain !== "coast" && t.elev === "hill") return false;
     return true;
   };
   const put = (pool: Tile[], id: string) => {
@@ -335,7 +338,7 @@ function placeResources(tiles: Tile[], starts: { q: number; r: number }[], rng: 
     put(near(s, 2, 5), strat);
   }
   const bonus = ["wheat", "cattle", "deer", "fish", "sheep", "stone", "bananas", "whales"];
-  const lux = ["gems", "goldOre", "silver", "spices", "silk", "wine", "ivory", "salt", "cotton", "dyes", "furs", "marble", "incense"];
+  const lux = ["gems", "goldOre", "silver", "spices", "silk", "wine", "ivory", "salt", "cotton", "dyes", "furs", "marble", "incense", "pearls", "sugar", "citrus", "copper", "crab", "truffles"];
   const scatter = Math.max(28, Math.round(tiles.length / 80));
   for (let n = 0; n < scatter; n++) put(tiles, bonus[rng.int(bonus.length)]);
   for (let n = 0; n < 18; n++) {
@@ -344,6 +347,8 @@ function placeResources(tiles: Tile[], starts: { q: number; r: number }[], rng: 
     if (opts.length) opts[rng.int(opts.length)].resource = id;
   }
   for (let n = 0; n < 6; n++) put(tiles, rng.next() < 0.5 ? "horses" : "iron");
+  const late = ["coal", "oil", "aluminum", "uranium"];
+  for (let n = 0; n < 10; n++) put(tiles, late[rng.int(late.length)]);
 }
 
 function placeWonders(tiles: Tile[], starts: { q: number; r: number }[], rng: ReturnType<typeof makeRng>) {

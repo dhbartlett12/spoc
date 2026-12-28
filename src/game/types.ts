@@ -266,6 +266,10 @@ export interface Player {
   truceUntil: Record<string, number>;
   grantsOB: Record<string, number>;
   luxDeals: LuxDeal[];
+  /** Golden Age progress, turns left, and number of Golden Ages so far. */
+  goldenPoints?: number;
+  goldenLeft?: number;
+  goldenCount?: number;
   freePolicy: boolean;
   eliminated: boolean;
   vis: number[];

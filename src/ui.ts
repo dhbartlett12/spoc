@@ -60,7 +60,7 @@ import {
   citiesOf,
   cityReport,
   clerk,
-  describeTile,
+  describeTile, happiness, goldenNeed, tileTechNotes, unhappyFactor,
   forecast,
   gatherMods,
   goldCost,
@@ -745,6 +745,7 @@ function paint(root: HTMLElement) {
       <span class="ychip ${citiesOf(g, p.id).length ? markUnlock("meter:culture") : "locked"}" title="${citiesOf(g, p.id).length ? `Culture ${Math.round(p.culture)}. ${Math.round(led.culture)} per turn.` : "Requires a city."}">${icon("culture")}<b>${Math.round(led.culture)}</b></span>
       <span class="ychip ${citiesOf(g, p.id).length ? markUnlock("meter:faith") : "locked"}" title="${citiesOf(g, p.id).length ? `Faith ${Math.round(p.faith)}. ${Math.round(led.faith)} per turn. State rite: ${esc(faithName)}.` : "Requires a city."}">${icon("faith")}<b>${Math.round(led.faith)}</b></span>
       <span class="ychip" title="${esc(meterTip(p))}">${icon("mood")}<b>${Math.round(mindOf(p).meters.mood)}</b></span>
+      <span class="ychip" title="${esc(happyTip(g, p))}">☺ <b>${happiness(g, p).total}</b>${(p.goldenLeft ?? 0) > 0 ? `<small class="pos">GA ${p.goldenLeft}</small>` : ""}</span>
       <span class="ychip" title="Legitimacy ${Math.round(led.legitimacy)}.">${icon("law")}<b>${Math.round(led.legitimacy)}</b></span>
       <button class="ychip" data-act="record" title="Victory progress. Turn ${g.turn}, ${esc(eraName(g.turn, p))} era.">${esc(eraName(g.turn, p))} · <b>${g.turn}</b></button>
       <button class="ychip" data-act="record" title="Victory progress">Victory</button>
@@ -1229,6 +1230,16 @@ function meterTip(p: Player) {
   return `Mood ${m.mood.toFixed(1)}, loyalty ${m.loyalty.toFixed(1)}, trust ${m.trust.toFixed(1)}, virtue ${m.virtue.toFixed(1)}, vitality ${m.vitality.toFixed(1)}. Tax ${mindOf(p).tax}%.`;
 }
 
+function happyTip(g: Game, p: Player): string {
+  const h = happiness(g, p);
+  const parts = h.parts.map((x) => `${x.label} ${x.value > 0 ? "+" : ""}${x.value}`).join(", ");
+  let state = "";
+  if (h.total <= RULES.revoltAt) state = " Very unhappy: no growth, no Settlers, -33% combat, rebels.";
+  else if (h.total < 0) state = ` Unhappy: -${Math.round((1 - unhappyFactor(g, p)) * 100)}% production and gold.`;
+  const ga = (p.goldenLeft ?? 0) > 0 ? ` Golden Age: ${p.goldenLeft} turns left, +1 gold on worked tiles that give gold, +${Math.round(RULES.goldenMod * 100)}% production and culture.` : ` Golden Age progress ${Math.floor(p.goldenPoints ?? 0)}/${goldenNeed(p)}.`;
+  return `Happiness ${h.total}: ${parts}.${state}${ga}`;
+}
+
 function treasurySheet(g: Game, p: Player) {
   const mind = mindOf(p);
   return `<button class="ghost" data-act="close">Close</button><h2>Treasury</h2>
@@ -1398,11 +1409,15 @@ function citySheet(g: Game, p: Player) {
   const units = Object.values(UNITS).filter((u) => u.build);
   const bldgs = [...BUILDINGS, ...WONDERS, ...PROJECTS];
   const growth = rep.growTurns == null ? "not growing" : `${rep.growTurns} turns to grow`;
+  const happy = happiness(g, p);
+  const happyNote = happy.total <= RULES.revoltAt ? "very unhappy: no growth, no Settlers, -33% combat" : happy.total < 0 ? `unhappy: -${Math.round((1 - unhappyFactor(g, p)) * 100)}% production and gold` : (p.goldenLeft ?? 0) > 0 ? `Golden Age, ${p.goldenLeft} turns left` : "";
+  const happyLine = `Happiness <b>${happy.total}</b>${happyNote ? ` (${happyNote})` : ""}. Golden Age ${Math.floor(p.goldenPoints ?? 0)}/${goldenNeed(p)}.`;
   return `<div class="cityscreen">
     <div class="cityleft">
       <div class="cityyields">
         <h2>${esc(city.name)}${city.capital ? " · capital" : ""}</h2>
-        <p>Size <b>${city.pop}</b> · ${growth}</p>
+        <p>Size <b>${city.pop}</b> · ${growth} · food ${Math.floor(city.foodBox)}/${rep.need}</p>
+        <p title="${esc(happy.parts.map((x) => `${x.label} ${x.value > 0 ? "+" : ""}${x.value}`).join(", "))}">${happyLine}</p>
         <p>Food <b>${rep.yields.food}</b> (eats ${rep.eat}, ${rep.surplus >= 0 ? "+" : ""}${rep.surplus}) · Hammers <b>${rep.yields.prod}</b> · Gold <b>${rep.yields.gold}</b></p>
         <p>Science <b>${rep.yields.sci}</b> · Culture <b>${rep.yields.cul}</b> · Faith <b>${rep.yields.faith}</b> · Strength <b>${rep.strength}</b></p>
         <p class="mini">Culture mix: ${esc(mixLine(g, city.id) || "not yet counted")}.</p>
@@ -2721,7 +2736,7 @@ void RESOURCES;
     for (const unit of [...unitsOf(g, p.id)]) {
       if (unit.kind === "worker" && unit.moves > 0) {
         const tile = g.tiles.find((t) => t.q === unit.q && t.r === unit.r);
-        const job = tile ? legalJobs(g, p, tile)[0] : null;
+        const job = tile ? legalJobs(g, p, tile).find((j) => !j.locked) ?? null : null;
         if (job) startJob(g, unit, job.id);
         else {
           const spot = g.tiles.find((t) => t.ownerId === p.id && !t.improvement && t.elev !== "mountain" && !g.cities.some((c) => c.q === t.q && c.r === t.r));

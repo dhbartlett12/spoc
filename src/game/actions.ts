@@ -42,6 +42,9 @@ import {
   cityStrength,
   canFoundTerrain,
   dist,
+  happiness,
+  goldenNeed,
+  revealed,
   forecast,
   gatherMods,
   goldCost,
@@ -526,7 +529,8 @@ function combatPower(g: Game, unit: Unit, mode: "melee" | "ranged", defending: b
   }
   if (p) {
     s *= milFactor(p) * hostOf(g, p).quality;
-    if (d.need && usedSupply(g, p, d.need) > supplyOf(g, p, d.need)) s *= 0.55;
+    if (d.need && usedSupply(g, p, d.need) > supplyOf(g, p, d.need)) s *= 0.5;
+    if (p && happiness(g, p).total <= RULES.revoltAt) s *= 0.67;
     if (useMods.combatFriend) {
       const friend = neighborsOf(g, unit.q, unit.r).some((n) =>
         unitsAt(g, n.q, n.r).some((o) => o.ownerId === unit.ownerId && isMil(o)),
@@ -975,6 +979,7 @@ export function startJob(g: Game, unit: Unit, kind: string): string {
   if (!p || !tile) return "Nothing here.";
   const opt = legalJobs(g, p, tile).find((j) => j.id === kind);
   if (!opt) return "That will not work on this tile.";
+  if (opt.locked) return `Requires ${opt.locked}.`;
   tile.job = { kind, left: opt.turns, unitId: unit.id };
   unit.moves = 0;
   unit.marched = true;
@@ -1049,6 +1054,7 @@ export function queueReason(g: Game, p: Player, city: City, item: QueueItem): st
     if (!u || !u.build) return "Unknown unit.";
     if (u.tech && !hasTech(p, u.tech)) return `Requires ${TECH_BY[u.tech]?.name ?? u.tech}.`;
     if (u.domain === "sea" && !isPortCity(g, city)) return "No harbor. Needs the coast or a navigable river.";
+    if (item.id === "settler" && happiness(g, p).total <= RULES.revoltAt) return "Very unhappy: cannot build Settlers.";
     if (u.cls !== "civilian" && !hostRoom(g, p, u.id)) {
       const host = hostOf(g, p);
       return `Host full (${formatMen(host.fielded)} / ${formatMen(host.cap)}, ${host.label.toLowerCase()}).`;
@@ -1068,6 +1074,12 @@ export function queueReason(g: Game, p: Player, city: City, item: QueueItem): st
     const t = at(g, city.q, city.r);
     if (!t?.riverEdges) return "Requires a river.";
   }
+  if (b.needs && !city.buildings.includes(b.needs)) return `Requires a ${BLDG_BY[b.needs]?.name ?? b.needs}.`;
+  if (b.nearRes) {
+    const near = g.tiles.some((t) => dist(t.q, t.r, city.q, city.r) <= 3 && !!t.resource && b.nearRes!.includes(t.resource) && revealed(p, t.resource));
+    if (!near) return `Requires ${b.nearRes.map((id) => RESOURCES[id]?.name ?? id).join(" or ")} within 3 tiles.`;
+  }
+  if (item.id === "settler" && happiness(g, p).total <= RULES.revoltAt) return "Very unhappy: cannot build Settlers.";
   if (b.coast && !neighborsOf(g, city.q, city.r).some((t) => t.terrain === "coast" || t.terrain === "ocean")) return "Requires the coast.";
   return null;
 }
@@ -1658,6 +1670,45 @@ export function rejectOffer(g: Game, id: string) {
   g.offers = g.offers.filter((x) => x.id !== id);
 }
 
+/**
+ * Happiness after the People tick: routes unhappiness into Order and the commons,
+ * spawns rebels when very unhappy, and runs the Golden Age counter.
+ */
+function tickHappiness(g: Game, p: Player) {
+  const h = happiness(g, p).total;
+  const commons = p.order.factions.find((f) => f.id === "commons");
+  if (h < 0) {
+    const pts = Math.min(10, -h);
+    p.order.unrest = Math.min(100, p.order.unrest + pts * 0.5);
+    if (commons) commons.mood = Math.max(-100, commons.mood - pts * 0.5);
+  } else if (h >= RULES.goldenAt) {
+    if (commons) commons.mood = Math.min(100, commons.mood + 0.5);
+  }
+  if (h <= RULES.revoltAt) {
+    const cities = citiesOf(g, p.id);
+    if (cities.length && Math.random() < 0.25) {
+      const c = cities[Math.floor(Math.random() * cities.length)];
+      const spot = neighborsOf(g, c.q, c.r).find((t) => t.elev !== "mountain" && !["ocean", "coast", "lake"].includes(t.terrain) && !unitsAt(g, t.q, t.r).length && !cityAt(g, t.q, t.r));
+      if (spot && spawnUnit(g, BARB, "warrior", spot.q, spot.r)) {
+        note(g, `Rebels appear near ${c.name}. Happiness ${h}.`, "bad", true);
+      }
+    }
+  }
+  if ((p.goldenLeft ?? 0) > 0) {
+    p.goldenLeft = (p.goldenLeft ?? 0) - 1;
+    if (p.goldenLeft === 0 && p.isHuman) note(g, "The Golden Age ends.", "info", true);
+    return;
+  }
+  if (h >= 0) p.goldenPoints = (p.goldenPoints ?? 0) + h;
+  const need = goldenNeed(p);
+  if ((p.goldenPoints ?? 0) >= need) {
+    p.goldenPoints = (p.goldenPoints ?? 0) - need;
+    p.goldenCount = (p.goldenCount ?? 0) + 1;
+    p.goldenLeft = RULES.goldenTurns;
+    if (p.isHuman) note(g, `A Golden Age begins: ${RULES.goldenTurns} turns. +1 gold on worked tiles that give gold, +${Math.round(RULES.goldenMod * 100)}% production and culture.`, "good", true);
+  }
+}
+
 export function resolvePlayer(g: Game, p: Player) {
   if (p.eliminated) return;
   const cities = citiesOf(g, p.id);
@@ -1820,6 +1871,7 @@ export function resolvePlayer(g: Game, p: Player) {
   for (const line of tickCraft(g, p)) note(g, line, "info", true);
   for (const line of tickFaithPath(g, p)) note(g, line, "war", true);
   for (const line of tickPeople(g, p)) note(g, line, "info", true);
+  tickHappiness(g, p);
   for (const line of tickNation(g, p)) note(g, line, "war", p.isHuman);
   for (const line of tickUnify(g, p)) note(g, line, "good", p.isHuman);
   for (const line of tickRealmSystems(g, p)) note(g, line, "info", p.isHuman);

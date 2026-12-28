@@ -331,9 +331,28 @@ export function hasTech(p: Player, id: string): boolean {
 }
 
 export function revealed(p: Player | null, resId: string): boolean {
-  if (resId === "horses") return !!p && p.techs.includes("animalHusbandry");
-  if (resId === "iron") return !!p && p.techs.includes("bronzeWorking");
+  const reveal = RESOURCES[resId]?.reveal;
+  if (reveal) return !!p && p.techs.includes(reveal);
   return true;
+}
+
+/** Happiness below 0: -2% production and gold per point (BNW). */
+export function unhappyFactor(g: Game, p: Player): number {
+  const h = happiness(g, p).total;
+  return h < 0 ? Math.max(0.2, 1 - 0.02 * -h) : 1;
+}
+
+/** Happiness at or below -10: very unhappy. */
+export function veryUnhappy(g: Game, p: Player): boolean {
+  return happiness(g, p).total <= RULES.revoltAt;
+}
+
+export function goldenNeed(p: Player): number {
+  return Math.round(RULES.goldenNeed * Math.pow(1.5, p.goldenCount ?? 0));
+}
+
+function improvedBy(tile: Tile, res: { imp: string; impAlt?: string }): boolean {
+  return tile.improvement === res.imp || (!!res.impAlt && tile.improvement === res.impAlt);
 }
 
 export function capitalOf(g: Game, p: Player): City | undefined {
@@ -356,18 +375,15 @@ export function tileYield(g: Game, p: Player | null, tile: Tile, mods: Mods, cen
   y.food += ter.food;
   y.prod += ter.prod;
   y.gold += ter.gold;
-  if (tile.elev === "hill" && !ter.water) y.prod += 2;
-  if (tile.feature === "marsh") {
-    y.food = 1;
-    y.prod = 0;
-    y.gold = 0;
-  } else if (tile.feature && tile.feature !== "none" && FEATURES[tile.feature]) {
+  // Hills give 2 production in total: plains hills are 1F 2P, not 1F 3P.
+  if (tile.elev === "hill" && !ter.water) y.prod = Math.max(y.prod, 2);
+  if (tile.feature && tile.feature !== "none" && FEATURES[tile.feature]) {
     const f = FEATURES[tile.feature];
     y.food += f.food;
     y.prod += f.prod;
     y.gold += f.gold;
   }
-  if ((tile.riverEdges || isNavigableRiver(tile)) && !ter.water) y.gold += 1;
+  // Rivers give fresh water, not gold (Civ 5). River Rites still adds gold through tileGoldRiver.
   if (tile.resource && revealed(p, tile.resource)) {
     const res = RESOURCES[tile.resource];
     if (res) {
@@ -405,11 +421,47 @@ export function tileYield(g: Game, p: Player | null, tile: Tile, mods: Mods, cen
     }
     if ((tile.riverEdges || isNavigableRiver(tile)) && !ter.water) y.gold += mods.tileGoldRiver;
   }
+  if (p && tile.improvement && !tile.pillaged) {
+    const imp = tile.improvement;
+    const farm = imp === "farm" || imp === "irrigation";
+    // Feudalism stands in for Civil Service: +1 food on fresh-water farms.
+    if (farm && hasTech(p, "feudalism") && hasFreshWater(g, tile)) y.food += 1;
+    // Industry stands in for Fertilizer: +1 food on farms without fresh water and on plantations.
+    if (hasTech(p, "industry")) {
+      if (farm && !hasFreshWater(g, tile)) y.food += 1;
+      if (imp === "plantation") y.food += 1;
+    }
+    // Gunpowder stands in for Chemistry: +1 production on mines and quarries.
+    if ((imp === "mine" || imp === "quarry") && hasTech(p, "gunpowder")) y.prod += 1;
+    // Banking stands in for Economics: +1 gold on trading posts.
+    if (imp === "post" && hasTech(p, "banking")) y.gold += 1;
+    // Steam stands in for Scientific Theory: +1 production on lumber camps.
+    if (imp === "lumber" && hasTech(p, "steam")) y.prod += 1;
+  }
+  // Golden Age: +1 gold on worked tiles that already give gold.
+  if (p && (p.goldenLeft ?? 0) > 0 && y.gold > 0) y.gold += 1;
+  y.food = Math.max(0, y.food);
+  y.prod = Math.max(0, y.prod);
   if (center && !ter.water) {
     y.food = Math.max(2, y.food);
     y.prod = Math.max(1, y.prod);
   }
   return y;
+}
+
+/** Tech yield bonuses on this tile, for tooltips. */
+export function tileTechNotes(g: Game, p: Player | null, tile: Tile): string[] {
+  const out: string[] = [];
+  if (!p || !tile.improvement || tile.pillaged) return out;
+  const imp = tile.improvement;
+  const farm = imp === "farm" || imp === "irrigation";
+  if (farm && hasTech(p, "feudalism") && hasFreshWater(g, tile)) out.push("Feudalism +1 food ↑");
+  if (hasTech(p, "industry") && farm && !hasFreshWater(g, tile)) out.push("Industry +1 food ↑");
+  if (hasTech(p, "industry") && imp === "plantation") out.push("Industry +1 food ↑");
+  if ((imp === "mine" || imp === "quarry") && hasTech(p, "gunpowder")) out.push("Gunpowder +1 production ↑");
+  if (imp === "post" && hasTech(p, "banking")) out.push("Banking +1 gold ↑");
+  if (imp === "lumber" && hasTech(p, "steam")) out.push("Steam +1 production ↑");
+  return out;
 }
 
 export function addY(a: Yields, b: Yields) {
@@ -581,7 +633,7 @@ export function luxuryCopies(g: Game, p: Player): Record<string, number> {
     if (t.ownerId !== p.id || !t.resource || t.pillaged) continue;
     const res = RESOURCES[t.resource];
     if (!res || res.kind !== "luxury" || !revealed(p, res.id)) continue;
-    if (t.improvement !== res.imp) continue;
+    if (!improvedBy(t, res)) continue;
     counts[res.id] = (counts[res.id] ?? 0) + 1;
   }
   for (const d of p.luxDeals) {
@@ -597,13 +649,14 @@ export function strategicCopies(g: Game, p: Player, resId: string): number {
     if (t.ownerId !== p.id || t.resource !== resId || t.pillaged) continue;
     const res = RESOURCES[resId];
     if (!res || !revealed(p, resId)) continue;
-    if (t.improvement === res.imp) n += 1;
+    if (improvedBy(t, res)) n += 1;
   }
   return n;
 }
 
+/** Civ 5 strategic model: each improved copy supports 1 unit. */
 export function supplyOf(g: Game, p: Player, resId: string): number {
-  return strategicCopies(g, p, resId) * 2;
+  return strategicCopies(g, p, resId);
 }
 
 export function usedSupply(g: Game, p: Player, resId: string): number {
@@ -681,11 +734,12 @@ function connected(g: Game, p: Player, city: City): boolean {
   return false;
 }
 
-export function surplusOf(food: number, pop: number, p: Player, mods: Mods, _unrest: number, tax: Tax, stance: Stance, riot = false, city?: City): number {
+export function surplusOf(food: number, pop: number, p: Player, mods: Mods, _unrest: number, tax: Tax, stance: Stance, riot = false, city?: City, happy: number | null = null): number {
   const eat = pop * RULES.popEat;
   if (food < eat) return food - eat;
   let s = food - eat;
   if (s > 0) {
+    if (happy !== null && happy <= RULES.revoltAt) return 0;
     if (tax === "tithe") s *= 1.1;
     if (tax === "levy") s *= 0.75;
     if (stance === "open" && p.inflation < 35) s *= 1.1;
@@ -749,8 +803,8 @@ export function cityReport(g: Game, p: Player, city: City): CityReport {
   assign(g, city, mods);
   const yields = cityNumbers(g, p, city, mods);
   const eat = city.pop * RULES.popEat;
-  const surplus = surplusOf(yields.food, city.pop, p, mods, p.order.unrest, p.tax, p.stance, city.riot > 0, city);
-  const need = RULES.growthBase + city.pop * RULES.growthPer;
+  const surplus = surplusOf(yields.food, city.pop, p, mods, p.order.unrest, p.tax, p.stance, city.riot > 0, city, happiness(g, p).total);
+  const need = popNeed(city.pop);
   let growTurns: number | null = null;
   if (surplus > 0 && city.pop < RULES.popCap && city.riot <= 0) {
     let box = city.foodBox;
@@ -761,7 +815,9 @@ export function cityReport(g: Game, p: Player, city: City): CityReport {
     }
   }
   const item = city.queue[0] ?? null;
-  const mult = prodMod(p, mods, p.order.unrest, p.stance, item, city);
+  let mult = prodMod(p, mods, p.order.unrest, p.stance, item, city);
+  mult *= unhappyFactor(g, p);
+  if ((p.goldenLeft ?? 0) > 0) mult *= 1 + RULES.goldenMod;
   const prod = item ? prodGain(yields.prod, mult) : 0;
   const cost = item ? itemCost(g, p, item) : 0;
   let prodTurns: number | null = null;
@@ -875,7 +931,9 @@ export function forecast(g: Game, p: Player, tax: Tax = p.tax, stance: Stance = 
   else if (p.uniGrade === "academic") science = Math.round(science * 1.08);
   if (p.austerity > 0) science = Math.round(science * 0.85);
   if (p.order.legitimacy > 70 && p.order.cohesion > 62 && p.order.unrest < 25) culture = Math.round(culture * 1.08);
+  if ((p.goldenLeft ?? 0) > 0) culture = Math.round(culture * (1 + RULES.goldenMod));
 
+  cityGold = Math.round(cityGold * unhappyFactor(g, p));
   let cityGoldTaxed = cityGold;
   if (tax === "tithe") cityGoldTaxed = Math.round(cityGold * 0.7);
   if (tax === "levy") cityGoldTaxed = Math.round(cityGold * 1.4);
@@ -1238,6 +1296,8 @@ export interface JobOpt {
   id: string;
   name: string;
   turns: number;
+  /** Set when the improvement needs a tech the player lacks. */
+  locked?: string;
 }
 
 export function legalJobs(g: Game, p: Player, tile: Tile): JobOpt[] {
@@ -1256,10 +1316,13 @@ export function legalJobs(g: Game, p: Player, tile: Tile): JobOpt[] {
   if (!water && (tile.riverEdges || isNavigableRiver(tile)) && hasTech(p, "agriculture")) push("irrigation", "Irrigation", IMPROVEMENTS.irrigation.turns);
   if (!water && hasTech(p, "industry") && tile.road) push("railroad", "Railroad", IMPROVEMENTS.railroad.turns);
   if (!water && hasTech(p, "banking")) push("canal", "Canal", IMPROVEMENTS.canal.turns);
-  const res = tile.resource && revealed(p, tile.resource) ? RESOURCES[tile.resource] : null;
+  const hidden = !!tile.resource && !revealed(p, tile.resource);
+  const res = tile.resource && !hidden ? RESOURCES[tile.resource] : null;
   if (res) {
-    const imp = IMPROVEMENTS[res.imp];
+    const impId = res.impAlt && water ? res.impAlt : res.imp;
+    const imp = IMPROVEMENTS[impId];
     if (imp && hasTech(p, imp.tech)) push(imp.id, imp.name, imp.turns);
+    else if (imp) out.push({ id: imp.id, name: imp.name, turns: imp.turns, locked: TECH_BY[imp.tech]?.name ?? imp.tech });
     return out;
   }
   if (water) {
@@ -1269,10 +1332,26 @@ export function legalJobs(g: Game, p: Player, tile: Tile): JobOpt[] {
   const flat = tile.elev === "flat";
   const open = tile.feature === "none" || tile.feature === "floodplains" || tile.feature === "oasis";
   if (flat && open && hasTech(p, "agriculture") && tile.terrain !== "snow") push("farm", "Farm", 5);
+  else if (!flat && tile.elev === "hill" && open && hasTech(p, "agriculture") && hasFreshWater(g, tile)) push("farm", "Farm", 5);
+  if (!hidden) lockMissing(out, p, tile, flat, open);
   if (tile.elev === "hill" && hasTech(p, "mining")) push("mine", "Mine", 7);
   if (hasTech(p, "currency") && tile.feature !== "marsh") push("post", "Trading post", 5);
   if (tile.feature === "forest" && hasTech(p, "mining")) push("lumber", "Lumber camp", 6);
   return out;
+}
+
+/** Adds greyed improvements that fit the tile but need a tech, naming the tech. */
+function lockMissing(out: JobOpt[], p: Player, tile: Tile, flat: boolean, open: boolean) {
+  const add = (id: string, tech: string, ok: boolean) => {
+    if (!ok || hasTech(p, tech) || out.some((o) => o.id === id)) return;
+    out.push({ id, name: IMPROVEMENTS[id]?.name ?? id, turns: IMPROVEMENTS[id]?.turns ?? 0, locked: TECH_BY[tech]?.name ?? tech });
+  };
+  add("road", "wheel", !tile.road);
+  add("irrigation", "agriculture", !!(tile.riverEdges || isNavigableRiver(tile)));
+  add("farm", "agriculture", flat && open && tile.terrain !== "snow");
+  add("mine", "mining", tile.elev === "hill");
+  add("post", "currency", tile.feature !== "marsh");
+  add("lumber", "mining", tile.feature === "forest");
 }
 
 export function availableTechs(p: Player) {
@@ -1324,8 +1403,8 @@ export function describeTile(g: Game, p: Player | null, tile: Tile): string[] {
   else if (tile.feature && tile.feature !== "none" && tile.feature !== "ice") name = `${FEATURES[tile.feature]?.name ?? tile.feature}, ${name}`;
   if (tile.feature === "ice") name = "Ice";
   lines.push(name);
-  if (isNavigableRiver(tile)) lines.push("Navigable river (fresh water, naval travel): +1 gold. Ships can sail here. Entering or leaving ends a land unit's move unless a road crosses.");
-  else if (tile.riverEdges && ter && !ter.water && tile.elev !== "mountain") lines.push("Fresh-water river (fresh water, no naval travel): +1 gold. Crossing ends the move unless a road crosses.");
+  if (isNavigableRiver(tile)) lines.push("Navigable river (fresh water, naval travel). Ships can sail here. Entering or leaving ends a land unit's move unless a road crosses.");
+  else if (tile.riverEdges && ter && !ter.water && tile.elev !== "mountain") lines.push("Fresh-water river (fresh water, no naval travel). Crossing ends the move unless a road crosses.");
   const owner = tile.ownerId ? playerBy(g, tile.ownerId) : null;
   if (owner) lines.push(CIV_BY[owner.civId]?.name ?? "Claimed");
   else if (tile.ownerId === BARB) lines.push("Brigand ground");
@@ -1340,6 +1419,13 @@ export function describeTile(g: Game, p: Player | null, tile: Tile): string[] {
     lines.push("Undiscovered resource");
   }
   if (tile.improvement && !tile.pillaged) lines.push(IMPROVEMENTS[tile.improvement]?.name ?? tile.improvement);
+  if (tile.elev !== "mountain" && tile.feature !== "ice") {
+    const y = tileYield(g, viewer, tile, viewer ? gatherMods(g, viewer) : blankMods());
+    const bits = [y.food ? `${y.food} food` : "", y.prod ? `${y.prod} production` : "", y.gold ? `${y.gold} gold` : ""].filter(Boolean);
+    lines.push(`Yields: ${bits.join(", ") || "none"}`);
+    lines.push(...tileTechNotes(g, viewer, tile));
+    if (viewer && (viewer.goldenLeft ?? 0) > 0 && y.gold > 0) lines.push("Golden Age +1 gold ↑");
+  }
   if (tile.pillaged) lines.push("Pillaged");
   if (tile.road) lines.push("Road");
   if (tile.natural && NATURALS[tile.natural]) lines.push(NATURALS[tile.natural].name);
@@ -1351,8 +1437,10 @@ export function describeTile(g: Game, p: Player | null, tile: Tile): string[] {
   return lines;
 }
 
+/** Food to grow from pop to pop+1: floor(scale * (15 + 8(n-1) + (n-1)^1.5)). */
 export function popNeed(pop: number): number {
-  return RULES.growthBase + pop * RULES.growthPer;
+  const n = Math.max(1, pop) - 1;
+  return Math.max(1, Math.floor(RULES.growthScale * (15 + 8 * n + Math.pow(n, 1.5))));
 }
 
 export function policyReady(p: Player): boolean {

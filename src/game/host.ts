@@ -57,8 +57,8 @@ function marketsOf(g: Game, p: Player): number {
 export function hostOf(g: Game, p: Player): Host {
   const cities = citiesOf(g, p.id);
   const pop = cities.reduce((s, c) => s + c.pop, 0);
-  const iron = Math.floor(supplyOf(g, p, "iron") / 2);
-  const horses = Math.floor(supplyOf(g, p, "horses") / 2);
+  const iron = supplyOf(g, p, "iron");
+  const horses = supplyOf(g, p, "horses");
   let food = 0;
   for (const c of cities) food += Math.max(0, 4 + c.pop - c.pop * 2 + (c.buildings.includes("granary") ? 3 : 0) + (c.buildings.includes("hangingGardens") ? 4 : 0));
   // A rough surplus: granaries and pop. Real tile surplus is in the city report; this keeps the cap stable.
