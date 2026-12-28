@@ -80,6 +80,8 @@ export interface Tile {
   pillaged: boolean;
   road: boolean;
   riverEdges: number;
+  /** Navigable river: a wide river tile that ships can travel. Absent on older saves until marked. */
+  navRiver?: boolean;
   height: number;
   moist: number;
   temp: number;

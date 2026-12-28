@@ -50,6 +50,8 @@ import {
   isLand,
   isMil,
   isWater,
+  isNavigableRiver,
+  isPortCity,
   itemCost,
   legalJobs,
   luxuryCopies,
@@ -111,11 +113,12 @@ export function passable(g: Game, unit: Unit, tile: Tile): boolean {
   const def = UNITS[unit.kind];
   if (!def) return false;
   if (def.domain === "sea") {
-    if (tile.terrain === "ocean" || tile.terrain === "coast" || tile.terrain === "lake") return true;
+    if (tile.terrain === "ocean" || tile.terrain === "coast" || tile.terrain === "lake" || isNavigableRiver(tile)) return true;
     const city = cityAt(g, tile.q, tile.r);
-    if (city && neighborsOf(g, tile.q, tile.r).some((n) => isWater(n))) return true;
+    if (city && isPortCity(g, city)) return true;
     return false;
   }
+  if (unit.embarked && isNavigableRiver(tile)) return true;
   if (!isWater(tile)) return isLand(tile) || tile.terrain === "snow";
   if (unit.kind === "scout" && (tile.terrain === "coast" || tile.terrain === "lake")) return true;
   if (unit.ownerId === BARB) return false;
@@ -131,10 +134,20 @@ function crossesRiver(from: Tile, to: Tile): boolean {
   return back >= 0 && (to.riverEdges & (1 << back)) !== 0;
 }
 
+/** Land unit walking into or out of a navigable river channel, or between two channel tiles across a river edge. */
+function navRiverCross(unit: Unit, from: Tile, to: Tile): boolean {
+  const def = UNITS[unit.kind];
+  if (!def || def.domain !== "land" || unit.embarked) return false;
+  const a = isNavigableRiver(from);
+  const b = isNavigableRiver(to);
+  if (a !== b) return true;
+  return a && b && crossesRiver(from, to);
+}
+
 function stepCost(unit: Unit, tile: Tile): number {
   const def = UNITS[unit.kind];
   if (!def) return 1;
-  if (def.domain === "sea" || unit.kind === "scout") return 1;
+  if (def.domain === "sea" || unit.embarked || unit.kind === "scout") return 1;
   const rough = tile.elev === "hill" || tile.feature === "forest" || tile.feature === "jungle" || tile.feature === "marsh";
   if (rough && !tile.road) return 2;
   return 1;
@@ -204,7 +217,9 @@ export function reachMap(g: Game, unit: Unit): Reach {
     for (const n of neighborsOf(g, cur.q, cur.r)) {
       if (!passable(g, unit, n) || blocked(g, unit, n)) continue;
       const embark = embarking(unit, from, n);
-      const step = embark ? cur.left : stepCost(unit, n);
+      let step = embark ? cur.left : stepCost(unit, n);
+      if (!embark && crossesRiver(from, n) && !(from.road && n.road)) step = Math.max(step, cur.left);
+      if (!embark && navRiverCross(unit, from, n) && !(from.road && n.road)) step = Math.max(step, cur.left);
       const nextLeft = embark ? 0 : cur.left >= step ? cur.left - step : 0;
       if (!canEnd(g, unit, n) && nextLeft === 0) continue;
       const spent = cur.spent + (cur.left - nextLeft);
@@ -354,6 +369,7 @@ function stepInto(g: Game, unit: Unit, tile: Tile): boolean {
   let cost = embark ? unit.moves : stepCost(unit, tile);
   if (tile.road && roadBonusBlocked(g, unit, tile) && cost < 2) cost = 2;
   if (!embark && crossesRiver(from, tile) && !(from.road && tile.road)) cost = Math.max(cost, unit.moves);
+  if (!embark && navRiverCross(unit, from, tile) && !(from.road && tile.road)) cost = Math.max(cost, unit.moves);
   const nextLeft = embark || zoc ? 0 : unit.moves >= cost ? unit.moves - cost : 0;
   if (!canEnd(g, unit, tile) && nextLeft === 0) return false;
   unit.q = tile.q;
@@ -362,7 +378,7 @@ function stepInto(g: Game, unit: Unit, tile: Tile): boolean {
   unit.moves = nextLeft;
   unit.acted = true;
   const def = UNITS[unit.kind];
-  unit.embarked = !!def && def.domain === "land" && isWater(tile);
+  unit.embarked = !!def && def.domain === "land" && (isWater(tile) || (unit.embarked && isNavigableRiver(tile)));
   unit.marched = true;
   unit.fortify = 0;
   unit.sleep = false;
@@ -530,9 +546,18 @@ function barbBonus(g: Game, unit: Unit, otherId: string): number {
 
 function riverPenalty(from: Tile, to: Tile): number {
   const di = dirIndex(from.q - to.q, from.r - to.r);
-  if (di >= 0 && to.riverEdges & (1 << di)) return 0.85;
+  if (di >= 0 && to.riverEdges & (1 << di)) return 0.8;
   const di2 = dirIndex(to.q - from.q, to.r - from.r);
-  if (di2 >= 0 && from.riverEdges & (1 << di2)) return 0.85;
+  if (di2 >= 0 && from.riverEdges & (1 << di2)) return 0.8;
+  return 1;
+}
+
+/** -20% attack when a land unit attacks across a river edge, or into or out of a navigable river. */
+export function riverAttackPenalty(att: Unit, from: Tile, to: Tile): number {
+  const def = UNITS[att.kind];
+  if (!def || def.domain !== "land" || att.embarked) return 1;
+  if (riverPenalty(from, to) < 1) return 0.8;
+  if (isNavigableRiver(from) !== isNavigableRiver(to)) return 0.8;
   return 1;
 }
 
@@ -581,7 +606,7 @@ export function attackUnit(g: Game, att: Unit, def: Unit): string {
   if (dist(att.q, att.r, def.q, def.r) !== 1 || att.moves < 1) return "No move left to strike.";
   const from = at(g, att.q, att.r)!;
   const to = at(g, def.q, def.r)!;
-  let as = combatPower(g, att, "melee", false) * riverPenalty(from, to) * barbBonus(g, att, def.ownerId);
+  let as = combatPower(g, att, "melee", false) * riverAttackPenalty(att, from, to) * barbBonus(g, att, def.ownerId);
   let ds = combatPower(g, def, "melee", true) * barbBonus(g, def, att.ownerId);
   if (ad.id === "spearman" && dd.cls === "mounted") as *= 1.45;
   if (ad.cls === "mounted" && dd.id === "spearman") ds *= 1.45;
@@ -687,7 +712,7 @@ export function attackCity(g: Game, att: Unit, city: City): string {
   }
   if (!g.units.includes(att)) return "";
   if (dist(att.q, att.r, city.q, city.r) !== 1 || att.moves < 1) return "No move left to storm.";
-  const as = combatPower(g, att, "melee", false);
+  const as = combatPower(g, att, "melee", false) * riverAttackPenalty(att, at(g, att.q, att.r)!, at(g, city.q, city.r)!);
   const dealt = harm(as, cs, g);
   city.hp -= dealt;
   city.attacked = g.turn;
@@ -982,7 +1007,7 @@ export function embarkTile(g: Game, unit: Unit): Tile | null {
   const p = playerBy(g, unit.ownerId);
   if (!p || !hasTech(p, "optics")) return null;
   for (const t of neighborsOf(g, unit.q, unit.r)) {
-    if (!isWater(t) || t.terrain === "ocean") continue;
+    if ((!isWater(t) && !isNavigableRiver(t)) || t.terrain === "ocean") continue;
     if (!passable(g, unit, t) || !canEnd(g, unit, t)) continue;
     return t;
   }
@@ -1023,7 +1048,7 @@ export function queueReason(g: Game, p: Player, city: City, item: QueueItem): st
     const u = UNITS[item.id];
     if (!u || !u.build) return "Unknown unit.";
     if (u.tech && !hasTech(p, u.tech)) return `Requires ${TECH_BY[u.tech]?.name ?? u.tech}.`;
-    if (u.domain === "sea" && !neighborsOf(g, city.q, city.r).some((t) => isWater(t))) return "No harbor.";
+    if (u.domain === "sea" && !isPortCity(g, city)) return "No harbor. Needs the coast or a navigable river.";
     if (u.cls !== "civilian" && !hostRoom(g, p, u.id)) {
       const host = hostOf(g, p);
       return `Host full (${formatMen(host.fielded)} / ${formatMen(host.cap)}, ${host.label.toLowerCase()}).`;
@@ -1944,7 +1969,7 @@ export function refreshPlayer(g: Game, p: Player) {
   for (const u of unitsOf(g, p.id)) {
     const def = UNITS[u.kind];
     const tile = at(g, u.q, u.r);
-    u.embarked = !!tile && !!def && def.domain === "land" && isWater(tile);
+    u.embarked = !!tile && !!def && def.domain === "land" && (isWater(tile) || (u.embarked && isNavigableRiver(tile)));
     u.moves = u.embarked ? 1 : (def?.moves ?? 2) + (u.promo.includes("march") ? 1 : 0);
     u.marched = false;
     u.acted = false;
@@ -1984,11 +2009,13 @@ export function previewStrike(g: Game, att: Unit, q: number, r: number): string 
   if (enemy) {
     const ad = UNITS[att.kind];
     const ranged = !!ad && ad.ranged > 0 && (ad.cls === "ranged" || ad.cls === "siege");
-    const as = combatPower(g, att, ranged ? "ranged" : "melee", false);
+    let as = combatPower(g, att, ranged ? "ranged" : "melee", false);
+    const riverHit = !ranged && riverAttackPenalty(att, at(g, att.q, att.r)!, at(g, enemy.q, enemy.r)!) < 1;
+    if (riverHit) as *= 0.8;
     const ds = combatPower(g, enemy, "melee", true);
     const deal = harmMean(as, ds);
     const back = ranged && dist(att.q, att.r, enemy.q, enemy.r) > 1 ? 0 : harmMean(ds, Math.max(1, as));
-    return `Attack: your str ${Math.round(as)} vs ${Math.round(ds)}, about ${deal} damage${back ? `, about ${Math.round(back * (ranged ? 0.5 : 1))} back` : ", no reply"}.`;
+    return `Attack: your str ${Math.round(as)} vs ${Math.round(ds)}, about ${deal} damage${back ? `, about ${Math.round(back * (ranged ? 0.5 : 1))} back` : ", no reply"}.${riverHit ? " River crossing: -20% attack." : ""}`;
   }
   if (city && isHostile(g, att.ownerId, city.ownerId)) {
     const owner = playerBy(g, city.ownerId);
@@ -1997,7 +2024,9 @@ export function previewStrike(g: Game, att: Unit, q: number, r: number): string 
     const ranged = !!ad && ad.ranged > 0 && (ad.cls === "ranged" || ad.cls === "siege");
     let as = combatPower(g, att, ranged ? "ranged" : "melee", false);
     if (ranged && ad?.cls === "siege") as *= 1.5;
-    return `Attack: your str ${Math.round(as)} vs ${cs}, about ${harmMean(as, cs)} damage. Walls at ${city.hp}.`;
+    const riverHit = !ranged && riverAttackPenalty(att, at(g, att.q, att.r)!, at(g, city.q, city.r)!) < 1;
+    if (riverHit) as *= 0.8;
+    return `Attack: your str ${Math.round(as)} vs ${cs}, about ${harmMean(as, cs)} damage. Walls at ${city.hp}.${riverHit ? " River crossing: -20% attack." : ""}`;
   }
   return null;
 }

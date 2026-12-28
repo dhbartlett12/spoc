@@ -380,6 +380,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, opts: 
     drawCanopy(ctx, t, x, y, r, cam.z);
   }
   drawRivers(ctx, g, you, cam, w, h);
+  drawNavigableRivers(ctx, g, you, cam, w, h);
   later.sort((a, b) => a.y - b.y);
   for (const piece of later) piece.draw();
   for (const c of g.cities) {
@@ -1212,6 +1213,65 @@ function riverWidth(t: Tile, n: Tile | null, z: number) {
   return (2.1 + flow * 2.6) * z;
 }
 
+/** Wide deep-blue channels through navigable river tiles, with lighter banks. */
+function drawNavigableRivers(ctx: CanvasRenderingContext2D, g: Game, you: Player, cam: Cam, w: number, h: number) {
+  const z = cam.z;
+  const rad = HEX_SIZE * z;
+  const D: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
+  type Seg = { x0: number; y0: number; x1: number; y1: number };
+  const segs: Seg[] = [];
+  const dots: { x: number; y: number }[] = [];
+  for (const t of g.tiles) {
+    if (!t.navRiver) continue;
+    const p = hexToPixel(t.q, t.r);
+    const x = (p.x - cam.x) * z + w / 2;
+    const y = (p.y - cam.y) * z + h / 2;
+    if (x < -rad * 3 || y < -rad * 3 || x > w + rad * 3 || y > h + rad * 3) continue;
+    if ((you.vis[t.i] ?? 0) < 1) continue;
+    let links = 0;
+    for (const [dq, dr] of D) {
+      const n = at(g, t.q + dq, t.r + dr);
+      if (!n) continue;
+      const sea = n.terrain === "coast" || n.terrain === "ocean";
+      if (!n.navRiver && !sea) continue;
+      if (n.navRiver && n.i < t.i) { links += 1; continue; }
+      const q = hexToPixel(n.q, n.r);
+      const nx = (q.x - cam.x) * z + w / 2;
+      const ny = (q.y - cam.y) * z + h / 2;
+      // Stop at the shoreline for sea neighbors so the channel meets the coast.
+      const ex = sea ? x + (nx - x) * 0.62 : (x + nx) / 2;
+      const ey = sea ? y + (ny - y) * 0.62 : (y + ny) / 2;
+      segs.push({ x0: x, y0: y, x1: ex, y1: ey });
+      links += 1;
+    }
+    if (!links) dots.push({ x, y });
+  }
+  if (!segs.length && !dots.length) return;
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  const stroke = (color: string, width: number) => {
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    for (const s of segs) {
+      ctx.moveTo(s.x0, s.y0);
+      ctx.lineTo(s.x1, s.y1);
+    }
+    ctx.stroke();
+    for (const d of dots) {
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, width / 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+  stroke("rgba(176, 206, 214, 0.85)", Math.max(3, 17 * z));
+  stroke("#1d4f86", Math.max(2, 12 * z));
+  stroke("rgba(92, 150, 196, 0.7)", Math.max(1, 4 * z));
+  ctx.restore();
+}
+
 function drawRivers(ctx: CanvasRenderingContext2D, g: Game, you: Player, cam: Cam, w: number, h: number) {
   const z = cam.z;
   const rad = HEX_SIZE * z;
@@ -1437,6 +1497,33 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, g: Game, cam: Cam, vi
       m.globalAlpha = vis >= 2 ? 1 : 0.55;
       m.fillRect(atp.x - cell / 2, atp.y - cell / 2, cell, cell);
       m.globalAlpha = 1;
+    }
+    m.strokeStyle = "#1f5fa8";
+    m.lineWidth = Math.max(2, cell * 0.45);
+    m.lineCap = "round";
+    for (const t of g.tiles) {
+      if (!t.navRiver || (you.vis[t.i] ?? 0) < 1) continue;
+      const atp = plot(t.q, t.r);
+      let linked = false;
+      for (const [dq, dr] of [[1, 0], [0, 1], [-1, 1]] as [number, number][]) {
+        const n = at(g, t.q + dq, t.r + dr);
+        if (!n || (you.vis[n.i] ?? 0) < 1) continue;
+        if (!n.navRiver && n.terrain !== "coast" && n.terrain !== "ocean") continue;
+        const bp = plot(n.q, n.r);
+        m.beginPath();
+        m.moveTo(atp.x, atp.y);
+        m.lineTo(bp.x, bp.y);
+        m.stroke();
+        linked = true;
+      }
+      for (const [dq, dr] of [[-1, 0], [0, -1], [1, -1]] as [number, number][]) {
+        const n = at(g, t.q + dq, t.r + dr);
+        if (n && n.navRiver) linked = true;
+      }
+      if (!linked) {
+        m.fillStyle = "#1f5fa8";
+        m.fillRect(atp.x - cell / 3, atp.y - cell / 3, cell * 0.66, cell * 0.66);
+      }
     }
     for (const c of g.cities) {
       const tile = at(g, c.q, c.r);

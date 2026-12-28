@@ -277,6 +277,39 @@ export function isWater(tile: Tile): boolean {
   return !!TERRAIN[tile.terrain]?.water;
 }
 
+/** Navigable river tile: a wide river channel on land that ships can travel. */
+export function isNavigableRiver(tile: Tile): boolean {
+  return !!tile.navRiver && !isWater(tile);
+}
+
+/** Fresh water on or beside a tile: navigable river, fresh-water river edge, lake, or oasis. */
+export function hasFreshWater(g: Game, tile: Tile): boolean {
+  const wet = (t: Tile) => !!t.navRiver || !!t.riverEdges || t.terrain === "lake" || t.feature === "oasis";
+  if (wet(tile)) return true;
+  return neighborsOf(g, tile.q, tile.r).some((n) => n.terrain === "lake" || n.feature === "oasis");
+}
+
+/** Tiles a ship can sail: ocean, coast, or a navigable river. */
+export function isNavalPassable(tile: Tile): boolean {
+  return tile.terrain === "ocean" || tile.terrain === "coast" || isNavigableRiver(tile);
+}
+
+export function isCoastalCity(g: Game, city: City): boolean {
+  return neighborsOf(g, city.q, city.r).some((t) => t.terrain === "coast" || t.terrain === "ocean");
+}
+
+/** River port: on or beside a navigable river. */
+export function isRiverPort(g: Game, city: City): boolean {
+  const center = at(g, city.q, city.r);
+  if (center && isNavigableRiver(center)) return true;
+  return neighborsOf(g, city.q, city.r).some((t) => isNavigableRiver(t));
+}
+
+/** Port city: coastal, or a river port on a navigable river. Can build ships. */
+export function isPortCity(g: Game, city: City): boolean {
+  return isCoastalCity(g, city) || isRiverPort(g, city);
+}
+
 export function isLand(tile: Tile): boolean {
   return !!TERRAIN[tile.terrain]?.passLand && tile.elev !== "mountain" && tile.feature !== "ice";
 }
@@ -334,7 +367,7 @@ export function tileYield(g: Game, p: Player | null, tile: Tile, mods: Mods, cen
     y.prod += f.prod;
     y.gold += f.gold;
   }
-  if (tile.riverEdges && !ter.water) y.gold += 1;
+  if ((tile.riverEdges || isNavigableRiver(tile)) && !ter.water) y.gold += 1;
   if (tile.resource && revealed(p, tile.resource)) {
     const res = RESOURCES[tile.resource];
     if (res) {
@@ -370,7 +403,7 @@ export function tileYield(g: Game, p: Player | null, tile: Tile, mods: Mods, cen
       for (const t of mods.tileCultureFeat) if (t.feat === tile.feature) y.cul += t.n;
       for (const t of mods.tileFaithFeat) if (t.feat === tile.feature) y.faith += t.n;
     }
-    if (tile.riverEdges && !ter.water) y.gold += mods.tileGoldRiver;
+    if ((tile.riverEdges || isNavigableRiver(tile)) && !ter.water) y.gold += mods.tileGoldRiver;
   }
   if (center && !ter.water) {
     y.food = Math.max(2, y.food);
@@ -504,7 +537,7 @@ export function cityNumbers(g: Game, p: Player, city: City, mods: Mods): Yields 
   for (const id of city.buildings) {
     const b = BLDG_BY[id];
     if (!b) continue;
-    if (b.river && !(center && center.riverEdges)) continue;
+    if (b.river && !(center && (center.riverEdges || isNavigableRiver(center)))) continue;
     y.food += b.food ?? 0;
     y.prod += b.prod ?? 0;
     y.gold += b.gold ?? 0;
@@ -820,6 +853,9 @@ export function forecast(g: Game, p: Player, tax: Tax = p.tax, stance: Stance = 
     if (stance === "hard") gld = Math.round(gld * 1.2);
     if (stance === "open") gld = Math.round(gld * 0.9);
     gld = Math.round(gld * tradeFactor(p));
+    const rf = g.cities.find((c) => c.id === r.fromId);
+    const rt = g.cities.find((c) => c.id === r.toId);
+    if (gld > 0 && ((rf && isRiverPort(g, rf)) || (rt && isRiverPort(g, rt)))) gld = Math.round(gld * 1.25);
     tradeGold += Math.max(0, gld);
     routeSci += r.science;
     routeTour += r.tourism;
@@ -1217,7 +1253,7 @@ export function legalJobs(g: Game, p: Player, tile: Tile): JobOpt[] {
   if (!water && hasTech(p, "masonry")) push("fort", "Fort", IMPROVEMENTS.fort.turns);
   if (!water && hasTech(p, "feudalism")) push("castle", "Castle", IMPROVEMENTS.castle.turns);
   if (!water && hasTech(p, "gunpowder")) push("starfort", "Star fort", IMPROVEMENTS.starfort.turns);
-  if (!water && tile.riverEdges && hasTech(p, "agriculture")) push("irrigation", "Irrigation", IMPROVEMENTS.irrigation.turns);
+  if (!water && (tile.riverEdges || isNavigableRiver(tile)) && hasTech(p, "agriculture")) push("irrigation", "Irrigation", IMPROVEMENTS.irrigation.turns);
   if (!water && hasTech(p, "industry") && tile.road) push("railroad", "Railroad", IMPROVEMENTS.railroad.turns);
   if (!water && hasTech(p, "banking")) push("canal", "Canal", IMPROVEMENTS.canal.turns);
   const res = tile.resource && revealed(p, tile.resource) ? RESOURCES[tile.resource] : null;
@@ -1288,7 +1324,8 @@ export function describeTile(g: Game, p: Player | null, tile: Tile): string[] {
   else if (tile.feature && tile.feature !== "none" && tile.feature !== "ice") name = `${FEATURES[tile.feature]?.name ?? tile.feature}, ${name}`;
   if (tile.feature === "ice") name = "Ice";
   lines.push(name);
-  if (tile.riverEdges && ter && !ter.water && tile.elev !== "mountain") lines.push("River: +1 gold. Crossing ends the move unless a road crosses.");
+  if (isNavigableRiver(tile)) lines.push("Navigable river (fresh water, naval travel): +1 gold. Ships can sail here. Entering or leaving ends a land unit's move unless a road crosses.");
+  else if (tile.riverEdges && ter && !ter.water && tile.elev !== "mountain") lines.push("Fresh-water river (fresh water, no naval travel): +1 gold. Crossing ends the move unless a road crosses.");
   const owner = tile.ownerId ? playerBy(g, tile.ownerId) : null;
   if (owner) lines.push(CIV_BY[owner.civId]?.name ?? "Claimed");
   else if (tile.ownerId === BARB) lines.push("Brigand ground");

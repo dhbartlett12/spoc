@@ -257,6 +257,7 @@ export function generate(seed: number, width = RULES.mapW, height = RULES.mapH, 
   placeWonders(tiles, starts, rng);
   placeRuins(tiles, starts, rng);
   placeVillages(tiles, starts, rng);
+  markNavigableRivers(tiles, W);
   const camps = placeCamps(tiles, starts, rng);
   return { tiles, starts, camps, rng: rng.state() };
 }
@@ -407,4 +408,98 @@ function placeCamps(tiles: Tile[], starts: { q: number; r: number }[], rng: Retu
     camps.push({ q: t.q, r: t.r });
   }
   return camps;
+}
+
+/**
+ * Marks major navigable river arteries. Each artery is a chain of land tiles
+ * running from inland high ground down to a tile beside the coast or ocean.
+ * Existing hex-edge rivers that are not part of an artery stay fresh-water only.
+ */
+export function markNavigableRivers(tiles: Tile[], W: number) {
+  for (const t of tiles) t.navRiver = false;
+  const byKey = new Map<string, Tile>();
+  for (const t of tiles) byKey.set(t.q + "," + t.r, t);
+  const neigh = (t: Tile) => {
+    const out: Tile[] = [];
+    for (const [dq, dr] of [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]] as [number, number][]) {
+      const n = byKey.get((t.q + dq) + "," + (t.r + dr));
+      if (n) out.push(n);
+    }
+    return out;
+  };
+  const sea = (t: Tile) => t.terrain === "coast" || t.terrain === "ocean";
+  const open = (t: Tile) => !["ocean", "coast", "lake"].includes(t.terrain) && t.elev !== "mountain" && t.feature !== "ice";
+  const seaDist = new Map<number, number>();
+  const queue: Tile[] = [];
+  for (const t of tiles) {
+    if (!open(t)) continue;
+    if (neigh(t).some(sea)) {
+      seaDist.set(t.i, 0);
+      queue.push(t);
+    }
+  }
+  for (let h = 0; h < queue.length; h++) {
+    const t = queue[h];
+    const d = seaDist.get(t.i)!;
+    for (const n of neigh(t)) {
+      if (!open(n) || seaDist.has(n.i)) continue;
+      seaDist.set(n.i, d + 1);
+      queue.push(n);
+    }
+  }
+  const want = W >= 176 ? 5 : W >= 144 ? 4 : 3;
+  const sources = tiles
+    .filter((t) => open(t) && (seaDist.get(t.i) ?? 0) >= 7)
+    .sort((a, b) => b.height - a.height || a.i - b.i);
+  const mouths: Tile[] = [];
+  const heads: Tile[] = [];
+  let made = 0;
+  for (const minLen of [7, 5]) {
+    for (const src of sources) {
+      if (made >= want) break;
+      if (src.navRiver) continue;
+      if (heads.some((h) => hexDist(h.q, h.r, src.q, src.r) < 9)) continue;
+      const path: Tile[] = [src];
+      const seen = new Set<number>([src.i]);
+      let cur = src;
+      let ok = false;
+      for (let steps = 0; steps < 90; steps++) {
+        const here = seaDist.get(cur.i) ?? 99;
+        if (here === 0) {
+          ok = true;
+          break;
+        }
+        if (cur !== src && cur.navRiver) {
+          ok = true;
+          break;
+        }
+        let next: Tile | null = null;
+        let bestD = here;
+        let bestH = Infinity;
+        for (const n of neigh(cur)) {
+          if (!open(n) || seen.has(n.i)) continue;
+          const d = seaDist.get(n.i);
+          if (d === undefined || d >= here) continue;
+          if (d < bestD || (d === bestD && n.height < bestH)) {
+            bestD = d;
+            bestH = n.height;
+            next = n;
+          }
+        }
+        if (!next) break;
+        seen.add(next.i);
+        path.push(next);
+        cur = next;
+      }
+      if (!ok || path.length < minLen) continue;
+      const mouth = path[path.length - 1];
+      if (!mouth.navRiver && mouths.some((m) => hexDist(m.q, m.r, mouth.q, mouth.r) < 6)) continue;
+      for (const t of path) t.navRiver = true;
+      mouths.push(mouth);
+      heads.push(src);
+      made += 1;
+    }
+    if (made >= want) break;
+  }
+  return made;
 }

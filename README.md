@@ -43,7 +43,7 @@ node scripts/playthrough.mjs
 
 Cities are drawn as raised settlements. They grow with size and change with the era and the people's building tradition. Founding plays a short rise, a banner, and a drum-and-horn call unless sound is muted.
 
-Terrain is painted as one blended ground, with no hex outlines unless the Grid button or G is on. Rivers follow hex edges. Autosave stores a packed Normal map so it fits in the browser.
+Terrain is painted as one blended ground, with no hex outlines unless the Grid button or G is on. Rivers follow hex edges. Fresh-water rivers are thin streams along hex edges: they give fresh water and +1 gold, and ships cannot travel on them. Navigable rivers are wide deep-blue channels through a chain of tiles from inland high ground to the coast. Ships and embarked units can sail them, cities on or next to one are river ports that can build ships and earn +25% trade route gold, and land units that enter or leave one use all remaining movement unless a road crosses. A land unit attacking across a river or into or out of a navigable river attacks at -20%. Autosave stores a packed Normal map so it fits in the browser.
 
 ## Controls
 
@@ -96,3 +96,5 @@ Save format **2** is the current game object (`version` on the save). Format 1 w
 ## Design
 
 See [DESIGN.md](DESIGN.md) for the trade-offs: vice, factions, creeds, the manpower cap, feudal armies, and how debasement feeds unrest.
+
+First contact with another nation adds a small "Met <nation>" badge on the right edge. Left-click it to open Diplomacy on that nation. Right-click it or click its x to dismiss it. It does not block the map or Enter.

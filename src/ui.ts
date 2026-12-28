@@ -295,6 +295,13 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
   requestAnimationFrame(loop);
   root.addEventListener("click", (ev) => onClick(ev, canvas));
   root.addEventListener("contextmenu", (ev) => {
+    const side = (ev.target as HTMLElement).closest(".sidenote") as HTMLElement | null;
+    if (side && ui.g) {
+      ev.preventDefault();
+      ackContactKey(ui.g, side.dataset.id || "");
+      ui.dirty = true;
+      return;
+    }
     const note = (ev.target as HTMLElement).closest(".notice") as HTMLElement | null;
     if (!note) return;
     ev.preventDefault();
@@ -435,7 +442,7 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
           tech?.click();
           return;
         }
-        const modal = document.querySelector(".overlay, .cityhud, .warask, .ruinask, .contactask, .herdask");
+        const modal = document.querySelector(".overlay, .cityhud, .warask, .ruinask, ..herdask");
         const primary = modal?.querySelector("button[data-act=policy]:not(.locked), button[data-act=research], button[data-act=suggest], button[data-act=ruin], button[data-act=herd], button[data-act=defer], button.end") as HTMLButtonElement | null;
         if (primary) primary.click();
         else {
@@ -446,11 +453,6 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
       }
       if (ui.g?.herdPick) {
         (document.querySelector(".herdask button[data-act=herd]") as HTMLButtonElement | null)?.click();
-        return;
-      }
-      if (ui.contact) {
-        ackContact(ui.g);
-        ui.dirty = true;
         return;
       }
       end();
@@ -541,31 +543,38 @@ function guideSkip() {
   return { defer: ui.skip, crisis: ui.ack, policyHold: ui.policyHold };
 }
 
-function nextContact(g: Game, p: Player) {
+function refreshChip(g: Game, p: Player) {
+  g.chipNet = forecast(g, p).net;
+  ui.dirty = true;
+}
+
+/** Unacknowledged first contacts with the human, one per met nation. */
+function pendingContacts(g: Game, p: Player) {
   const ack = g.contactAck ?? [];
-  const rows = g.contacts?.length ? g.contacts : (p.met ?? []).map((id) => ({ key: p.id < id ? `${p.id}|${id}` : `${id}|${p.id}`, a: p.id, b: id, turn: g.turn }));
+  const rows = g.contacts?.length ? g.contacts : (p.met ?? []).map((id) => ({ key: p.id < id ? p.id + "|" + id : id + "|" + p.id, a: p.id, b: id, turn: g.turn }));
+  const out: { key: string; id: string; name: string; color: string }[] = [];
   for (const row of rows) {
     if (row.a !== p.id && row.b !== p.id) continue;
     if (ack.includes(row.key)) continue;
     const otherId = row.a === p.id ? row.b : row.a;
     const other = playerBy(g, otherId);
     const name = other?.stateName || (other ? CIV_BY[other.civId]?.name : "") || "A neighbor";
-    return { key: row.key, name };
+    const color = (other && (CIV_BY[other.civId]?.color ?? tribeOf(other)?.color)) || "#b08a3e";
+    out.push({ key: row.key, id: otherId, name, color });
   }
-  return null;
+  return out;
 }
 
-function refreshChip(g: Game, p: Player) {
-  g.chipNet = forecast(g, p).net;
-  ui.dirty = true;
-}
-
-function ackContact(g: Game) {
+function ackContactKey(g: Game, key: string) {
   g.contactAck ??= [];
-  const key = ui.contactKey || nextContact(g, human(g))?.key;
   if (key && !g.contactAck.includes(key)) g.contactAck.push(key);
-  ui.contact = "";
-  ui.contactKey = "";
+}
+
+function sideNotes(g: Game, p: Player) {
+  if (ui.screen !== "none" || g.victory) return "";
+  const rows = pendingContacts(g, p);
+  if (!rows.length) return "";
+  return `<div class="sidenotes">${rows.map((row) => `<div class="sidenote" data-act="contact-open" data-id="${esc(row.key)}" data-nation="${esc(row.id)}" style="--nation:${esc(row.color)}" title="First contact with ${esc(row.name)}. Left-click to open Diplomacy. Right-click or × to dismiss."><span class="sidenoteicon">${icon("foreign")}</span><span class="sidenotelabel">Met ${esc(row.name)}</span><button class="sidenotex" data-act="contact-dismiss" data-id="${esc(row.key)}" title="Dismiss">×</button></div>`).join("")}</div>`;
 }
 
 function paint(root: HTMLElement) {
@@ -605,12 +614,7 @@ function paint(root: HTMLElement) {
   const host = hostOf(g, p);
   const tech = p.research ? TECH_BY[p.research] : null;
   const turns = researchTurns(g, p);
-  const pending = nextContact(g, p);
-  if (pending && !ui.contact && ui.screen !== "diplo") {
-    ui.contact = pending.name;
-    ui.contactKey = pending.key;
-  }
-  const decision = ui.war || ui.contact ? { kind: "event" as const, id: ui.war?.ownerId ?? "contact", button: "Make a decision", prompt: "Make a decision.", advice: ui.contact ? "First contact is waiting." : "A war declaration is waiting." } : nextDecision(g, p, guideSkip());
+  const decision = ui.war ? { kind: "event" as const, id: ui.war.ownerId, button: "Make a decision", prompt: "Make a decision.", advice: "A war declaration is waiting." } : nextDecision(g, p, guideSkip());
   if (ui.screen === "none") speakPrompt(voiceLine(decision));
   const faithName = FAITH_BY[p.stateFaith]?.name ?? "Faith";
   const noted = g.log.filter((line) => (line.toast || line.kind === "war" || line.kind === "bad" || line.kind === "good") && line.turn === g.turn && !/Currency stance|stance is now/.test(line.text) && !ui.dismissed.includes(line.id ?? `${line.kind}:${line.text}:${line.turn}`) && visibleNote(g, p, line.text));
@@ -650,7 +654,6 @@ function paint(root: HTMLElement) {
     </div>
     ${ui.banner && ui.banner !== "closed" ? `<div class="moment"><b>${esc(ui.banner)}</b><button data-act="banner-close">Close</button></div>` : ""}
     ${(() => { objectiveLine(g, p); const clerkText = g.victory || decision ? "" : clerk(g, p); const hide = ui.screen === "none" ? "" : "hide"; return clerkText ? `<div class="clerk ${hide}">${esc(clerkText)}</div>` : ""; })()}
-    ${!ui.war && !g.ruinPick && !g.herdPick && ui.contact && ui.screen !== "diplo" ? `<div class="warask contactask"><b>First contact with ${esc(ui.contact)}.</b><p>Open Foreign to review relations and diplomacy.</p><button data-act="diplo">Open diplomacy</button> <button data-act="contact-close">Close</button></div>` : ""}
     ${ui.war ? `<div class="warask"><b>Declare war on ${esc(civName(playerBy(g, ui.war.ownerId) ?? p))}?</b><p>This breaks your treaties. True legitimacy −8. Consent −6. Opinion falls by 35 for you and 55 for them.${ui.war.q >= 0 ? " The attack happens when you confirm." : ""}</p><button data-act="war-yes">${ui.war.q >= 0 ? "Declare and attack" : "Declare war"}</button> <button data-act="war-no">Stand down</button></div>` : !ui.war && g.ruinPick ? `<div class="ruinask"><b>Ruin found.</b><p>Choose one reward.</p><button data-act="ruin" data-id="a">Take gold</button> <button data-act="ruin" data-id="b">Take science</button> <button data-act="ruin" data-id="c">Take a warrior</button></div>` : !ui.war && g.herdPick ? `<div class="ruinask herdask"><b>A herd is spotted near ${esc(g.herdPick.city)}.</b><p>Send hunters: +20 food. A worker, if you have one, is busy for 2 turns. Or ignore the herd.</p><button data-act="herd" data-id="hunt">Send hunters</button> <button data-act="herd" data-id="ignore">Ignore</button></div>` : (() => { const offer = (g.offers ?? []).find((o) => o.toId === p.id); return offer ? `<div class="warask"><b>${esc(offer.text)}</b><button data-act="accept" data-id="${offer.id}">Accept</button> <button data-act="reject" data-id="${offer.id}">Refuse</button></div>` : ""; })()}
     ${g.victory ? endScreen(g, p) : ""}
     <div class="advisors ${ui.screen === "city" ? "hide" : ""}">
@@ -667,6 +670,7 @@ function paint(root: HTMLElement) {
       <button data-act="pause" title="Menu. Save, load, options.">${icon("menu")}</button>
     </div>
     <div class="notices ${ui.screen === "city" || g.victory ? "hide" : ""}">${notes.map((line) => `<div class="notice ${fresh ? "" : "fade"}" data-act="note" data-id="${esc(line.id ?? `${line.kind}:${line.text}:${line.turn}`)}" title="${esc(line.text)}"><span class="noteicon">${icon(noteKind(line.text))}</span><span class="notetext">${esc(line.text)}</span><button class="notedismiss" data-act="dismiss-note" data-id="${esc(line.id ?? `${line.kind}:${line.text}:${line.turn}`)}" title="Dismiss">×</button></div>`).join("")}</div>
+    ${sideNotes(g, p)}
     <div class="unitdock ${ui.screen === "city" || g.victory ? "hide" : ""}"><div class="unitpanel">${dockCard(g, p)}</div></div>
     <div class="corner ${ui.screen === "city" || g.victory ? "hide" : ""}">
       ${orderPrompt(g, p, decision)}
@@ -2111,7 +2115,6 @@ function act(name: string, t: HTMLElement) {
   else if (name === "craft") { const o = playerBy(g, id); if (o) toast(g, craftOp(g, p, o, t.dataset.kind || "")); }
   else if (name === "defend") toast(g, defend(g, p, id, t.dataset.kind || ""));
   else if (name === "tech" || name === "order" || name === "creed" || name === "ledger" || name === "record" || name === "diplo" || name === "trade" || name === "faith" || name === "institutions" || name === "regime" || name === "saves" || name === "join" || name === "treasury" || name === "people" || name === "log") {
-    if (name === "diplo" && ui.contact) ackContact(g);
     ui.screen = name as Screen;
   }
   else if (name === "log-filter") ui.logFilter = id === "mine" || id === "war" ? id : "all";
@@ -2237,12 +2240,15 @@ function act(name: string, t: HTMLElement) {
     ui.tutorial = !ui.tutorial;
     try { localStorage.setItem("spoc-tutorial", ui.tutorial ? "1" : "0"); } catch { /* ignore */ }
   }
-  else if (name === "contact-close") {
-    ackContact(g);
-  }
-  else if (name === "diplo" && ui.contact) {
-    ackContact(g);
+  else if (name === "contact-open") {
+    ackContactKey(g, id);
+    const row = (g.contacts ?? []).find((c) => c.key === id);
+    const other = row ? (row.a === p.id ? row.b : row.a) : (t.dataset.nation || "");
+    if (other) ui.diplo = other;
     ui.screen = "diplo";
+  }
+  else if (name === "contact-dismiss") {
+    ackContactKey(g, id);
   }
   else if (name === "explore") startExplore();
   else if (name === "auto-explore" && selectedUnit()) {
@@ -2416,11 +2422,6 @@ function toast(g: Game, text: string) {
 function end() {
   const g = ui.g;
   if (!g || g.victory) return;
-  if (ui.contact) {
-    ackContact(g);
-    ui.dirty = true;
-    return;
-  }
   if (g.herdPick) {
     ui.dirty = true;
     return;

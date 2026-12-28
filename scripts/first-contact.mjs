@@ -77,15 +77,63 @@ await page.waitForTimeout(200);
 await page.evaluate(() => window.__spoc.found());
 
 const popups = [];
+const seen = new Set();
+const opened = [];
 async function drainContacts() {
   for (let i = 0; i < 8; i++) {
     await page.waitForTimeout(40);
-    const box = await page.evaluate(() => document.querySelector(".contactask b")?.textContent ?? "");
-    if (!box) return;
-    const name = box.replace(/^First contact with /, "").replace(/\.$/, "");
-    const turn = await page.evaluate(() => window.__spoc.game()?.turn ?? 0);
-    popups.push({ turn, name });
-    await page.click(".contactask button[data-act=contact-close]");
+    const st = await page.evaluate(() => ({
+      popup: !!document.querySelector(".contactask"),
+      notes: [...document.querySelectorAll(".sidenote")].map((el) => ({ key: el.dataset.id, nation: el.dataset.nation, text: el.querySelector(".sidenotelabel")?.textContent ?? "" })),
+      turn: window.__spoc.game()?.turn ?? 0,
+    }));
+    if (st.popup) errors.push("turn " + st.turn + ": floating .contactask popup appeared");
+    for (const n of st.notes) {
+      if (seen.has(n.key)) errors.push("turn " + st.turn + ": side notification " + n.key + " shown again after dismissal");
+    }
+    const fresh = st.notes.filter((n) => !seen.has(n.key));
+    if (!fresh.length) return;
+    for (const n of fresh) {
+      seen.add(n.key);
+      if (!/^Met .+/.test(n.text)) errors.push("side notification label was " + n.text);
+      popups.push({ turn: st.turn, name: n.text.replace(/^Met /, ""), key: n.key, nation: n.nation });
+    }
+    const target = fresh[0];
+    const btn = await page.$('.sidenote[data-id="' + target.key + '"]');
+    const box = btn && (await btn.boundingBox());
+    if (box) {
+      await page.mouse.move(box.x + 20, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.waitForTimeout(110);
+      await page.mouse.up();
+      await page.waitForTimeout(120);
+    }
+    const after = await page.evaluate((key) => {
+      const g = window.__spoc.game();
+      const row = (g.contacts ?? []).find((c) => c.key === key);
+      const other = row ? (row.a === g.humanId ? row.b : row.a) : null;
+      const name = g.players.find((p) => p.id === other)?.stateName ?? "";
+      const lead = document.querySelector(".diplolead")?.textContent ?? "";
+      const title = [...document.querySelectorAll("h2")].some((h) => (h.textContent ?? "").includes("Diplomacy"));
+      return { ack: (g.contactAck ?? []).includes(key), still: !!document.querySelector('.sidenote[data-id="' + key + '"]'), diplo: title && !!name && lead.includes(name), name };
+    }, target.key);
+    if (!after.ack || after.still) errors.push("left-click on side notification did not dismiss it");
+    if (!after.diplo) errors.push("left-click on side notification did not open Diplomacy on " + after.name);
+    opened.push(after.name);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(100);
+    await page.evaluate(() => { const c = document.querySelector('#modal button[data-act=close], .overlay button[data-act=close]'); if (c) c.click(); });
+    await page.waitForTimeout(80);
+    for (const n of fresh.slice(1)) {
+      const el = await page.$('.sidenote[data-id="' + n.key + '"]');
+      const bb = el && (await el.boundingBox());
+      if (!bb) { errors.push("badge " + n.key + " missing before right-click"); continue; }
+      await page.mouse.click(bb.x + 20, bb.y + bb.height / 2, { button: "right" });
+      await page.waitForTimeout(100);
+      const gone = await page.evaluate((key) => !document.querySelector('.sidenote[data-id="' + key + '"]') && (window.__spoc.game().contactAck ?? []).includes(key), n.key);
+      if (!gone) errors.push("right-click did not dismiss side notification " + n.key);
+    }
+    return;
   }
 }
 
@@ -112,10 +160,11 @@ const state = await page.evaluate(() => {
 });
 if (state.pairs !== state.met) errors.push(`contact pairs ${state.pairs} != met ${state.met}`);
 for (const name of state.names) {
-  if ((counts.get(name) ?? 0) !== 1) errors.push(`met ${name} but popup count was ${counts.get(name) ?? 0}`);
+  if ((counts.get(name) ?? 0) !== 1) errors.push(`met ${name} but side notification count was ${counts.get(name) ?? 0}`);
 }
-if (!popups.length) errors.push("no first-contact popup appeared");
-console.log(JSON.stringify({ popups, state }));
+if (!popups.length) errors.push("no first-contact side notification appeared");
+if (!opened.length) errors.push("no side notification was opened");
+console.log(JSON.stringify({ popups, opened, state }));
 
 await browser.close();
 server.close();
@@ -123,4 +172,4 @@ if (errors.length) {
   console.error(errors.join("\n"));
   process.exit(1);
 }
-console.log(`first contact ok popups ${popups.length}`);
+console.log(`first contact ok side notifications ${popups.length}`);

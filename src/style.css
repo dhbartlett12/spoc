@@ -764,3 +764,28 @@ button:active { transform: none; filter: brightness(0.92); }
   .unitdock { width: min(300px, 70vw); }
   .corner { width: 200px; }
 }
+
+/* First-contact side notifications: compact, non-blocking, right edge. */
+.sidenotes {
+  position: absolute; right: 12px; top: 46%; transform: translateY(-50%);
+  display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
+  z-index: 6; pointer-events: none; max-height: 40vh;
+}
+.sidenote {
+  pointer-events: auto; cursor: pointer;
+  display: grid; grid-template-columns: 30px auto 18px; align-items: center; gap: 6px;
+  padding: 3px 4px 3px 3px; border-radius: 18px;
+  background: rgba(28, 22, 15, 0.92); color: #f4ead7;
+  border: 1px solid var(--nation, #b08a3e); border-left: 5px solid var(--nation, #b08a3e);
+  box-shadow: 0 2px 6px rgba(0,0,0,0.35); font-size: 13px;
+}
+.sidenoteicon {
+  display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+  background: var(--nation, #b08a3e); color: #fff8ea;
+}
+.sidenoteicon svg { width: 18px; height: 18px; }
+.sidenotelabel { white-space: nowrap; padding-right: 2px; }
+.sidenotex {
+  width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: #d8c7a4; font-size: 14px; line-height: 18px; cursor: pointer;
+}

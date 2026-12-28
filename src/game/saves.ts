@@ -6,6 +6,7 @@ import { freshFolk } from "./faithpath";
 import { freshOrder } from "./order";
 import { crownRegime } from "./regime";
 import type { Game, Player } from "./types";
+import { markNavigableRivers } from "./mapgen";
 import { SAVE_VERSION } from "./types";
 
 /** Envelope version. Independent of older single-key saves. */
@@ -227,6 +228,7 @@ export function migrateGame(raw: unknown): Game | null {
   g.ruinPick ??= null;
   g.demands ??= [];
   g.contacts ??= [];
+  if (g.tiles.some((t) => t.navRiver === undefined)) markNavigableRivers(g.tiles, g.w || Math.round(Math.sqrt(g.tiles.length)));
   g.contactAck ??= [];
   if (!g.contacts.length) {
     const seen = new Set<string>();
@@ -355,6 +357,7 @@ function packGame(g: Game): unknown {
       pillaged: rle(tiles.map((t) => (t.pillaged ? 1 : 0))),
       road: rle(tiles.map((t) => (t.road ? 1 : 0))),
       river: rle(tiles.map((t) => t.riverEdges)),
+      nav: rle(tiles.map((t) => (t.navRiver ? 1 : 0))),
       height: tiles.map((t) => q(t.height)),
       moist: tiles.map((t) => q(t.moist)),
       temp: tiles.map((t) => q(t.temp)),
@@ -382,6 +385,7 @@ function unpackGame(raw: unknown): unknown {
   const pillaged = unrle(tilesBag.pillaged as Array<string | number | boolean | null>, n);
   const road = unrle(tilesBag.road as Array<string | number | boolean | null>, n);
   const river = unrle(tilesBag.river as Array<string | number | boolean | null>, n);
+  const nav = tilesBag.nav ? unrle(tilesBag.nav as Array<string | number | boolean | null>, n) : null;
   const owner = unrle(tilesBag.owner as Array<string | number | boolean | null>, n);
   const city = unrle(tilesBag.city as Array<string | number | boolean | null>, n);
   const natural = unrle(tilesBag.natural as Array<string | number | boolean | null>, n);
@@ -409,6 +413,7 @@ function unpackGame(raw: unknown): unknown {
       pillaged: !!pillaged[i],
       road: !!road[i],
       riverEdges: Number(river[i]) || 0,
+      navRiver: nav ? !!Number(nav[i]) : undefined,
       height: (Number(height?.[i]) || 0) / 1000,
       moist: (Number(moist?.[i]) || 0) / 1000,
       temp: (Number(temp?.[i]) || 0) / 1000,
