@@ -342,7 +342,8 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
     ui.tipKey = "";
     ui.hudTip = "";
     ui.tipReady = false;
-    ui.dirty = true;
+    const tip = root.querySelector("#hovertip") as HTMLElement | null;
+    if (tip) tip.innerHTML = "";
   }, true);
   root.addEventListener("pointerdown", (ev) => {
     const mini = (ev.target as HTMLElement | null)?.closest("#minimap") as HTMLCanvasElement | null;
@@ -366,7 +367,7 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
       const next = t ? { q: t.q, r: t.r } : null;
       const key = hud ? `hud:${hud.getAttribute("title") || hud.textContent || ""}` : next ? `map:${next.q},${next.r}` : "";
       ui.tip = { x: e.clientX, y: e.clientY };
-      if (key !== ui.tipKey) {
+      if (e.buttons === 0 && key !== ui.tipKey) {
         ui.tipKey = key;
         ui.tipAt = performance.now();
         ui.tipReady = false;
@@ -375,7 +376,8 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
           hud.dataset.tip = hud.getAttribute("title") || "";
           hud.removeAttribute("title");
         }
-        ui.dirty = true;
+        const tip = root.querySelector("#hovertip") as HTMLElement | null;
+        if (tip) tip.innerHTML = "";
       }
       if (ui.hover?.q !== next?.q || ui.hover?.r !== next?.r) ui.dirty = true;
       ui.hover = next;
