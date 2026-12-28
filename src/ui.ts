@@ -423,6 +423,8 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement) {
     if (e.key === "Enter" && !e.repeat) {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      // A pending regime notice opens the regime screen; Enter does nothing while it is pending.
+      if (human(ui.g).regime?.notice) return;
       if (ui.screen !== "none") {
         const waiting = nextDecision(ui.g, human(ui.g), guideSkip());
         const want = waiting?.kind === "research" ? "tech" : waiting?.kind === "city" ? "city" : waiting?.kind === "policy" ? "creed" : waiting?.kind === "join" ? "join" : waiting?.kind === "institution" ? "institutions" : waiting?.kind === "faith" ? "faith" : waiting?.kind === "regime" ? "regime" : waiting?.kind === "faction" || waiting?.kind === "crisis" ? "order" : "";
