@@ -56,7 +56,13 @@ export type Mod =
   | { k: "freeWorker" }
   | { k: "freeSettler" }
   | { k: "inflDrift"; n: number }
-  | { k: "tourismFlat"; n: number };
+  | { k: "tourismFlat"; n: number }
+  | { k: "luxHappyBonus"; n: number }
+  | { k: "coastalProd"; n: number }
+  | { k: "coastalFood"; n: number }
+  | { k: "coastalHappy"; n: number }
+  | { k: "happySciencePct"; n: number }
+  | { k: "postGold"; n: number };
 
 export interface Yields {
   food: number;
@@ -110,6 +116,12 @@ export interface Unit {
   gotoQ?: number;
   gotoR?: number;
   promoReady?: boolean;
+  /** Combat experience points. */
+  xp?: number;
+  /** Promotion level (starts at 1; thresholds 10, 30, 60, 100, 150...). */
+  level?: number;
+  /** Remaining attacks this turn (2 for Logistics). */
+  attacksLeft?: number;
 }
 
 export interface City {

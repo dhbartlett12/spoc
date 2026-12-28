@@ -129,7 +129,7 @@ export const RESOURCES: Record<string, ResDef> = {
   silver: { id: "silver", name: "Silver", kind: "luxury", food: 0, prod: 0, gold: 2, imp: "mine", terrains: ["grassland", "plains", "desert", "tundra"], hill: true },
   whales: { id: "whales", name: "Whales", kind: "bonus", food: 1, prod: 0, gold: 1, imp: "boats", terrains: ["coast"] },
   coal: { id: "coal", name: "Coal", kind: "strategic", food: 0, prod: 1, gold: 0, imp: "mine", terrains: ["grassland", "plains"], hill: true, reveal: "steam" },
-  oil: { id: "oil", name: "Oil", kind: "strategic", food: 0, prod: 1, gold: 0, imp: "oilWell", impAlt: "offshore", terrains: ["desert", "tundra", "snow", "plains", "coast"], reveal: "industry" },
+  oil: { id: "oil", name: "Oil", kind: "strategic", food: 0, prod: 1, gold: 0, imp: "oilWell", impAlt: "offshore", terrains: ["desert", "tundra", "snow", "plains", "coast"], reveal: "biology" },
   aluminum: { id: "aluminum", name: "Aluminum", kind: "strategic", food: 0, prod: 1, gold: 0, imp: "mine", terrains: ["plains", "desert", "tundra"], hill: true, reveal: "electricity" },
   uranium: { id: "uranium", name: "Uranium", kind: "strategic", food: 0, prod: 1, gold: 0, imp: "mine", terrains: ["grassland", "plains", "tundra", "desert"], reveal: "massMedia" },
   pearls: { id: "pearls", name: "Pearls", kind: "luxury", food: 0, prod: 0, gold: 2, imp: "boats", terrains: ["coast"] },
@@ -166,8 +166,8 @@ export const IMPROVEMENTS: Record<string, ImpDef> = {
   starfort: { id: "starfort", name: "Star fort", tech: "gunpowder", turns: 8, food: 0, prod: 0, gold: 0 },
   railroad: { id: "railroad", name: "Railroad", tech: "industry", turns: 4, food: 0, prod: 1, gold: 0 },
   canal: { id: "canal", name: "Canal", tech: "banking", turns: 10, food: 0, prod: 0, gold: 0 },
-  oilWell: { id: "oilWell", name: "Oil well", tech: "industry", turns: 7, food: 0, prod: 3, gold: 0 },
-  offshore: { id: "offshore", name: "Offshore platform", tech: "industry", turns: 7, food: 0, prod: 3, gold: 0 },
+  oilWell: { id: "oilWell", name: "Oil well", tech: "biology", turns: 7, food: 0, prod: 3, gold: 0 },
+  offshore: { id: "offshore", name: "Offshore platform", tech: "biology", turns: 7, food: 0, prod: 3, gold: 0 },
 };
 
 export interface TechDef {
@@ -205,17 +205,40 @@ export const TECHS: TechDef[] = [
   { id: "drama", name: "Drama", era: "classical", cost: 155, prereqs: ["philosophy"], blurb: "Unlocks amphitheaters and tourism.", row: 5, col: 1, extras: ["Tourism"] },
   { id: "optics", name: "Optics", era: "classical", cost: 148, prereqs: ["sailing", "mathematics"], blurb: "Unlocks the lighthouse and embarkation.", row: 5, col: 0, extras: ["Embarkation"] },
   { id: "metalCasting", name: "Metal Casting", era: "classical", cost: 160, prereqs: ["ironWorking", "engineering"], blurb: "Forges and workshops.", row: 5, col: 4, extras: [] },
-  { id: "feudalism", name: "Feudalism", era: "medieval", cost: 190, prereqs: ["metalCasting", "construction"], blurb: "Unlocks Knights and feudal monarchy. +1 food on fresh-water farms.", row: 7, col: 2, extras: ["Knights", "Feudal monarchy", "+1 food on fresh-water farms"] },
-  { id: "theology", name: "Theology", era: "medieval", cost: 185, prereqs: ["philosophy", "drama"], blurb: "Unlocks universities and theocracy.", row: 7, col: 0, extras: ["Theocracy"] },
-  { id: "chivalry", name: "Chivalry", era: "medieval", cost: 200, prereqs: ["feudalism", "horsebackRiding"], blurb: "Medieval mounted warfare tech.", row: 8, col: 3, extras: [] },
+  { id: "theology", name: "Theology", era: "medieval", cost: 185, prereqs: ["philosophy", "drama"], blurb: "Unlocks Cathedral, Garden, and theocracy.", row: 7, col: 0, extras: ["Theocracy"] },
+  { id: "compass", name: "Compass", era: "medieval", cost: 190, prereqs: ["optics", "theology"], blurb: "Unlocks Harbor and Galleass.", row: 7, col: 1, extras: [] },
+  { id: "feudalism", name: "Feudalism", era: "medieval", cost: 190, prereqs: ["metalCasting", "construction"], blurb: "Unlocks Knights, Castle, and feudal monarchy.", row: 7, col: 2, extras: ["Feudal monarchy"] },
+  { id: "civilService", name: "Civil Service", era: "medieval", cost: 195, prereqs: ["currency", "feudalism"], blurb: "Unlocks Pikeman. +1 food on fresh-water farms.", row: 7, col: 3, extras: ["+1 food on fresh-water farms"] },
   { id: "guilds", name: "Guilds", era: "medieval", cost: 195, prereqs: ["currency", "feudalism"], blurb: "Unlocks confederation.", row: 8, col: 1, extras: ["Confederation"] },
-  { id: "printing", name: "Printing", era: "renaissance", cost: 240, prereqs: ["theology", "guilds"], blurb: "Unlocks the press.", row: 9, col: 0, extras: ["The press"] },
-  { id: "gunpowder", name: "Gunpowder", era: "renaissance", cost: 250, prereqs: ["chivalry", "metalCasting"], blurb: "Unlocks Musketeers and Cannon. +1 production on mines and quarries.", row: 9, col: 3, extras: ["Musketeers", "Cannon", "+1 production on mines and quarries"] },
-  { id: "banking", name: "Banking", era: "renaissance", cost: 245, prereqs: ["guilds", "printing"], blurb: "Unlocks absolute monarchy and constitutional monarchy. +1 gold on trading posts.", row: 10, col: 1, extras: ["Absolute monarchy", "Constitutional monarchy", "+1 gold on trading posts"] },
-  { id: "steam", name: "Steam", era: "industrial", cost: 300, prereqs: ["banking", "gunpowder"], blurb: "Unlocks factories. Reveals Coal. +1 production on lumber camps.", row: 11, col: 2, extras: ["Factories", "Reveals Coal", "+1 production on lumber camps"] },
-  { id: "industry", name: "Industry", era: "industrial", cost: 320, prereqs: ["steam"], blurb: "Unlocks Riflemen. Industrial revolutionaries can appear. Reveals Oil and unlocks oil wells and offshore platforms. +1 food on farms without fresh water and on plantations.", row: 12, col: 2, extras: ["Riflemen", "Industrial revolutionaries", "Reveals Oil", "+1 food on dry farms and plantations"] },
-  { id: "electricity", name: "Electricity", era: "modern", cost: 360, prereqs: ["industry"], blurb: "Unlocks dictatorship. Reveals Aluminum.", row: 13, col: 1, extras: ["Dictatorship", "Reveals Aluminum"] },
-  { id: "massMedia", name: "Mass media", era: "modern", cost: 370, prereqs: ["electricity", "printing"], blurb: "Unlocks mass media and modern ideologies. Reveals Uranium.", row: 14, col: 2, extras: ["Mass media", "Modern ideologies", "Reveals Uranium"] },
+  { id: "chivalry", name: "Chivalry", era: "medieval", cost: 200, prereqs: ["civilService", "horsebackRiding"], blurb: "Medieval mounted warfare.", row: 8, col: 3, extras: [] },
+  { id: "machinery", name: "Machinery", era: "medieval", cost: 200, prereqs: ["engineering", "guilds"], blurb: "Unlocks Crossbowman.", row: 8, col: 2, extras: [] },
+  { id: "physics", name: "Physics", era: "medieval", cost: 200, prereqs: ["engineering", "metalCasting"], blurb: "Unlocks Trebuchet.", row: 8, col: 4, extras: [] },
+  { id: "steel", name: "Steel", era: "medieval", cost: 205, prereqs: ["metalCasting", "ironWorking"], blurb: "Unlocks Longswordsman and Armory.", row: 8, col: 5, extras: [] },
+  { id: "education", name: "Education", era: "medieval", cost: 205, prereqs: ["theology", "civilService"], blurb: "Unlocks University.", row: 8, col: 0, extras: [] },
+  { id: "printing", name: "Printing Press", era: "renaissance", cost: 240, prereqs: ["theology", "guilds"], blurb: "Unlocks the press and Printing house.", row: 9, col: 0, extras: ["The press"] },
+  { id: "acoustics", name: "Acoustics", era: "renaissance", cost: 240, prereqs: ["education"], blurb: "Unlocks Opera House.", row: 9, col: 1, extras: [] },
+  { id: "astronomy", name: "Astronomy", era: "renaissance", cost: 245, prereqs: ["compass", "education"], blurb: "Improves ocean navigation.", row: 9, col: 2, extras: ["Ocean navigation"] },
+  { id: "banking", name: "Banking", era: "renaissance", cost: 245, prereqs: ["guilds", "printing"], blurb: "Unlocks Bank, absolute monarchy, and constitutional monarchy.", row: 10, col: 1, extras: ["Absolute monarchy", "Constitutional monarchy"] },
+  { id: "gunpowder", name: "Gunpowder", era: "renaissance", cost: 250, prereqs: ["chivalry", "steel"], blurb: "Unlocks Musketman, Cannon, and Star fort.", row: 9, col: 3, extras: [] },
+  { id: "economics", name: "Economics", era: "renaissance", cost: 250, prereqs: ["banking", "printing"], blurb: "Unlocks Windmill. +1 gold on trading posts.", row: 10, col: 0, extras: ["+1 gold on trading posts"] },
+  { id: "architecture", name: "Architecture", era: "renaissance", cost: 255, prereqs: ["acoustics", "banking"], blurb: "Renaissance civic building.", row: 10, col: 2, extras: [] },
+  { id: "chemistry", name: "Chemistry", era: "renaissance", cost: 255, prereqs: ["gunpowder", "physics"], blurb: "+1 production on mines and quarries.", row: 10, col: 3, extras: ["+1 production on mines and quarries"] },
+  { id: "metallurgy", name: "Metallurgy", era: "renaissance", cost: 260, prereqs: ["gunpowder", "chivalry"], blurb: "Unlocks Lancer and Arsenal.", row: 10, col: 4, extras: [] },
+  { id: "navigation", name: "Navigation", era: "renaissance", cost: 265, prereqs: ["astronomy", "compass"], blurb: "Unlocks Frigate and Seaport.", row: 10, col: 5, extras: [] },
+  { id: "steam", name: "Steam", era: "industrial", cost: 300, prereqs: ["economics", "metallurgy"], blurb: "Unlocks Factory project. Reveals Coal.", row: 11, col: 2, extras: ["Reveals Coal"] },
+  { id: "scientificTheory", name: "Scientific Theory", era: "industrial", cost: 305, prereqs: ["acoustics", "economics"], blurb: "Unlocks Public School. +1 production on lumber camps.", row: 11, col: 0, extras: ["+1 production on lumber camps"] },
+  { id: "fertilizer", name: "Fertilizer", era: "industrial", cost: 310, prereqs: ["chemistry"], blurb: "+1 food on farms without fresh water and on plantations.", row: 11, col: 3, extras: ["+1 food on dry farms and plantations"] },
+  { id: "biology", name: "Biology", era: "industrial", cost: 315, prereqs: ["scientificTheory"], blurb: "Unlocks Hospital, oil wells, and offshore platforms. Reveals Oil.", row: 12, col: 0, extras: ["Reveals Oil", "Oil wells", "Offshore platforms"] },
+  { id: "militaryScience", name: "Military Science", era: "industrial", cost: 315, prereqs: ["economics", "metallurgy"], blurb: "Unlocks Cavalry and Military Academy.", row: 11, col: 4, extras: [] },
+  { id: "industry", name: "Industry", era: "industrial", cost: 320, prereqs: ["steam"], blurb: "Unlocks Factory, Gatling Gun, Zoo, and Railroads. Industrial revolutionaries can appear.", row: 12, col: 2, extras: ["Railroads", "Industrial revolutionaries"] },
+  { id: "rifling", name: "Rifling", era: "industrial", cost: 320, prereqs: ["metallurgy", "steam"], blurb: "Unlocks Rifleman.", row: 12, col: 3, extras: [] },
+  { id: "dynamite", name: "Dynamite", era: "industrial", cost: 330, prereqs: ["fertilizer", "militaryScience"], blurb: "Unlocks Artillery.", row: 12, col: 4, extras: [] },
+  { id: "electricity", name: "Electricity", era: "modern", cost: 360, prereqs: ["industry", "scientificTheory"], blurb: "Unlocks Stock Exchange and dictatorship. Reveals Aluminum.", row: 13, col: 1, extras: ["Dictatorship", "Reveals Aluminum"] },
+  { id: "replaceableParts", name: "Replaceable Parts", era: "modern", cost: 360, prereqs: ["rifling", "electricity"], blurb: "Unlocks Great War Infantry.", row: 13, col: 3, extras: [] },
+  { id: "refrigeration", name: "Refrigeration", era: "modern", cost: 365, prereqs: ["biology", "electricity"], blurb: "Unlocks Medical Lab and Stadium.", row: 13, col: 0, extras: [] },
+  { id: "massMedia", name: "Mass media", era: "modern", cost: 370, prereqs: ["electricity", "printing"], blurb: "Unlocks Infantry, Research Lab, mass media, and modern ideologies. Reveals Uranium.", row: 14, col: 2, extras: ["Mass media", "Modern ideologies", "Reveals Uranium"] },
+  { id: "radio", name: "Radio", era: "modern", cost: 375, prereqs: ["electricity", "acoustics"], blurb: "Unlocks Museum.", row: 14, col: 0, extras: [] },
+  { id: "combustion", name: "Combustion", era: "modern", cost: 380, prereqs: ["dynamite", "replaceableParts"], blurb: "Unlocks Military Base.", row: 14, col: 3, extras: [] },
   { id: "continuityThesis", name: "The Continuity Thesis", era: "thesis", cost: 520, prereqs: ["massMedia"], blurb: "Unlocks the Continuity Engine.", row: 15, col: 2, extras: ["Continuity Engine"] },
 ];
 
@@ -234,7 +257,8 @@ export interface UnitDef {
   maint: number;
   sight: number;
   tech: string | null;
-  need?: "horses" | "iron";
+  need?: "horses" | "iron" | "coal" | "oil" | "aluminum" | "uranium";
+  upgradeTo?: string;
   notes: string;
   build: boolean;
 }
@@ -243,20 +267,74 @@ export const UNITS: Record<string, UnitDef> = {
   settler: { id: "settler", name: "Settler", domain: "land", cls: "civilian", moves: 2, str: 0, ranged: 0, range: 0, cost: 78, maint: 0, sight: 2, tech: "agriculture", notes: "Founds a city. Consumes itself. Costs a citizen to train.", build: true },
   worker: { id: "worker", name: "Worker", domain: "land", cls: "civilian", moves: 2, str: 0, ranged: 0, range: 0, cost: 30, maint: 1, sight: 2, tech: "agriculture", notes: "Farms, mines, roads, forts. Costs 30 gold and 1 gold a turn.", build: true },
   scout: { id: "scout", name: "Scout", domain: "land", cls: "melee", moves: 3, str: 5, ranged: 0, range: 0, cost: 28, maint: 0, sight: 3, tech: "agriculture", notes: "Ignores rough terrain. Sees far.", build: true },
-  warrior: { id: "warrior", name: "Warrior", domain: "land", cls: "melee", moves: 2, str: 8, ranged: 0, range: 0, cost: 40, maint: 1, sight: 2, tech: "agriculture", notes: "Basic melee unit.", build: true },
-  archer: { id: "archer", name: "Archer", domain: "land", cls: "ranged", moves: 2, str: 5, ranged: 7, range: 2, cost: 46, maint: 1, sight: 2, tech: "archery", notes: "Ranged attack, range 2. Weak in melee.", build: true },
-  spearman: { id: "spearman", name: "Spearman", domain: "land", cls: "melee", moves: 2, str: 11, ranged: 0, range: 0, cost: 56, maint: 1, sight: 2, tech: "bronzeWorking", notes: "Stronger against mounted units.", build: true },
-  galley: { id: "galley", name: "Galley", domain: "sea", cls: "naval", moves: 3, str: 8, ranged: 0, range: 0, cost: 52, maint: 1, sight: 2, tech: "sailing", notes: "Coast, ocean, and navigable rivers. Can enter a coastal city or river port.", build: true },
-  horseman: { id: "horseman", name: "Horseman", domain: "land", cls: "mounted", moves: 4, str: 12, ranged: 0, range: 0, cost: 78, maint: 2, sight: 2, tech: "horsebackRiding", need: "horses", notes: "Needs horses. Fast mounted unit.", build: true },
-  swordsman: { id: "swordsman", name: "Swordsman", domain: "land", cls: "melee", moves: 2, str: 15, ranged: 0, range: 0, cost: 82, maint: 2, sight: 2, tech: "ironWorking", need: "iron", notes: "Needs iron. Strong melee unit.", build: true },
-  catapult: { id: "catapult", name: "Catapult", domain: "land", cls: "siege", moves: 2, str: 4, ranged: 12, range: 2, cost: 85, maint: 2, sight: 2, tech: "mathematics", notes: "Bonus against cities. Weak in melee.", build: true },
-  knight: { id: "knight", name: "Knight", domain: "land", cls: "mounted", moves: 3, str: 18, ranged: 0, range: 0, cost: 110, maint: 3, sight: 2, tech: "feudalism", need: "horses", notes: "Needs horses. Upkeep 3 gold.", build: true },
-  musketeer: { id: "musketeer", name: "Musketeer", domain: "land", cls: "ranged", moves: 2, str: 14, ranged: 18, range: 2, cost: 120, maint: 3, sight: 2, tech: "gunpowder", notes: "Ranged attack, range 2.", build: true },
-  cannon: { id: "cannon", name: "Cannon", domain: "land", cls: "siege", moves: 2, str: 8, ranged: 22, range: 2, cost: 140, maint: 3, sight: 2, tech: "gunpowder", notes: "Siege unit. Bonus against walls. Weak in melee.", build: true },
-  rifleman: { id: "rifleman", name: "Rifleman", domain: "land", cls: "ranged", moves: 2, str: 20, ranged: 24, range: 2, cost: 160, maint: 4, sight: 2, tech: "industry", notes: "Industrial ranged unit.", build: true },
-  infantry: { id: "infantry", name: "Infantry", domain: "land", cls: "melee", moves: 2, str: 28, ranged: 0, range: 0, cost: 190, maint: 4, sight: 2, tech: "massMedia", notes: "Modern melee unit.", build: true },
+  warrior: { id: "warrior", name: "Warrior", domain: "land", cls: "melee", moves: 2, str: 8, ranged: 0, range: 0, cost: 40, maint: 1, sight: 2, tech: "agriculture", upgradeTo: "swordsman", notes: "Basic melee unit.", build: true },
+  archer: { id: "archer", name: "Archer", domain: "land", cls: "ranged", moves: 2, str: 5, ranged: 7, range: 2, cost: 46, maint: 1, sight: 2, tech: "archery", upgradeTo: "compositeBowman", notes: "Ranged attack, range 2. Weak in melee.", build: true },
+  spearman: { id: "spearman", name: "Spearman", domain: "land", cls: "melee", moves: 2, str: 11, ranged: 0, range: 0, cost: 56, maint: 1, sight: 2, tech: "bronzeWorking", upgradeTo: "pikeman", notes: "+50% combat strength against mounted units.", build: true },
+  galley: { id: "galley", name: "Galley", domain: "sea", cls: "naval", moves: 3, str: 8, ranged: 0, range: 0, cost: 52, maint: 1, sight: 2, tech: "sailing", upgradeTo: "trireme", notes: "Coast, ocean, and navigable rivers. Can enter a coastal city or river port.", build: true },
+  trireme: { id: "trireme", name: "Trireme", domain: "sea", cls: "naval", moves: 4, str: 10, ranged: 0, range: 0, cost: 56, maint: 1, sight: 2, tech: "optics", upgradeTo: "galleass", notes: "Fast melee ship. Sails coasts, ocean, and navigable rivers.", build: true },
+  compositeBowman: { id: "compositeBowman", name: "Composite Bowman", domain: "land", cls: "ranged", moves: 2, str: 7, ranged: 11, range: 2, cost: 75, maint: 1, sight: 2, tech: "construction", upgradeTo: "crossbowman", notes: "Classical ranged unit, range 2.", build: true },
+  horseman: { id: "horseman", name: "Horseman", domain: "land", cls: "mounted", moves: 4, str: 12, ranged: 0, range: 0, cost: 78, maint: 2, sight: 2, tech: "horsebackRiding", need: "horses", upgradeTo: "knight", notes: "Needs horses. Fast mounted unit.", build: true },
+  swordsman: { id: "swordsman", name: "Swordsman", domain: "land", cls: "melee", moves: 2, str: 14, ranged: 0, range: 0, cost: 75, maint: 2, sight: 2, tech: "ironWorking", need: "iron", upgradeTo: "longswordsman", notes: "Needs iron. Strong melee unit.", build: true },
+  catapult: { id: "catapult", name: "Catapult", domain: "land", cls: "siege", moves: 2, str: 7, ranged: 10, range: 2, cost: 75, maint: 2, sight: 2, tech: "mathematics", upgradeTo: "trebuchet", notes: "+50% against cities. Weak in melee.", build: true },
+  pikeman: { id: "pikeman", name: "Pikeman", domain: "land", cls: "melee", moves: 2, str: 16, ranged: 0, range: 0, cost: 90, maint: 2, sight: 2, tech: "civilService", upgradeTo: "lancer", notes: "+50% combat strength against mounted units.", build: true },
+  galleass: { id: "galleass", name: "Galleass", domain: "sea", cls: "naval", moves: 3, str: 14, ranged: 16, range: 2, cost: 95, maint: 2, sight: 2, tech: "compass", upgradeTo: "frigate", notes: "Ranged warship, range 2. Sails coasts and navigable rivers.", build: true },
+  knight: { id: "knight", name: "Knight", domain: "land", cls: "mounted", moves: 4, str: 20, ranged: 0, range: 0, cost: 120, maint: 3, sight: 2, tech: "feudalism", need: "horses", upgradeTo: "cavalry", notes: "Needs horses. Heavy medieval mounted unit.", build: true },
+  crossbowman: { id: "crossbowman", name: "Crossbowman", domain: "land", cls: "ranged", moves: 2, str: 13, ranged: 18, range: 2, cost: 120, maint: 2, sight: 2, tech: "machinery", upgradeTo: "gatlingGun", notes: "Medieval ranged unit, range 2.", build: true },
+  trebuchet: { id: "trebuchet", name: "Trebuchet", domain: "land", cls: "siege", moves: 2, str: 12, ranged: 14, range: 2, cost: 120, maint: 2, sight: 2, tech: "physics", upgradeTo: "cannon", notes: "+50% against cities. Weak in melee.", build: true },
+  longswordsman: { id: "longswordsman", name: "Longswordsman", domain: "land", cls: "melee", moves: 2, str: 21, ranged: 0, range: 0, cost: 120, maint: 2, sight: 2, tech: "steel", need: "iron", upgradeTo: "musketeer", notes: "Needs iron. Heavy medieval melee unit.", build: true },
+  musketeer: { id: "musketeer", name: "Musketman", domain: "land", cls: "melee", moves: 2, str: 24, ranged: 0, range: 0, cost: 150, maint: 3, sight: 2, tech: "gunpowder", upgradeTo: "rifleman", notes: "Renaissance melee infantry.", build: true },
+  cannon: { id: "cannon", name: "Cannon", domain: "land", cls: "siege", moves: 2, str: 14, ranged: 20, range: 2, cost: 160, maint: 3, sight: 2, tech: "gunpowder", upgradeTo: "artillery", notes: "Siege unit. +50% against cities.", build: true },
+  frigate: { id: "frigate", name: "Frigate", domain: "sea", cls: "naval", moves: 5, str: 22, ranged: 26, range: 2, cost: 155, maint: 3, sight: 2, tech: "navigation", need: "iron", notes: "Needs iron. Fast ranged warship, range 2.", build: true },
+  lancer: { id: "lancer", name: "Lancer", domain: "land", cls: "mounted", moves: 4, str: 25, ranged: 0, range: 0, cost: 175, maint: 3, sight: 2, tech: "metallurgy", need: "horses", upgradeTo: "cavalry", notes: "Needs horses. +50% against mounted units.", build: true },
+  cavalry: { id: "cavalry", name: "Cavalry", domain: "land", cls: "mounted", moves: 4, str: 34, ranged: 0, range: 0, cost: 205, maint: 4, sight: 2, tech: "militaryScience", need: "horses", notes: "Needs horses. Industrial mounted unit.", build: true },
+  gatlingGun: { id: "gatlingGun", name: "Gatling Gun", domain: "land", cls: "ranged", moves: 2, str: 28, ranged: 30, range: 1, cost: 205, maint: 3, sight: 2, tech: "industry", notes: "Industrial ranged unit, range 1.", build: true },
+  rifleman: { id: "rifleman", name: "Rifleman", domain: "land", cls: "melee", moves: 2, str: 34, ranged: 0, range: 0, cost: 205, maint: 4, sight: 2, tech: "rifling", upgradeTo: "greatWarInfantry", notes: "Industrial melee infantry.", build: true },
+  artillery: { id: "artillery", name: "Artillery", domain: "land", cls: "siege", moves: 2, str: 16, ranged: 28, range: 3, cost: 230, maint: 4, sight: 2, tech: "dynamite", notes: "Long-range siege unit, range 3. +50% against cities.", build: true },
+  greatWarInfantry: { id: "greatWarInfantry", name: "Great War Infantry", domain: "land", cls: "melee", moves: 2, str: 46, ranged: 0, range: 0, cost: 250, maint: 4, sight: 2, tech: "replaceableParts", upgradeTo: "infantry", notes: "Early modern melee infantry.", build: true },
+  infantry: { id: "infantry", name: "Infantry", domain: "land", cls: "melee", moves: 2, str: 60, ranged: 0, range: 0, cost: 290, maint: 5, sight: 2, tech: "massMedia", notes: "Modern melee infantry.", build: true },
   brute: { id: "brute", name: "Brigand", domain: "land", cls: "melee", moves: 2, str: 7, ranged: 0, range: 0, cost: 0, maint: 0, sight: 2, tech: null, notes: "Barbarian unit.", build: false },
 };
+
+export interface PromoDef {
+  id: string;
+  name: string;
+  group: "melee" | "ranged" | "any";
+  prereqs?: string[];
+  /** At least one of these promotions is required. */
+  anyOf?: string[];
+  note: string;
+}
+
+export const PROMOTIONS: PromoDef[] = [
+  { id: "drill1", name: "Drill I", group: "melee", note: "+15% combat strength in rough terrain (hills, forest, jungle)." },
+  { id: "drill2", name: "Drill II", group: "melee", prereqs: ["drill1"], note: "+15% combat strength in rough terrain." },
+  { id: "drill3", name: "Drill III", group: "melee", prereqs: ["drill2"], note: "+15% combat strength in rough terrain." },
+  { id: "shock1", name: "Shock I", group: "melee", note: "+15% combat strength in open terrain." },
+  { id: "shock2", name: "Shock II", group: "melee", prereqs: ["shock1"], note: "+15% combat strength in open terrain." },
+  { id: "shock3", name: "Shock III", group: "melee", prereqs: ["shock2"], note: "+15% combat strength in open terrain." },
+  { id: "accuracy1", name: "Accuracy I", group: "ranged", note: "+15% ranged strength against units in open terrain." },
+  { id: "accuracy2", name: "Accuracy II", group: "ranged", prereqs: ["accuracy1"], note: "+15% ranged strength against units in open terrain." },
+  { id: "accuracy3", name: "Accuracy III", group: "ranged", prereqs: ["accuracy2"], note: "+15% ranged strength against units in open terrain." },
+  { id: "barrage1", name: "Barrage I", group: "ranged", note: "+15% ranged strength against units in rough terrain." },
+  { id: "barrage2", name: "Barrage II", group: "ranged", prereqs: ["barrage1"], note: "+15% ranged strength against units in rough terrain." },
+  { id: "barrage3", name: "Barrage III", group: "ranged", prereqs: ["barrage2"], note: "+15% ranged strength against units in rough terrain." },
+  { id: "cover1", name: "Cover I", group: "any", anyOf: ["drill1", "shock1", "accuracy1", "barrage1"], note: "+25% defense against ranged attacks." },
+  { id: "cover2", name: "Cover II", group: "any", prereqs: ["cover1"], note: "+25% defense against ranged attacks." },
+  { id: "formation", name: "Formation", group: "melee", anyOf: ["drill1", "shock1"], note: "+33% combat strength against mounted units." },
+  { id: "amphibious", name: "Amphibious", group: "melee", anyOf: ["drill1", "shock1"], note: "No penalty when attacking across rivers or from water." },
+  { id: "medic", name: "Medic", group: "melee", anyOf: ["drill1", "shock1"], note: "+5 HP healed per turn to adjacent friendly units." },
+  { id: "march", name: "March", group: "melee", anyOf: ["drill2", "shock2"], note: "Unit heals every turn, even after moving or attacking." },
+  { id: "range", name: "Range", group: "ranged", anyOf: ["accuracy2", "barrage2"], note: "+1 attack range." },
+  { id: "logistics", name: "Logistics", group: "ranged", anyOf: ["accuracy2", "barrage2"], note: "1 additional attack per turn." },
+];
+
+export const PROMO_BY: Record<string, PromoDef> = Object.fromEntries(PROMOTIONS.map((p) => [p.id, p]));
+
+/** Total XP needed to reach the next promotion from the given level (1->10, 2->30, 3->60, 4->100, 5->150...). */
+export function xpForLevel(level: number): number {
+  const n = Math.max(1, level);
+  return 5 * n * (n + 1);
+}
 
 export interface BldgDef {
   id: string;
@@ -290,6 +368,14 @@ export interface BldgDef {
   needs?: string;
   /** One of these resources must lie within 3 tiles of the city. */
   nearRes?: string[];
+  /** Bonus starting XP for new military units trained in this city. */
+  xpBonus?: number;
+  /** Bonus production multiplier for mounted units. */
+  mountedProd?: number;
+  /** Removes occupation unhappiness in this city. */
+  removeOccupy?: boolean;
+  /** Percentage science bonus in this city. */
+  sciPct?: number;
   note: string;
   onComplete?: "worker" | "freeTech" | "freePolicy" | "engine";
   mods?: Mod[];
@@ -300,7 +386,7 @@ export const BUILDINGS: BldgDef[] = [
   { id: "granary", name: "Granary", cost: 40, maint: 1, tech: "agriculture", food: 2, resFood: ["wheat", "deer", "bananas"], note: "+2 food, famine protection. Upkeep 1 gold." },
   { id: "shrine", name: "Shrine", cost: 30, maint: 1, tech: "agriculture", faith: 1, note: "+faith health, vice -1. Upkeep 1 gold." },
   { id: "library", name: "Library", cost: 90, maint: 2, tech: "writing", sci: 2, note: "+2 science. Upkeep 2 gold." },
-  { id: "barracks", name: "Barracks", cost: 60, maint: 2, tech: "bronzeWorking", milProd: 0.15, note: "New units +15 experience. Army loyalty +1. Upkeep 2 gold." },
+  { id: "barracks", name: "Barracks", cost: 60, maint: 2, tech: "bronzeWorking", milProd: 0.15, xpBonus: 15, note: "New units +15 experience. Army loyalty +1. Upkeep 2 gold." },
   { id: "walls", name: "Walls", cost: 80, maint: 2, tech: "masonry", cityStr: 8, note: "City defense +100%. Upkeep 2 gold." },
   { id: "watermill", name: "Water mill", cost: 58, maint: 0, tech: "wheel", food: 1, prod: 1, river: true, note: "+1 food and production. Requires a river." },
   { id: "market", name: "Market", cost: 80, maint: 1, tech: "currency", gold: 2, goldPct: 0.25, tradeSlot: true, note: "+25% gold. Merchants loyalty +1. Upkeep 1 gold." },
@@ -309,16 +395,32 @@ export const BUILDINGS: BldgDef[] = [
   { id: "castle", name: "Castle", cost: 160, maint: 4, tech: "feudalism", cityStr: 12, note: "Zone of control 2. Defense +100%. Holds 2 units. Upkeep 4 gold." },
   { id: "starfort", name: "Star fort", cost: 220, maint: 6, tech: "gunpowder", cityStr: 14, note: "Zone of control 2. +50% against artillery. Upkeep 6 gold." },
   { id: "cathedral", name: "Cathedral", cost: 180, maint: 3, tech: "theology", faith: 3, note: "Vice -3, faith health up, pilgrims bring gold. Upkeep 3." },
-  { id: "university", name: "University", cost: 200, maint: 3, tech: "theology", sci: 3, note: "+50% science. Upkeep 3 gold." },
+  { id: "university", name: "University", cost: 200, maint: 3, tech: "education", sci: 3, sciPct: 0.33, note: "+3 science, +33% science. Upkeep 3 gold." },
   { id: "bank", name: "Bank", cost: 200, maint: 2, tech: "banking", goldPct: 0.25, note: "+25% gold. Upkeep 2." },
   { id: "printing", name: "Printing house", cost: 150, maint: 2, tech: "printing", cul: 2, note: "+culture, faster spread of ideas. Upkeep 2." },
   { id: "factoryb", name: "Factory", cost: 300, maint: 4, tech: "industry", prodPct: 0.5, note: "+50% production. Vitality up, mood -1, revolutionaries up. Upkeep 4." },
-  { id: "hospital", name: "Hospital", cost: 300, maint: 4, tech: "electricity", food: 1, note: "Vitality rises. Upkeep 4 gold." },
+  { id: "hospital", name: "Hospital", cost: 260, maint: 3, tech: "biology", food: 5, note: "+5 food. Vitality rises. Upkeep 3 gold." },
   { id: "amphitheater", name: "Amphitheater", cost: 100, maint: 1, tech: "drama", cul: 3, tour: 3, note: "+3 culture, +3 tourism." },
   { id: "colosseum", name: "Colosseum", cost: 100, maint: 1, tech: "construction", happy: 2, note: "+2 happiness. Lowers crime. Lowers family stability." },
   { id: "circus", name: "Circus", cost: 75, maint: 1, tech: "construction", happy: 2, nearRes: ["horses", "ivory"], note: "+2 happiness. Requires Horses or Ivory within 3 tiles." },
   { id: "zoo", name: "Zoo", cost: 200, maint: 2, tech: "industry", happy: 2, needs: "colosseum", note: "+2 happiness. Requires a Colosseum." },
-  { id: "stadium", name: "Stadium", cost: 300, maint: 3, tech: "electricity", happy: 4, needs: "zoo", note: "+4 happiness. Requires a Zoo." },
+  { id: "stadium", name: "Stadium", cost: 300, maint: 3, tech: "refrigeration", happy: 4, needs: "zoo", note: "+4 happiness. Requires a Zoo." },
+  { id: "stable", name: "Stable", cost: 75, maint: 1, tech: "horsebackRiding", mountedProd: 0.15, nearRes: ["horses", "sheep", "cattle"], note: "+15% mounted unit production. Requires Horses, Sheep, or Cattle within 3 tiles." },
+  { id: "courthouse", name: "Courthouse", cost: 100, maint: 2, tech: "mathematics", removeOccupy: true, note: "Removes unhappiness from city occupation." },
+  { id: "garden", name: "Garden", cost: 100, maint: 1, tech: "theology", river: true, food: 1, cul: 1, note: "+1 food, +1 culture. Requires a river." },
+  { id: "harbor", name: "Harbor", cost: 100, maint: 1, tech: "compass", coast: true, gold: 2, prod: 1, note: "+2 gold, +1 production. Coastal cities only." },
+  { id: "armory", name: "Armory", cost: 130, maint: 1, tech: "steel", needs: "barracks", xpBonus: 15, note: "New units +15 experience. Requires a Barracks." },
+  { id: "windmill", name: "Windmill", cost: 160, maint: 2, tech: "economics", prod: 2, prodPct: 0.1, note: "+2 production, +10% production." },
+  { id: "operaHouse", name: "Opera House", cost: 160, maint: 1, tech: "acoustics", needs: "amphitheater", cul: 3, tour: 2, note: "+3 culture, +2 tourism. Requires an Amphitheater." },
+  { id: "seaport", name: "Seaport", cost: 180, maint: 2, tech: "navigation", coast: true, needs: "harbor", gold: 2, prod: 2, note: "+2 gold, +2 production. Requires a Harbor. Coastal cities only." },
+  { id: "arsenal", name: "Arsenal", cost: 210, maint: 2, tech: "metallurgy", needs: "castle", cityStr: 9, note: "+9 city defense strength. Requires a Castle." },
+  { id: "publicSchool", name: "Public School", cost: 220, maint: 3, tech: "scientificTheory", needs: "university", sci: 3, sciPer2: 1, note: "+3 science, +1 science per 2 citizens. Requires a University." },
+  { id: "museum", name: "Museum", cost: 240, maint: 2, tech: "radio", needs: "operaHouse", cul: 3, tour: 4, note: "+3 culture, +4 tourism. Requires an Opera House." },
+  { id: "militaryAcademy", name: "Military Academy", cost: 240, maint: 2, tech: "militaryScience", needs: "armory", xpBonus: 15, note: "New units +15 experience. Requires an Armory." },
+  { id: "stockExchange", name: "Stock Exchange", cost: 260, maint: 0, tech: "electricity", needs: "bank", gold: 3, goldPct: 0.33, note: "+3 gold, +33% gold. Requires a Bank." },
+  { id: "medicalLab", name: "Medical Lab", cost: 280, maint: 3, tech: "refrigeration", needs: "hospital", food: 2, growthKeep: 0.25, note: "+2 food. Keeps an extra 25% of stored food on growth. Requires a Hospital." },
+  { id: "researchLab", name: "Research Lab", cost: 300, maint: 3, tech: "massMedia", needs: "publicSchool", sci: 4, sciPct: 0.5, note: "+4 science, +50% science. Requires a Public School." },
+  { id: "militaryBase", name: "Military Base", cost: 300, maint: 3, tech: "combustion", needs: "arsenal", cityStr: 12, note: "+12 city defense strength. Requires an Arsenal." },
   { id: "lighthouse", name: "Lighthouse", cost: 78, maint: 1, tech: "optics", coast: true, seaFood: 1, note: "+1 food on worked water tiles. Coastal cities only." },
   { id: "forge", name: "Forge", cost: 110, maint: 1, tech: "metalCasting", prodPct: 0.15, note: "+15% production." },
   { id: "aqueduct", name: "Aqueduct", cost: 110, maint: 1, tech: "engineering", growthKeep: 0.4, note: "Keeps 40% of the food bin when the city grows." },
@@ -361,12 +463,17 @@ export interface TreeDef {
   id: string;
   name: string;
   blurb: string;
+  minEra?: "classical" | "medieval" | "renaissance";
 }
 
 export const TREES: TreeDef[] = [
   { id: "liberty", name: "Liberty", blurb: "Science and trade bonuses. Lower births, cohesion, and crisis rallies." },
   { id: "tradition", name: "Tradition", blurb: "Growth, fertility, and cohesion bonuses. Slower science." },
   { id: "command", name: "Command", blurb: "Military bonuses. Lower crime. Lower trust." },
+  { id: "piety", name: "Piety", minEra: "classical", blurb: "Faith and church bonuses. Unlocks in the Classical era." },
+  { id: "commerce", name: "Commerce", minEra: "medieval", blurb: "Gold, trade routes, and luxury happiness. Unlocks in the Medieval era." },
+  { id: "exploration", name: "Exploration", minEra: "medieval", blurb: "Coastal and river-port cities, and naval production. Unlocks in the Medieval era." },
+  { id: "rationalism", name: "Rationalism", minEra: "renaissance", blurb: "Science while happy and university output. Blocked by a hostile university. Unlocks in the Renaissance era." },
 ];
 
 export const POLICIES: PolicyDef[] = [
@@ -385,6 +492,26 @@ export const POLICIES: PolicyDef[] = [
   { id: "comMuster", tree: "command", name: "Muster", blurb: "+15% strength beside a friend, and another +10% military production.", mods: [{ k: "combatFriend", n: 0.15 }, { k: "milProdPct", n: 0.1 }] },
   { id: "comPay", tree: "command", name: "Professional pay", blurb: "Unit upkeep -25%.", mods: [{ k: "upkeepPct", n: -0.25 }] },
   { id: "comFinish", tree: "command", name: "The standard", finisher: true, blurb: "Granted with the opener and any two tenets. +10% melee strength.", mods: [{ k: "meleePct", n: 0.1 }] },
+  { id: "piety", tree: "piety", name: "Devotion", opener: true, blurb: "+1 faith per city and +1 faith from Shrines.", mods: [{ k: "faithPerCity", n: 1 }, { k: "shrineFaith", n: 1 }] },
+  { id: "pietyClergy", tree: "piety", name: "Organized clergy", blurb: "+1 faith per city and +1 food from Shrines.", mods: [{ k: "faithPerCity", n: 1 }, { k: "shrineFood", n: 1 }] },
+  { id: "pietyMandate", tree: "piety", name: "Mandate", blurb: "+2 happiness and +1 culture per city.", mods: [{ k: "happiness", n: 2 }, { k: "culturePerCity", n: 1 }] },
+  { id: "pietyTolerance", tree: "piety", name: "Alms", blurb: "+8% growth and +1 faith per city.", mods: [{ k: "growthPct", n: 0.08 }, { k: "faithPerCity", n: 1 }] },
+  { id: "pietyFinish", tree: "piety", name: "Sacred realm", finisher: true, blurb: "Granted with the opener and any two tenets. +2 faith per city and +2 happiness.", mods: [{ k: "faithPerCity", n: 2 }, { k: "happiness", n: 2 }] },
+  { id: "commerce", tree: "commerce", name: "Guild charter", opener: true, blurb: "+2 gold on trade routes.", mods: [{ k: "tradeGold", n: 2 }] },
+  { id: "comCaravans", tree: "commerce", name: "Wagon trains", blurb: "+2 gold on external trade routes and -15% unit upkeep.", mods: [{ k: "externalTradeGold", n: 2 }, { k: "upkeepPct", n: -0.15 }] },
+  { id: "comMercantilism", tree: "commerce", name: "Mercantilism", blurb: "+1 happiness from Markets and +1 science per city.", mods: [{ k: "marketHappiness", n: 1 }, { k: "sciencePerCity", n: 1 }] },
+  { id: "comProtectionism", tree: "commerce", name: "Protectionism", blurb: "+1 extra happiness from each unique luxury resource.", mods: [{ k: "luxHappyBonus", n: 1 }] },
+  { id: "commerceFinish", tree: "commerce", name: "Free exchange", finisher: true, blurb: "Granted with the opener and any two tenets. +1 gold on trading posts and +2 trade gold.", mods: [{ k: "postGold", n: 1 }, { k: "tradeGold", n: 2 }] },
+  { id: "exploration", tree: "exploration", name: "Maritime law", opener: true, blurb: "+1 production in coastal and river-port cities.", mods: [{ k: "coastalProd", n: 1 }] },
+  { id: "expMaritime", tree: "exploration", name: "Harbor works", blurb: "+1 food and +1 production in coastal and river-port cities.", mods: [{ k: "coastalFood", n: 1 }, { k: "coastalProd", n: 1 }] },
+  { id: "expNavigation", tree: "exploration", name: "Admiralty", blurb: "+15% military production and +2 trade gold.", mods: [{ k: "milProdPct", n: 0.15 }, { k: "tradeGold", n: 2 }] },
+  { id: "expTreasure", tree: "exploration", name: "Merchant navy", blurb: "+1 happiness per coastal or river-port city.", mods: [{ k: "coastalHappy", n: 1 }] },
+  { id: "explorationFinish", tree: "exploration", name: "Open seas", finisher: true, blurb: "Granted with the opener and any two tenets. +2 gold on external trade routes and +1 production per city.", mods: [{ k: "externalTradeGold", n: 2 }, { k: "prodPerCity", n: 1 }] },
+  { id: "rationalism", tree: "rationalism", name: "Natural inquiry", opener: true, blurb: "+10% science while happiness is 0 or above.", mods: [{ k: "happySciencePct", n: 0.1 }] },
+  { id: "ratSecularism", tree: "rationalism", name: "Secularism", blurb: "+2 science per city.", mods: [{ k: "sciencePerCity", n: 2 }] },
+  { id: "ratHumanism", tree: "rationalism", name: "Humanism", blurb: "+10% science.", mods: [{ k: "sciencePct", n: 0.1 }] },
+  { id: "ratSovereignty", tree: "rationalism", name: "Sovereignty", blurb: "+15% science while happiness is 0 or above.", mods: [{ k: "happySciencePct", n: 0.15 }] },
+  { id: "rationalismFinish", tree: "rationalism", name: "Scientific method", finisher: true, blurb: "Granted with the opener and any two tenets. +15% science.", mods: [{ k: "sciencePct", n: 0.15 }] },
 ];
 
 export const POLICY_BY: Record<string, PolicyDef> = Object.fromEntries(POLICIES.map((p) => [p.id, p]));
@@ -537,15 +664,15 @@ export function policyCost(index: number): number {
 }
 
 export const RESEARCH_PREFS: Record<Personality, string[]> = {
-  scholarly: ["writing", "calendar", "philosophy", "pottery", "currency", "drama", "mathematics", "optics", "engineering", "mining", "masonry", "construction", "metalCasting", "feudalism", "theology", "chivalry", "guilds", "printing", "gunpowder", "banking", "steam", "industry", "electricity", "massMedia", "continuityThesis", "animalHusbandry", "archery", "bronzeWorking", "wheel", "sailing", "trapping", "horsebackRiding", "ironWorking", "feudalism", "chivalry", "gunpowder", "steam", "industry", "electricity", "massMedia"],
-  aggressive: ["mining", "archery", "bronzeWorking", "animalHusbandry", "wheel", "ironWorking", "horsebackRiding", "masonry", "mathematics", "construction", "metalCasting", "pottery", "trapping", "currency", "engineering", "writing", "calendar", "sailing", "philosophy", "optics", "drama", "feudalism", "theology", "chivalry", "guilds", "printing", "gunpowder", "banking", "steam", "industry", "electricity", "massMedia", "continuityThesis"],
-  mercantile: ["pottery", "animalHusbandry", "wheel", "writing", "mining", "masonry", "mathematics", "currency", "sailing", "calendar", "trapping", "optics", "philosophy", "drama", "engineering", "construction", "bronzeWorking", "archery", "horsebackRiding", "ironWorking", "metalCasting", "feudalism", "guilds", "printing", "banking", "steam", "industry", "electricity", "massMedia", "continuityThesis"],
-  pious: ["pottery", "calendar", "writing", "philosophy", "animalHusbandry", "mining", "masonry", "drama", "sailing", "trapping", "wheel", "currency", "mathematics", "optics", "engineering", "archery", "bronzeWorking", "construction", "horsebackRiding", "ironWorking", "metalCasting", "theology", "feudalism", "printing", "banking", "steam", "industry", "electricity", "massMedia", "continuityThesis"],
+  scholarly: ["writing", "calendar", "philosophy", "pottery", "currency", "drama", "mathematics", "optics", "engineering", "mining", "masonry", "construction", "metalCasting", "theology", "feudalism", "civilService", "education", "compass", "guilds", "printing", "acoustics", "astronomy", "banking", "economics", "architecture", "scientificTheory", "biology", "steam", "industry", "electricity", "refrigeration", "radio", "massMedia", "continuityThesis", "animalHusbandry", "archery", "bronzeWorking", "wheel", "sailing", "trapping", "horsebackRiding", "ironWorking", "steel", "physics", "machinery", "chivalry", "gunpowder", "chemistry", "metallurgy", "navigation", "fertilizer", "militaryScience", "rifling", "dynamite", "replaceableParts", "combustion"],
+  aggressive: ["mining", "archery", "bronzeWorking", "animalHusbandry", "wheel", "ironWorking", "horsebackRiding", "masonry", "mathematics", "construction", "metalCasting", "pottery", "trapping", "currency", "engineering", "writing", "calendar", "sailing", "philosophy", "optics", "drama", "feudalism", "steel", "civilService", "chivalry", "physics", "machinery", "guilds", "theology", "education", "gunpowder", "metallurgy", "chemistry", "printing", "banking", "economics", "steam", "rifling", "militaryScience", "fertilizer", "dynamite", "industry", "scientificTheory", "electricity", "replaceableParts", "combustion", "massMedia", "continuityThesis"],
+  mercantile: ["pottery", "animalHusbandry", "wheel", "writing", "mining", "masonry", "mathematics", "currency", "sailing", "calendar", "trapping", "optics", "philosophy", "drama", "engineering", "construction", "bronzeWorking", "archery", "horsebackRiding", "ironWorking", "metalCasting", "feudalism", "civilService", "guilds", "compass", "theology", "education", "printing", "banking", "economics", "astronomy", "navigation", "acoustics", "architecture", "steam", "scientificTheory", "industry", "biology", "electricity", "refrigeration", "massMedia", "continuityThesis"],
+  pious: ["pottery", "calendar", "writing", "philosophy", "animalHusbandry", "mining", "masonry", "drama", "sailing", "trapping", "wheel", "currency", "mathematics", "optics", "engineering", "archery", "bronzeWorking", "construction", "horsebackRiding", "ironWorking", "metalCasting", "theology", "feudalism", "civilService", "education", "guilds", "printing", "acoustics", "banking", "economics", "architecture", "scientificTheory", "biology", "steam", "industry", "electricity", "radio", "massMedia", "continuityThesis"],
 };
 
 export const BUILD_PREFS: Record<Personality, string[]> = {
-  scholarly: ["library", "monument", "granary", "shrine", "amphitheater", "market", "mint", "temple", "aqueduct", "workshop", "colosseum", "walls", "barracks", "lighthouse", "forge", "watermill"],
-  aggressive: ["barracks", "walls", "monument", "granary", "forge", "workshop", "colosseum", "market", "library", "shrine", "mint", "temple", "amphitheater", "aqueduct", "lighthouse", "watermill"],
-  mercantile: ["monument", "market", "mint", "granary", "library", "watermill", "lighthouse", "colosseum", "workshop", "shrine", "temple", "amphitheater", "walls", "barracks", "forge", "aqueduct"],
-  pious: ["shrine", "monument", "granary", "temple", "stonehenge", "library", "amphitheater", "colosseum", "market", "aqueduct", "mint", "walls", "workshop", "barracks", "lighthouse", "forge", "watermill"],
+  scholarly: ["library", "university", "publicSchool", "researchLab", "monument", "granary", "shrine", "amphitheater", "operaHouse", "museum", "market", "bank", "stockExchange", "mint", "temple", "aqueduct", "hospital", "medicalLab", "workshop", "windmill", "colosseum", "circus", "zoo", "stadium", "garden", "walls", "barracks", "lighthouse", "harbor", "seaport", "forge", "watermill"],
+  aggressive: ["barracks", "armory", "militaryAcademy", "stable", "walls", "castle", "arsenal", "militaryBase", "monument", "granary", "forge", "workshop", "windmill", "colosseum", "circus", "zoo", "stadium", "market", "bank", "library", "university", "shrine", "mint", "temple", "amphitheater", "aqueduct", "hospital", "lighthouse", "harbor", "seaport", "watermill"],
+  mercantile: ["monument", "market", "bank", "stockExchange", "mint", "harbor", "seaport", "granary", "library", "university", "publicSchool", "watermill", "lighthouse", "colosseum", "circus", "zoo", "stadium", "workshop", "windmill", "shrine", "temple", "amphitheater", "operaHouse", "walls", "barracks", "forge", "aqueduct", "hospital"],
+  pious: ["shrine", "monument", "granary", "temple", "cathedral", "garden", "stonehenge", "library", "university", "publicSchool", "amphitheater", "operaHouse", "museum", "colosseum", "circus", "zoo", "stadium", "market", "bank", "aqueduct", "hospital", "mint", "walls", "workshop", "barracks", "lighthouse", "harbor", "forge", "watermill"],
 };

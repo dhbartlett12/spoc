@@ -20,6 +20,19 @@ const MEN: Record<string, number> = {
   cannon: 350,
   rifleman: 1400,
   infantry: 1600,
+  trireme: 280,
+  galleass: 340,
+  frigate: 420,
+  compositeBowman: 950,
+  pikeman: 1500,
+  crossbowman: 1050,
+  trebuchet: 420,
+  longswordsman: 1600,
+  lancer: 650,
+  cavalry: 800,
+  gatlingGun: 600,
+  artillery: 450,
+  greatWarInfantry: 1600,
 };
 
 export type HostMode = "imperial" | "levy" | "feudal";

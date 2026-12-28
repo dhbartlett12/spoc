@@ -213,6 +213,7 @@ export function migrateGame(raw: unknown): Game | null {
   g.w ??= 0;
   g.h ??= 0;
   g.units ??= [];
+  for (const u of g.units) { u.xp ??= 0; u.level ??= 1; }
   g.cities ??= [];
   g.camps ??= [];
   g.routes ??= [];

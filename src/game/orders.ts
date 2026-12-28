@@ -1,6 +1,6 @@
 import { embarkTile } from "./actions";
 import { UNITS } from "./data";
-import { at, canFoundTerrain, cityAt, cityDistanceOk, isHostile, isMil, legalJobs, neighborsOf, playerBy } from "./model";
+import { at, canFoundTerrain, cityAt, cityDistanceOk, isHostile, isMil, legalJobs, neighborsOf, playerBy, upgradeCost, upgradeReason } from "./model";
 import type { Game, Tile, Unit } from "./types";
 
 export interface UnitOrder {
@@ -75,7 +75,19 @@ export function unitOrders(g: Game, unit: Unit): UnitOrder[] {
   }
 
   if (isMil(unit) && unit.fortify === 0) {
-    out.push({ act: "fortify", id: "", label: "Fortify", hint: moves ? "Hold this tile. Defense rises while the unit stays. F is the shortcut." : noMoves, disabled: !moves });
+    out.push({ act: "fortify", id: "", label: "Fortify", hint: moves ? "Hold this tile. Defense rises while the unit stays (+25% turn 1, +50% turn 2+). F is the shortcut." : noMoves, disabled: !moves });
+  }
+  if (def.upgradeTo && UNITS[def.upgradeTo]) {
+    const next = UNITS[def.upgradeTo];
+    const cost = upgradeCost(def.id, next.id);
+    const why = upgradeReason(g, p, unit);
+    out.push({
+      act: "upgrade",
+      id: next.id,
+      label: `Upgrade (${cost}g)`,
+      hint: why ?? `Upgrade to ${next.name} for ${cost} gold. Keeps XP and promotions.`,
+      disabled: !!why,
+    });
   }
 
   if (unit.kind === "scout") {

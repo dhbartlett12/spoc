@@ -31,7 +31,7 @@ import {
   type DealSpec,
 } from "./actions";
 import { marchToWar } from "./events";
-import { BUILD_PREFS, BLDG_BY, CIV_BY, PANTHEONS, POLICIES, RESEARCH_PREFS, RESOURCES, RULES, UNITS } from "./data";
+import { BUILD_PREFS, BLDG_BY, CIV_BY, PANTHEONS, POLICIES, RESEARCH_PREFS, RESOURCES, RULES, TREES, UNITS } from "./data";
 import { settleAi } from "./incorporation";
 import { tribeOf } from "./peoples";
 import { aiCraft } from "./statecraft";
@@ -62,6 +62,7 @@ import {
   policyReady,
   power,
   supplyOf,
+  treeLockReason,
   unitsAt,
   unitsOf,
   usedSupply,
@@ -208,20 +209,21 @@ function thinkFaith(g: Game, p: Player) {
 
 function thinkPolicy(g: Game, p: Player) {
   if (!policyReady(p)) return;
-  const choice = pickPolicy(p);
+  const choice = pickPolicy(g, p);
   if (choice) adoptPolicy(g, p, choice);
 }
 
-function pickPolicy(p: Player): string | null {
+function pickPolicy(g: Game, p: Player): string | null {
   const pers = personality(p);
-  const want = pers === "aggressive" ? "command" : pers === "pious" ? "tradition" : "liberty";
-  const opened = ["liberty", "tradition", "command"].filter((t) => p.policies.includes(t));
+  const allTrees = TREES.map((t) => t.id).filter((t) => !treeLockReason(g, p, t));
+  const want = pers === "aggressive" ? "command" : pers === "pious" ? (allTrees.includes("piety") ? "piety" : "tradition") : pers === "mercantile" ? (allTrees.includes("commerce") ? "commerce" : "liberty") : (allTrees.includes("rationalism") ? "rationalism" : "liberty");
+  const opened = allTrees.filter((t) => p.policies.includes(t));
   for (const tree of opened) {
     const branch = POLICIES.find((x) => x.tree === tree && !x.opener && !x.finisher && !p.policies.includes(x.id));
     if (branch) return branch.id;
   }
-  if (!p.policies.includes(want)) return want;
-  for (const t of ["liberty", "tradition", "command"]) if (!p.policies.includes(t)) return t;
+  if (allTrees.includes(want) && !p.policies.includes(want)) return want;
+  for (const t of allTrees) if (!p.policies.includes(t)) return t;
   return null;
 }
 
@@ -285,8 +287,8 @@ function desired(g: Game, p: Player, city: City, danger: boolean): QueueItem | n
 function bestUnit(g: Game, p: Player, city: City): QueueItem | null {
   const order =
     personality(p) === "aggressive"
-      ? ["swordsman", "horseman", "spearman", "catapult", "archer", "warrior"]
-      : ["archer", "spearman", "catapult", "swordsman", "horseman", "warrior"];
+      ? ["infantry", "greatWarInfantry", "artillery", "cavalry", "rifleman", "gatlingGun", "lancer", "cannon", "musketeer", "longswordsman", "knight", "trebuchet", "crossbowman", "pikeman", "swordsman", "horseman", "compositeBowman", "spearman", "catapult", "archer", "warrior"]
+      : ["infantry", "artillery", "greatWarInfantry", "gatlingGun", "rifleman", "cavalry", "cannon", "musketeer", "crossbowman", "pikeman", "longswordsman", "knight", "trebuchet", "compositeBowman", "swordsman", "spearman", "catapult", "horseman", "archer", "warrior"];
   for (const id of order) {
     const item: QueueItem = { kind: "unit", id };
     if (queueReason(g, p, city, item)) continue;

@@ -1,4 +1,4 @@
-import { BLDG_BY, CIV_BY, IMPROVEMENTS, PANTHEONS, POLICIES, POLICY_BY, RESOURCES, RULES, TECH_BY, UNITS, policyCost } from "./data";
+import { BLDG_BY, CIV_BY, IMPROVEMENTS, PANTHEONS, POLICIES, POLICY_BY, PROMOTIONS, PROMO_BY, RESOURCES, RULES, TECH_BY, TREES, UNITS, policyCost, xpForLevel, type PromoDef } from "./data";
 import { formatMen, hostOf, hostRoom, shedHost } from "./host";
 import { dirIndex, hexDist, hexKey } from "./hex";
 import {
@@ -62,6 +62,9 @@ import {
   note,
   playerBy,
   power,
+  treeLockReason,
+  upgradeCost,
+  upgradeReason,
   recomputeVision,
   availableTechs,
   supplyOf,
@@ -101,14 +104,12 @@ function fx(g: Game, q: number, r: number, text: string, color: string) {
 }
 
 function harm(att: number, def: number, g: Game): number {
-  const ratio = att / Math.max(1, def);
-  const base = 28 * Math.pow(ratio, 1.12);
-  return Math.max(6, Math.round(base * (0.86 + roll(g) * 0.28)));
+  const base = 30 * Math.exp(0.04 * (att - def));
+  return Math.max(4, Math.round(base * (0.85 + roll(g) * 0.3)));
 }
 
-function harmMean(att: number, def: number): number {
-  const ratio = att / Math.max(1, def);
-  return Math.max(6, Math.round(28 * Math.pow(ratio, 1.12)));
+export function harmMean(att: number, def: number): number {
+  return Math.max(4, Math.round(30 * Math.exp(0.04 * (att - def))));
 }
 
 export function passable(g: Game, unit: Unit, tile: Tile): boolean {
@@ -510,42 +511,214 @@ function civVerb(p: Player, one: string, many: string): string {
   return /s$/.test(civName(p)) ? many : one;
 }
 
-export function combatPower(g: Game, unit: Unit, mode: "melee" | "ranged", defending: boolean): number {
-  const d = UNITS[unit.kind];
-  if (!d) return 1;
-  let s = mode === "ranged" ? d.ranged : d.str;
-  if (s <= 0) s = 1;
-  const p = playerBy(g, unit.ownerId);
-  const mods = p ? gatherMods(g, p) : gatherMods(g, g.players[0]);
-  const useMods = p ? mods : { ...mods, meleePct: 0, combatFriend: 0, combatBarb: 0 };
-  if (unit.promo.includes("drill")) s *= 1.1;
-  if ((d.cls === "melee" || d.cls === "mounted") && mode === "melee" && p) s *= 1 + useMods.meleePct;
-  const tile = at(g, unit.q, unit.r);
-  if (defending && tile) {
-    if (tile.elev === "hill") s *= 1.25;
-    if (tile.feature === "forest" || tile.feature === "jungle") s *= 1.2;
-    if (tile.improvement === "fort" && !tile.pillaged) s *= 1.3;
-    if (unit.fortify > 0) s *= 1 + Math.min(0.45, 0.12 + 0.06 * unit.fortify);
+export interface CombatModLine {
+  label: string;
+  pct: number;
+}
+
+export interface CombatBreakdown {
+  base: number;
+  pctTotal: number;
+  injuredMult: number;
+  spocMult: number;
+  shortageMult: number;
+  final: number;
+  lines: CombatModLine[];
+}
+
+export interface CombatOpts {
+  mode: "melee" | "ranged";
+  defending: boolean;
+  target?: Unit;
+  targetTile?: Tile;
+  vsCity?: boolean;
+  vsRanged?: boolean;
+  otherOwnerId?: string;
+}
+
+export function isRoughTile(tile: Tile | undefined): boolean {
+  if (!tile) return false;
+  return tile.elev === "hill" || tile.feature === "forest" || tile.feature === "jungle";
+}
+
+export function unitRange(u: Unit): number {
+  const d = UNITS[u.kind];
+  if (!d || d.range <= 0) return 0;
+  return d.range + (u.promo.includes("range") ? 1 : 0);
+}
+
+function countPromos(u: Unit, ids: string[]): number {
+  let n = 0;
+  for (const id of ids) if (u.promo.includes(id)) n += 1;
+  return n;
+}
+
+export function flankingCount(g: Game, att: Unit, defTile: Tile): number {
+  let n = 0;
+  for (const nb of neighborsOf(g, defTile.q, defTile.r)) {
+    if (nb.q === att.q && nb.r === att.r) continue;
+    if (unitsAt(g, nb.q, nb.r).some((o) => o.ownerId === att.ownerId && o.id !== att.id && isMil(o))) n += 1;
   }
-  if (p) {
-    s *= milFactor(p) * hostOf(g, p).quality;
-    if (d.need && usedSupply(g, p, d.need) > supplyOf(g, p, d.need)) s *= 0.5;
-    if (p && happiness(g, p).total <= RULES.revoltAt) s *= 0.67;
-    if (useMods.combatFriend) {
+  return n;
+}
+
+export function injuredPenalty(hp: number): number {
+  const steps = Math.floor(Math.max(0, 100 - hp) / 20);
+  return Math.max(0.5, 1 - steps * 0.1);
+}
+
+export function combatBreakdown(g: Game, unit: Unit, opts: CombatOpts): CombatBreakdown {
+  const d = UNITS[unit.kind];
+  const base = Math.max(1, d ? (opts.mode === "ranged" ? d.ranged : d.str) : 1);
+  const lines: CombatModLine[] = [];
+  const add = (label: string, pct: number) => {
+    if (pct !== 0) lines.push({ label, pct });
+  };
+
+  const p = playerBy(g, unit.ownerId);
+  const mods = p ? gatherMods(g, p) : null;
+  const tile = at(g, unit.q, unit.r);
+  const fightTile = opts.defending ? tile : (opts.targetTile ?? (opts.target ? at(g, opts.target.q, opts.target.r) : tile));
+  const rough = isRoughTile(fightTile);
+  const open = !!fightTile && !rough && fightTile.feature !== "marsh" && !isWater(fightTile);
+
+  // Terrain & fortification on defender
+  if (opts.defending && tile && !isWater(tile)) {
+    if (rough) add("Rough terrain", 25);
+    else if (tile.feature === "marsh") add("Marsh", -15);
+    else add("Open terrain", -10);
+    if (tile.improvement === "fort" && !tile.pillaged) add("Fort", 30);
+    if (unit.fortify >= 2) add("Fortified (2+ turns)", 50);
+    else if (unit.fortify === 1) add("Fortified (1 turn)", 25);
+  }
+
+  // Flanking & river crossing on melee attacker
+  if (!opts.defending && opts.mode === "melee" && opts.targetTile && !opts.vsCity) {
+    const flank = flankingCount(g, unit, opts.targetTile);
+    if (flank > 0) add("Flanking (" + flank + ")", flank * 10);
+  }
+  if (!opts.defending && opts.mode === "melee" && tile && opts.targetTile && !unit.promo.includes("amphibious")) {
+    if (riverAttackPenalty(unit, tile, opts.targetTile) < 1) add("River crossing", -20);
+  }
+
+  // Unit class counters & siege vs city
+  const targetDef = opts.target ? UNITS[opts.target.kind] : null;
+  if (d && targetDef?.cls === "mounted") {
+    if (d.id === "spearman" || d.id === "pikeman" || d.id === "lancer") add("Vs mounted", 50);
+    if (unit.promo.includes("formation")) add("Formation", 33);
+  }
+  if (!opts.defending && opts.vsCity && d?.cls === "siege") {
+    add("Siege vs city", 50);
+  }
+
+  // Promotions
+  if (unit.promo.includes("drill")) add("Drill", 10);
+  const drillN = countPromos(unit, ["drill1", "drill2", "drill3"]);
+  if (drillN && opts.mode === "melee" && rough) add("Drill", drillN * 15);
+  const shockN = countPromos(unit, ["shock1", "shock2", "shock3"]);
+  if (shockN && opts.mode === "melee" && open) add("Shock", shockN * 15);
+  const accN = countPromos(unit, ["accuracy1", "accuracy2", "accuracy3"]);
+  if (accN && opts.mode === "ranged" && open) add("Accuracy", accN * 15);
+  const barN = countPromos(unit, ["barrage1", "barrage2", "barrage3"]);
+  if (barN && opts.mode === "ranged" && rough) add("Barrage", barN * 15);
+  const covN = countPromos(unit, ["cover1", "cover2"]);
+  if (covN && opts.defending && opts.vsRanged) add("Cover", covN * 25);
+
+  // Policies & happiness
+  if (p && mods) {
+    if (d && (d.cls === "melee" || d.cls === "mounted") && opts.mode === "melee" && mods.meleePct) {
+      add("Policies", Math.round(mods.meleePct * 100));
+    }
+    if (mods.combatFriend) {
       const friend = neighborsOf(g, unit.q, unit.r).some((n) =>
         unitsAt(g, n.q, n.r).some((o) => o.ownerId === unit.ownerId && isMil(o)),
       );
-      if (friend) s *= 1 + useMods.combatFriend;
+      if (friend) add("Adjacent ally", Math.round(mods.combatFriend * 100));
+    }
+    if (opts.otherOwnerId === BARB && mods.combatBarb) {
+      add("Vs barbarians", Math.round(mods.combatBarb * 100));
+    }
+    if (happiness(g, p).total <= RULES.revoltAt) {
+      add("Very unhappy", -33);
     }
   }
-  return Math.max(1, s);
+
+  const pctTotal = lines.reduce((s, l) => s + l.pct, 0);
+  const injuredMult = injuredPenalty(unit.hp);
+  if (injuredMult < 1) lines.push({ label: "Injured (" + unit.hp + " HP)", pct: -Math.round((1 - injuredMult) * 100) });
+
+  let spocMult = 1;
+  let shortageMult = 1;
+  if (p) {
+    spocMult = milFactor(p) * hostOf(g, p).quality;
+    if (d?.need && usedSupply(g, p, d.need) > supplyOf(g, p, d.need)) {
+      shortageMult = 0.5;
+      lines.push({ label: (RESOURCES[d.need]?.name ?? d.need) + " shortage", pct: -50 });
+    }
+  }
+
+  const modFactor = Math.max(0.25, 1 + pctTotal / 100);
+  const final = Math.max(1, base * modFactor * injuredMult * spocMult * shortageMult);
+  return { base, pctTotal, injuredMult, spocMult, shortageMult, final, lines };
 }
 
-function barbBonus(g: Game, unit: Unit, otherId: string): number {
-  if (otherId !== BARB) return 1;
-  const p = playerBy(g, unit.ownerId);
-  if (!p) return 1;
-  return 1 + gatherMods(g, p).combatBarb;
+export function combatPower(g: Game, unit: Unit, mode: "melee" | "ranged", defending: boolean): number {
+  return combatBreakdown(g, unit, { mode, defending }).final;
+}
+
+export function grantXp(g: Game, u: Unit, amount: number) {
+  if (u.ownerId === BARB || amount <= 0) return;
+  u.xp = (u.xp ?? 0) + amount;
+  u.level ??= 1;
+  if (u.xp >= xpForLevel(u.level)) u.promoReady = true;
+}
+
+export function availablePromotions(u: Unit): PromoDef[] {
+  const def = UNITS[u.kind];
+  if (!def || def.cls === "civilian") return [];
+  const isRanged = def.ranged > 0 && def.range > 0;
+  const grp = isRanged ? "ranged" : "melee";
+  return PROMOTIONS.filter((p) => {
+    if (u.promo.includes(p.id)) return false;
+    if (p.group !== "any" && p.group !== grp) return false;
+    if (p.prereqs && !p.prereqs.every((req) => u.promo.includes(req))) return false;
+    if (p.anyOf && !p.anyOf.some((req) => u.promo.includes(req))) return false;
+    return true;
+  });
+}
+
+export function promoteUnit(g: Game, u: Unit, promoId: string): string {
+  if (!u.promoReady) return "No promotion ready.";
+  const avail = availablePromotions(u);
+  const pick = avail.find((p) => p.id === promoId);
+  if (!pick) return "Promotion not available.";
+  u.promo.push(pick.id);
+  u.level = (u.level ?? 1) + 1;
+  u.xp = Math.max(u.xp ?? 0, xpForLevel(u.level - 1));
+  u.promoReady = (u.xp ?? 0) >= xpForLevel(u.level);
+  if (pick.id === "logistics") u.attacksLeft = Math.max(u.attacksLeft ?? 1, 2);
+  const p = playerBy(g, u.ownerId);
+  if (p?.isHuman) note(g, (UNITS[u.kind]?.name ?? "Unit") + " promoted: " + pick.name + ".", "good", false);
+  return pick.name;
+}
+
+export function upgradeUnit(g: Game, u: Unit): string {
+  const p = playerBy(g, u.ownerId);
+  if (!p) return "No owner.";
+  const why = upgradeReason(g, p, u);
+  if (why) return why;
+  const cur = UNITS[u.kind];
+  const next = cur?.upgradeTo ? UNITS[cur.upgradeTo] : null;
+  if (!cur || !next) return "No upgrade available.";
+  const cost = upgradeCost(cur.id, next.id);
+  p.gold -= cost;
+  u.kind = next.id;
+  u.moves = 0;
+  u.acted = true;
+  u.marched = true;
+  u.fortify = 0;
+  if (p.isHuman) note(g, cur.name + " upgraded to " + next.name + " for " + cost + " gold.", "good", false);
+  return next.name;
 }
 
 function riverPenalty(from: Tile, to: Tile): number {
@@ -572,59 +745,56 @@ export function attackUnit(g: Game, att: Unit, def: Unit): string {
   const ad = UNITS[att.kind];
   const dd = UNITS[def.kind];
   if (!ad || !dd) return "";
-  const ranged = ad.ranged > 0 && (ad.cls === "ranged" || ad.cls === "siege");
+  const ranged = ad.ranged > 0 && ad.range > 0;
+  const defTile = at(g, def.q, def.r)!;
   if (ranged) {
     const d = dist(att.q, att.r, def.q, def.r);
-    if (d > ad.range) return "Out of range.";
+    if (d > unitRange(att)) return "Out of range.";
     if (!lineOfSight(g, att.q, att.r, def.q, def.r)) return "No line of sight.";
-    let as = combatPower(g, att, "ranged", false) * barbBonus(g, att, def.ownerId);
-    let ds = combatPower(g, def, "melee", true) * barbBonus(g, def, att.ownerId);
-    if (ad.cls === "siege") as *= 1.1;
-    if (ad.id === "spearman" && dd.cls === "mounted") as *= 1.45;
-    if (ad.cls === "mounted" && dd.id === "spearman") ds *= 1.45;
+    const as = combatBreakdown(g, att, { mode: "ranged", defending: false, target: def, targetTile: defTile, otherOwnerId: def.ownerId }).final;
+    const ds = combatBreakdown(g, def, { mode: "melee", defending: true, target: att, vsRanged: true, otherOwnerId: att.ownerId }).final;
     const dealt = harm(as, ds, g);
     g.combats = (g.combats ?? 0) + 1;
     def.hp -= dealt;
     fx(g, def.q, def.r, `−${dealt}`, "#e25b4a");
-    att.moves = 0;
+    grantXp(g, att, 2);
+    if (def.hp > 0) grantXp(g, def, 2);
+    att.attacksLeft = Math.max(0, (att.attacksLeft ?? 1) - 1);
+    att.moves = att.attacksLeft > 0 ? Math.max(1, att.moves - 1) : 0;
     att.marched = true;
-    att.acted = true;
+    att.acted = att.attacksLeft <= 0;
     att.fortify = 0;
     att.sleep = false;
     if (def.hp <= 0) {
       eliminateUnit(g, def, att);
-      if (att.ownerId !== "barb") att.promoReady = true;
-    }
-    else if (d === 1 && dd.str > 0) {
+    } else if (d === 1 && dd.str > 0) {
       const back = Math.max(4, Math.round(harm(ds, Math.max(1, combatPower(g, att, "melee", true)), g) * 0.5));
       att.hp -= back;
       fx(g, att.q, att.r, `−${back}`, "#e6b15c");
       if (att.hp <= 0) eliminateUnit(g, att, def);
     }
-    afterMove(g, att);
+    if (g.units.includes(att)) afterMove(g, att);
     return "Shot fired.";
   }
   if (dist(att.q, att.r, def.q, def.r) > 1) {
     if (!approach(g, att, def.q, def.r)) return "Cannot reach them.";
   }
   if (dist(att.q, att.r, def.q, def.r) !== 1 || att.moves < 1) return "No move left to strike.";
-  const from = at(g, att.q, att.r)!;
   const to = at(g, def.q, def.r)!;
-  let as = combatPower(g, att, "melee", false) * riverAttackPenalty(att, from, to) * barbBonus(g, att, def.ownerId);
-  let ds = combatPower(g, def, "melee", true) * barbBonus(g, def, att.ownerId);
-  if (ad.id === "spearman" && dd.cls === "mounted") as *= 1.45;
-  if (ad.cls === "mounted" && dd.id === "spearman") ds *= 1.45;
+  const as = combatBreakdown(g, att, { mode: "melee", defending: false, target: def, targetTile: to, otherOwnerId: def.ownerId }).final;
+  const ds = combatBreakdown(g, def, { mode: "melee", defending: true, target: att, otherOwnerId: att.ownerId }).final;
   const dealt = harm(as, ds, g);
   g.combats = (g.combats ?? 0) + 1;
   def.hp -= dealt;
   fx(g, def.q, def.r, `−${dealt}`, "#e25b4a");
+  grantXp(g, att, 5);
   if (def.hp <= 0) {
     eliminateUnit(g, def, att);
-    if (att.ownerId !== "barb") att.promoReady = true;
     if (g.units.includes(att)) stepInto(g, att, to);
     att.moves = 0;
     att.marched = true;
   } else {
+    grantXp(g, def, 4);
     const back = harm(ds, Math.max(1, as), g);
     att.hp -= back;
     fx(g, att.q, att.r, `−${back}`, "#e6b15c");
@@ -687,20 +857,23 @@ export function attackCity(g: Game, att: Unit, city: City): string {
   if (!isHostile(g, att.ownerId, city.ownerId)) return "Not an enemy city.";
   const ad = UNITS[att.kind];
   if (!ad) return "";
-  const ranged = ad.ranged > 0 && (ad.cls === "ranged" || ad.cls === "siege");
+  const ranged = ad.ranged > 0 && ad.range > 0;
   const cs = cityStrength(g, city);
+  const cTile = at(g, city.q, city.r)!;
   if (ranged) {
     const d = dist(att.q, att.r, city.q, city.r);
-    if (d > ad.range) return "Out of range.";
+    if (d > unitRange(att)) return "Out of range.";
     if (!lineOfSight(g, att.q, att.r, city.q, city.r)) return "No line of sight.";
-    let as = combatPower(g, att, "ranged", false);
-    if (ad.cls === "siege") as *= 1.5;
+    const as = combatBreakdown(g, att, { mode: "ranged", defending: false, targetTile: cTile, vsCity: true, otherOwnerId: city.ownerId }).final;
     const dealt = harm(as, cs, g);
     city.hp = Math.max(0, city.hp - dealt);
     city.attacked = g.turn;
     fx(g, city.q, city.r, `−${dealt}`, "#e25b4a");
-    att.moves = 0;
+    grantXp(g, att, 2);
+    att.attacksLeft = Math.max(0, (att.attacksLeft ?? 1) - 1);
+    att.moves = att.attacksLeft > 0 ? Math.max(1, att.moves - 1) : 0;
     att.marched = true;
+    att.acted = att.attacksLeft <= 0;
     att.fortify = 0;
     if (d === 1) {
       const back = Math.max(4, Math.round(harm(cs * 0.75, Math.max(1, combatPower(g, att, "melee", true)), g)));
@@ -716,11 +889,12 @@ export function attackCity(g: Game, att: Unit, city: City): string {
   }
   if (!g.units.includes(att)) return "";
   if (dist(att.q, att.r, city.q, city.r) !== 1 || att.moves < 1) return "No move left to storm.";
-  const as = combatPower(g, att, "melee", false) * riverAttackPenalty(att, at(g, att.q, att.r)!, at(g, city.q, city.r)!);
+  const as = combatBreakdown(g, att, { mode: "melee", defending: false, targetTile: cTile, vsCity: true, otherOwnerId: city.ownerId }).final;
   const dealt = harm(as, cs, g);
   city.hp -= dealt;
   city.attacked = g.turn;
   fx(g, city.q, city.r, `−${dealt}`, "#e25b4a");
+  grantXp(g, att, 5);
   if (city.hp <= 0) {
     captureCity(g, city, att);
     return "City taken.";
@@ -1139,7 +1313,11 @@ function complete(g: Game, p: Player, city: City, item: QueueItem) {
       if (p.isHuman) note(g, `No room for the ${def.name}. Half the cost returned.`, "bad", true);
       return;
     }
-    if (city.buildings.includes("barracks") && def.cls !== "civilian") spawned.promo.push("drill");
+    if (def.cls !== "civilian") {
+      let xp = 0;
+      for (const bid of city.buildings) xp += BLDG_BY[bid]?.xpBonus ?? 0;
+      if (xp > 0) grantXp(g, spawned, xp);
+    }
     spawned.moves = Math.max(spawned.moves, def.moves);
     spawned.acted = false;
     if (p.isHuman) note(g, `${city.name} trains a ${def.name}.`, "good", true);
@@ -1280,7 +1458,8 @@ export function adoptPolicy(g: Game, p: Player, id: string): string {
   if (!pol) return "Unknown policy.";
   if (p.policies.includes(id)) return "Already adopted.";
   if (pol.finisher) return "That policy cannot be bought.";
-  if (p.regime?.locked?.includes(pol.tree)) return `${p.regime.name} has locked that creed.`;
+  const lock = treeLockReason(g, p, pol.tree);
+  if (lock) return lock;
   if (!pol.opener && !p.policies.includes(pol.tree)) return "Open the tree first.";
   const n = p.policies.filter((x) => !POLICY_BY[x]?.finisher).length;
   const cost = p.freePolicy ? 0 : policyCost(n);
@@ -1307,7 +1486,7 @@ export function adoptPolicy(g: Game, p: Player, id: string): string {
 }
 
 function maybeFinish(g: Game, p: Player) {
-  for (const tree of ["liberty", "tradition", "command"]) {
+  for (const tree of TREES.map((t) => t.id)) {
     if (p.policies.some((id) => POLICY_BY[id]?.tree === tree && POLICY_BY[id]?.finisher)) continue;
     const owned = p.policies.filter((id) => POLICY_BY[id]?.tree === tree && !POLICY_BY[id]?.finisher);
     if (!owned.some((id) => POLICY_BY[id]?.opener) || owned.length < 3) continue;
@@ -1732,7 +1911,7 @@ export function resolvePlayer(g: Game, p: Player) {
       c.foodBox += rep.surplus;
       if (rep.surplus > 0 && c.riot <= 0 && c.foodBox >= rep.need) {
         c.pop += 1;
-        const keep = c.buildings.includes("aqueduct") ? 0.4 : 0;
+        const keep = Math.min(0.75, c.buildings.reduce((s, id) => s + (BLDG_BY[id]?.growthKeep ?? 0), 0));
         c.foodBox = Math.round(rep.need * keep);
         if (p.isHuman) note(g, `${c.name} grows to ${c.pop}.`, "good", true);
       } else if (c.foodBox < 0) {
@@ -1801,13 +1980,17 @@ export function resolvePlayer(g: Game, p: Player) {
   for (const id of p.warWith) p.warTurns[id] = (p.warTurns[id] ?? 0) + 1;
 
   for (const u of unitsOf(g, p.id)) {
-    if (!u.marched && u.hp < 100) {
+    if ((!u.marched || u.promo.includes("march")) && u.hp < 100) {
       const tile = at(g, u.q, u.r);
       const city = tile ? cityAt(g, tile.q, tile.r) : undefined;
       let heal = RULES.healWild;
       if (city && city.ownerId === p.id) heal = RULES.healCity;
       else if (tile && tile.ownerId === p.id) heal = RULES.healOwn;
       if (u.fortify > 0) heal += RULES.healFort;
+      const nearMedic = neighborsOf(g, u.q, u.r).some((nb) =>
+        unitsAt(g, nb.q, nb.r).some((o) => o.ownerId === p.id && o.promo.includes("medic")),
+      );
+      if (nearMedic) heal += 5;
       u.hp = Math.min(100, u.hp + heal);
     }
     if (u.fortify > 0 && !u.marched) u.fortify = Math.min(6, u.fortify + 1);
@@ -1978,16 +2161,21 @@ function finishJob(g: Game, p: Player, tile: Tile) {
 }
 
 function cityBombard(g: Game, city: City) {
+  const hasDef = city.buildings.some((id) => (BLDG_BY[id]?.cityStr ?? 0) > 0)
+    || unitsAt(g, city.q, city.r).some((u) => u.ownerId === city.ownerId && isMil(u));
+  const maxR = hasDef ? 2 : 1;
   let best: Unit | null = null;
-  for (const n of neighborsOf(g, city.q, city.r)) {
-    for (const u of unitsAt(g, n.q, n.r)) {
-      if (!isMil(u) || !isHostile(g, city.ownerId, u.ownerId)) continue;
-      if (!best || u.hp < best.hp) best = u;
-    }
+  for (const u of g.units) {
+    if (!isMil(u) || !isHostile(g, city.ownerId, u.ownerId)) continue;
+    const d = dist(city.q, city.r, u.q, u.r);
+    if (d < 1 || d > maxR) continue;
+    if (!lineOfSight(g, city.q, city.r, u.q, u.r)) continue;
+    if (!best || u.hp < best.hp) best = u;
   }
   if (!best) return;
   const str = cityStrength(g, city) * 0.7;
-  const dealt = harm(str, combatPower(g, best, "melee", true), g);
+  const ds = combatBreakdown(g, best, { mode: "melee", defending: true, vsRanged: true, otherOwnerId: city.ownerId }).final;
+  const dealt = harm(str, ds, g);
   best.hp -= dealt;
   fx(g, best.q, best.r, `−${dealt}`, "#d7c07a");
   if (best.hp <= 0) {
@@ -2022,7 +2210,8 @@ export function refreshPlayer(g: Game, p: Player) {
     const def = UNITS[u.kind];
     const tile = at(g, u.q, u.r);
     u.embarked = !!tile && !!def && def.domain === "land" && (isWater(tile) || (u.embarked && isNavigableRiver(tile)));
-    u.moves = u.embarked ? 1 : (def?.moves ?? 2) + (u.promo.includes("march") ? 1 : 0);
+    u.moves = u.embarked ? 1 : (def?.moves ?? 2);
+    u.attacksLeft = u.promo.includes("logistics") ? 2 : 1;
     u.marched = false;
     u.acted = false;
     if (u.kind === "worker" && g.tiles.some((t) => t.job?.unitId === u.id)) {
@@ -2055,30 +2244,30 @@ export function refreshPlayer(g: Game, p: Player) {
   for (const c of citiesOf(g, p.id)) cityBombard(g, c);
 }
 
+function fmtLines(lines: CombatModLine[]): string {
+  if (!lines.length) return "";
+  return " [" + lines.map((l) => l.label + " " + (l.pct > 0 ? "+" : "") + l.pct + "%").join(", ") + "]";
+}
+
 export function previewStrike(g: Game, att: Unit, q: number, r: number): string | null {
   const enemy = unitsAt(g, q, r).find((u) => isMil(u) && isHostile(g, att.ownerId, u.ownerId));
   const city = cityAt(g, q, r);
-  if (enemy) {
+  const tTile = at(g, q, r);
+  if (enemy && tTile) {
     const ad = UNITS[att.kind];
-    const ranged = !!ad && ad.ranged > 0 && (ad.cls === "ranged" || ad.cls === "siege");
-    let as = combatPower(g, att, ranged ? "ranged" : "melee", false);
-    const riverHit = !ranged && riverAttackPenalty(att, at(g, att.q, att.r)!, at(g, enemy.q, enemy.r)!) < 1;
-    if (riverHit) as *= 0.8;
-    const ds = combatPower(g, enemy, "melee", true);
-    const deal = harmMean(as, ds);
-    const back = ranged && dist(att.q, att.r, enemy.q, enemy.r) > 1 ? 0 : harmMean(ds, Math.max(1, as));
-    return `Attack: your str ${Math.round(as)} vs ${Math.round(ds)}, about ${deal} damage${back ? `, about ${Math.round(back * (ranged ? 0.5 : 1))} back` : ", no reply"}.${riverHit ? " River crossing: -20% attack." : ""}`;
+    const ranged = !!ad && ad.ranged > 0 && ad.range > 0;
+    const ab = combatBreakdown(g, att, { mode: ranged ? "ranged" : "melee", defending: false, target: enemy, targetTile: tTile, otherOwnerId: enemy.ownerId });
+    const db = combatBreakdown(g, enemy, { mode: "melee", defending: true, target: att, vsRanged: ranged, otherOwnerId: att.ownerId });
+    const deal = harmMean(ab.final, db.final);
+    const back = ranged && dist(att.q, att.r, enemy.q, enemy.r) > 1 ? 0 : harmMean(db.final, Math.max(1, ab.final));
+    return `Attack: your str ${Math.round(ab.final)} vs ${Math.round(db.final)}, about ${deal} damage${back ? `, about ${Math.round(back * (ranged ? 0.5 : 1))} back` : ", no reply"}.${fmtLines(ab.lines)}${db.lines.length ? " Def:" + fmtLines(db.lines) : ""}`;
   }
-  if (city && isHostile(g, att.ownerId, city.ownerId)) {
-    const owner = playerBy(g, city.ownerId);
+  if (city && tTile && isHostile(g, att.ownerId, city.ownerId)) {
     const cs = cityStrength(g, city);
     const ad = UNITS[att.kind];
-    const ranged = !!ad && ad.ranged > 0 && (ad.cls === "ranged" || ad.cls === "siege");
-    let as = combatPower(g, att, ranged ? "ranged" : "melee", false);
-    if (ranged && ad?.cls === "siege") as *= 1.5;
-    const riverHit = !ranged && riverAttackPenalty(att, at(g, att.q, att.r)!, at(g, city.q, city.r)!) < 1;
-    if (riverHit) as *= 0.8;
-    return `Attack: your str ${Math.round(as)} vs ${cs}, about ${harmMean(as, cs)} damage. Walls at ${city.hp}.${riverHit ? " River crossing: -20% attack." : ""}`;
+    const ranged = !!ad && ad.ranged > 0 && ad.range > 0;
+    const ab = combatBreakdown(g, att, { mode: ranged ? "ranged" : "melee", defending: false, targetTile: tTile, vsCity: true, otherOwnerId: city.ownerId });
+    return `Attack: your str ${Math.round(ab.final)} vs ${cs}, about ${harmMean(ab.final, cs)} damage. Walls at ${city.hp}.${fmtLines(ab.lines)}`;
   }
   return null;
 }

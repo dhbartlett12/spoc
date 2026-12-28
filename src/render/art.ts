@@ -19,8 +19,21 @@ const FILE: Record<string, string> = {
   knight: "horseman",
   musketeer: "archer",
   cannon: "catapult",
-  rifleman: "archer",
+  rifleman: "swordsman",
   infantry: "swordsman",
+  trireme: "galley",
+  galleass: "galley",
+  frigate: "galley",
+  compositeBowman: "archer",
+  pikeman: "spearman",
+  crossbowman: "archer",
+  trebuchet: "catapult",
+  longswordsman: "swordsman",
+  lancer: "horseman",
+  cavalry: "horseman",
+  gatlingGun: "archer",
+  artillery: "catapult",
+  greatWarInfantry: "swordsman",
 };
 
 export function artCulture(p: Player | null | undefined): ArtCulture {

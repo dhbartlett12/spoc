@@ -14,6 +14,7 @@ import {
   RULES,
   TECH_BY,
   TERRAIN,
+  TREES,
   UNITS,
   WONDERS,
   policyCost,
@@ -21,6 +22,7 @@ import {
 import { faithMods, realmAdjust } from "./faiths";
 import { governmentMods } from "./government";
 import { peopleTaxFactor } from "./people";
+import { eraBand } from "./eras";
 import { goldCut, growthFactor, milFactor, prodFactor, sciFactor, tradeFactor, viceGold } from "./order";
 import type {
   City,
@@ -80,6 +82,12 @@ export interface Mods {
   tileCultureFeat: { feat: string; n: number }[];
   tileFaithFeat: { feat: string; n: number }[];
   tileGoldRiver: number;
+  luxHappyBonus: number;
+  coastalProd: number;
+  coastalFood: number;
+  coastalHappy: number;
+  happySciencePct: number;
+  postGold: number;
 }
 
 export interface CityReport {
@@ -135,6 +143,12 @@ export function blankMods(): Mods {
     tileCultureFeat: [],
     tileFaithFeat: [],
     tileGoldRiver: 0,
+    luxHappyBonus: 0,
+    coastalProd: 0,
+    coastalFood: 0,
+    coastalHappy: 0,
+    happySciencePct: 0,
+    postGold: 0,
   };
 }
 
@@ -169,6 +183,12 @@ function addMod(m: Mods, mod: Mod) {
     case "scienceIfTrade": m.scienceIfTrade += mod.n; break;
     case "inflDrift": m.inflDrift += mod.n; break;
     case "tourismFlat": m.tourismFlat += mod.n; break;
+    case "luxHappyBonus": m.luxHappyBonus += mod.n; break;
+    case "coastalProd": m.coastalProd += mod.n; break;
+    case "coastalFood": m.coastalFood += mod.n; break;
+    case "coastalHappy": m.coastalHappy += mod.n; break;
+    case "happySciencePct": m.happySciencePct += mod.n; break;
+    case "postGold": m.postGold += mod.n; break;
     case "garrisonStr": m.garrisonStr += mod.n; break;
     case "mintMaintFree": m.mintMaintFree = true; break;
     case "tileFoodRes": m.tileFoodRes.push({ res: mod.res, n: mod.n }); break;
@@ -424,19 +444,15 @@ export function tileYield(g: Game, p: Player | null, tile: Tile, mods: Mods, cen
   if (p && tile.improvement && !tile.pillaged) {
     const imp = tile.improvement;
     const farm = imp === "farm" || imp === "irrigation";
-    // Feudalism stands in for Civil Service: +1 food on fresh-water farms.
-    if (farm && hasTech(p, "feudalism") && hasFreshWater(g, tile)) y.food += 1;
-    // Industry stands in for Fertilizer: +1 food on farms without fresh water and on plantations.
-    if (hasTech(p, "industry")) {
+    if (farm && hasTech(p, "civilService") && hasFreshWater(g, tile)) y.food += 1;
+    if (hasTech(p, "fertilizer")) {
       if (farm && !hasFreshWater(g, tile)) y.food += 1;
       if (imp === "plantation") y.food += 1;
     }
-    // Gunpowder stands in for Chemistry: +1 production on mines and quarries.
-    if ((imp === "mine" || imp === "quarry") && hasTech(p, "gunpowder")) y.prod += 1;
-    // Banking stands in for Economics: +1 gold on trading posts.
-    if (imp === "post" && hasTech(p, "banking")) y.gold += 1;
-    // Steam stands in for Scientific Theory: +1 production on lumber camps.
-    if (imp === "lumber" && hasTech(p, "steam")) y.prod += 1;
+    if ((imp === "mine" || imp === "quarry") && hasTech(p, "chemistry")) y.prod += 1;
+    if (imp === "post" && hasTech(p, "economics")) y.gold += 1;
+    if (imp === "post" && mods.postGold) y.gold += mods.postGold;
+    if (imp === "lumber" && hasTech(p, "scientificTheory")) y.prod += 1;
   }
   // Golden Age: +1 gold on worked tiles that already give gold.
   if (p && (p.goldenLeft ?? 0) > 0 && y.gold > 0) y.gold += 1;
@@ -455,12 +471,12 @@ export function tileTechNotes(g: Game, p: Player | null, tile: Tile): string[] {
   if (!p || !tile.improvement || tile.pillaged) return out;
   const imp = tile.improvement;
   const farm = imp === "farm" || imp === "irrigation";
-  if (farm && hasTech(p, "feudalism") && hasFreshWater(g, tile)) out.push("Feudalism +1 food ↑");
-  if (hasTech(p, "industry") && farm && !hasFreshWater(g, tile)) out.push("Industry +1 food ↑");
-  if (hasTech(p, "industry") && imp === "plantation") out.push("Industry +1 food ↑");
-  if ((imp === "mine" || imp === "quarry") && hasTech(p, "gunpowder")) out.push("Gunpowder +1 production ↑");
-  if (imp === "post" && hasTech(p, "banking")) out.push("Banking +1 gold ↑");
-  if (imp === "lumber" && hasTech(p, "steam")) out.push("Steam +1 production ↑");
+  if (farm && hasTech(p, "civilService") && hasFreshWater(g, tile)) out.push("Civil Service +1 food ↑");
+  if (hasTech(p, "fertilizer") && farm && !hasFreshWater(g, tile)) out.push("Fertilizer +1 food ↑");
+  if (hasTech(p, "fertilizer") && imp === "plantation") out.push("Fertilizer +1 food ↑");
+  if ((imp === "mine" || imp === "quarry") && hasTech(p, "chemistry")) out.push("Chemistry +1 production ↑");
+  if (imp === "post" && hasTech(p, "economics")) out.push("Economics +1 gold ↑");
+  if (imp === "lumber" && hasTech(p, "scientificTheory")) out.push("Scientific Theory +1 production ↑");
   return out;
 }
 
@@ -580,6 +596,11 @@ export function cityNumbers(g: Game, p: Player, city: City, mods: Mods): Yields 
   y.sci += mods.sciencePerCity;
   let prodPct = mods.prodPct;
   let goldPct = 0;
+  let sciPct = 0;
+  if (isCoastalOrPort(g, city)) {
+    y.prod += mods.coastalProd;
+    y.food += mods.coastalFood;
+  }
   const seenRes = new Set<string>();
   if (center?.resource) seenRes.add(center.resource);
   for (const i of city.worked) {
@@ -598,6 +619,7 @@ export function cityNumbers(g: Game, p: Player, city: City, mods: Mods): Yields 
     y.faith += b.faith ?? 0;
     y.tour += b.tour ?? 0;
     if (b.sciPer2) y.sci += b.sciPer2 * Math.floor(city.pop / 2);
+    if (b.sciPct) sciPct += b.sciPct;
     if (b.prodPct) prodPct += b.prodPct;
     if (b.goldPct) goldPct += b.goldPct;
     if (b.resFood && b.resFood.some((r) => seenRes.has(r))) y.food += 1;
@@ -624,6 +646,7 @@ export function cityNumbers(g: Game, p: Player, city: City, mods: Mods): Yields 
   }
   y.prod = Math.round(y.prod * (1 + prodPct));
   y.gold = Math.round(y.gold * (1 + goldPct));
+  if (sciPct) y.sci = Math.round(y.sci * (1 + sciPct));
   return y;
 }
 
@@ -677,7 +700,8 @@ export function happiness(g: Game, p: Player, tax: Tax = p.tax): { total: number
   for (const c of cities) {
     people += c.pop;
     push(c.capital ? "Court" : c.name, c.capital ? -RULES.capitalUnhappy : -RULES.cityUnhappy);
-    if (c.occupied > 0 && c.founderId !== p.id) occupy += 1;
+    const hasCourthouse = c.buildings.some((id) => BLDG_BY[id]?.removeOccupy);
+    if (c.occupied > 0 && c.founderId !== p.id && !hasCourthouse) occupy += 1;
     for (const id of c.buildings) {
       const b = BLDG_BY[id];
       if (b?.happy) buildings += b.happy;
@@ -688,8 +712,13 @@ export function happiness(g: Game, p: Player, tax: Tax = p.tax): { total: number
   push("Public works", buildings);
   if (occupy) push("Occupation", -occupy * RULES.occupyHappy);
   const lux = luxuryCopies(g, p);
+  const perLux = RULES.luxHappy + mods.luxHappyBonus;
   for (const [id, n] of Object.entries(lux)) {
-    if (n > 0) push(RESOURCES[id]?.name ?? id, RULES.luxHappy);
+    if (n > 0) push(RESOURCES[id]?.name ?? id, perLux);
+  }
+  if (mods.coastalHappy) {
+    const ports = cities.filter((c) => isCoastalOrPort(g, c)).length;
+    if (ports) push("Maritime cities", ports * mods.coastalHappy);
   }
   let wondersHappy = 0;
   for (const t of g.tiles) {
@@ -762,6 +791,11 @@ export function prodMod(p: Player, mods: Mods, _unrest: number, stance: Stance, 
     if (p.tax === "levy") m *= 1.15;
     const barracks = BUILDINGS.find((b) => b.id === "barracks");
     if (city.buildings.includes("barracks") && barracks?.milProd) m *= 1 + barracks.milProd;
+    if (UNITS[item.id].cls === "mounted") {
+      let mp = 0;
+      for (const bid of city.buildings) mp += BLDG_BY[bid]?.mountedProd ?? 0;
+      if (mp) m *= 1 + mp;
+    }
     m *= realmAdjust(p, city).mil * faithMods(p).mil;
   }
   return m;
@@ -827,14 +861,81 @@ export function cityReport(g: Game, p: Player, city: City): CityReport {
   return { yields, eat, surplus, need, growTurns, prod, cost, prodTurns, strength, unrest: p.order.unrest };
 }
 
+export function isCoastalOrPort(g: Game, city: City): boolean {
+  return neighborsOf(g, city.q, city.r).some((n) => n.terrain === "coast" || n.terrain === "ocean") || isRiverPort(g, city);
+}
+
+const ERA_ORDER = ["ancient", "classical", "medieval", "renaissance", "industrial", "modern", "thesis"] as const;
+
+/** Highest era reached by turn arc or researched techs. */
+export function playerEra(g: Game, p: Player): string {
+  const turnEraId = eraBand(g.turn).id;
+  let best = Math.max(0, ERA_ORDER.indexOf(turnEraId as typeof ERA_ORDER[number]));
+  for (const tid of p.techs) {
+    const e = TECH_BY[tid]?.era;
+    if (!e) continue;
+    const idx = ERA_ORDER.indexOf(e as typeof ERA_ORDER[number]);
+    if (idx > best) best = idx;
+  }
+  return ERA_ORDER[best] ?? "ancient";
+}
+
+/** Reason a policy tree is locked, or null if open to adopt. */
+export function treeLockReason(g: Game, p: Player, treeId: string): string | null {
+  if (p.regime?.locked?.includes(treeId)) return p.regime.name + " has locked this creed.";
+  const tree = TREES.find((t) => t.id === treeId);
+  if (tree?.minEra) {
+    const have = ERA_ORDER.indexOf(playerEra(g, p) as typeof ERA_ORDER[number]);
+    const need = ERA_ORDER.indexOf(tree.minEra);
+    if (have < need) {
+      const label = tree.minEra[0].toUpperCase() + tree.minEra.slice(1);
+      return "Requires " + label + " era.";
+    }
+  }
+  if (treeId === "rationalism") {
+    const uni = p.order?.institutions.find((i) => i.id === "university");
+    if (uni?.founded && uni.attitude < -35 && uni.power > 30) return "Blocked by a hostile university.";
+  }
+  return null;
+}
+
+/** Gold cost to upgrade a unit to its next tier. */
+export function upgradeCost(curKind: string, nextKind: string): number {
+  const cur = UNITS[curKind];
+  const next = UNITS[nextKind];
+  if (!cur || !next) return 0;
+  return 10 + Math.max(0, next.cost - cur.cost) * 2;
+}
+
+/** Reason a unit cannot upgrade right now, or null if ready. */
+export function upgradeReason(g: Game, p: Player, u: Unit): string | null {
+  const cur = UNITS[u.kind];
+  if (!cur?.upgradeTo) return "No upgrade available.";
+  const next = UNITS[cur.upgradeTo];
+  if (!next) return "No upgrade available.";
+  if (u.moves < 1) return "No moves left this turn.";
+  const tile = at(g, u.q, u.r);
+  if (!tile || tile.ownerId !== p.id) return "Must be in friendly territory.";
+  if (next.tech && !hasTech(p, next.tech)) return "Requires " + (TECH_BY[next.tech]?.name ?? next.tech) + ".";
+  if (next.need && next.need !== cur.need) {
+    if (usedSupply(g, p, next.need) + 1 > supplyOf(g, p, next.need)) {
+      return "Requires " + (RESOURCES[next.need]?.name ?? next.need) + ".";
+    }
+  }
+  const cost = upgradeCost(cur.id, next.id);
+  if (p.gold < cost) return "Requires " + cost + " gold.";
+  return null;
+}
+
 export function cityStrength(g: Game, city: City): number {
+  let bldgStr = 0;
+  for (const id of city.buildings) bldgStr += BLDG_BY[id]?.cityStr ?? 0;
   if (city.ownerId === BARB) {
-    return 10 + city.pop * 2 + (city.buildings.includes("walls") ? 8 : 0);
+    return 10 + city.pop * 2 + bldgStr;
   }
   const p = playerBy(g, city.ownerId);
   const mods = p ? gatherMods(g, p) : blankMods();
-  let s = 8 + city.pop * 2;
-  if (city.buildings.includes("walls")) s += 8;
+  let s = 8 + city.pop * 2 + bldgStr;
   const gar = garrison(g, city);
   if (gar) {
     const d = UNITS[gar.kind];
@@ -922,7 +1023,8 @@ export function forecast(g: Game, p: Player, tax: Tax = p.tax, stance: Stance = 
   let connGold = 0;
   for (const c of cities) if (connected(g, p, c)) connGold += 1 + Math.floor(c.pop / 2);
 
-  science = Math.round(science * (1 + mods.sciencePct) * sciFactor(p) * faithMods(p).science * realmAdjust(p).science);
+  const happySci = mods.happySciencePct && happiness(g, p, tax).total >= 0 ? mods.happySciencePct : 0;
+  science = Math.round(science * (1 + mods.sciencePct + happySci) * sciFactor(p) * faithMods(p).science * realmAdjust(p).science);
   const uni = p.order.institutions.find((i) => i.id === "university");
   if (uni?.founded && uni.attitude < -35 && uni.power > 30) science = Math.round(science * 0.82);
   if (uni?.founded && uni.attitude > 18 && uni.health > 45) science = Math.round(science * 1.06);

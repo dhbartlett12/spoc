@@ -39,15 +39,20 @@ import {
   setVice,
   startJob,
   tradeSlots,
+  availablePromotions,
+  combatBreakdown,
   combatPower,
+  grantXp,
+  promoteUnit,
   tickHappiness,
+  upgradeUnit,
 } from "./game/actions";
-import { BLDG_BY, BUILDINGS, CIV_BY, FEATURES, PANTHEONS, POLICIES, POLICY_BY, PROJECTS, RESOURCES, RULES, TECHS, TECH_BY, TERRAIN, TREES, UNITS, WONDERS, policyCost } from "./game/data";
+import { BLDG_BY, BUILDINGS, CIV_BY, FEATURES, PANTHEONS, POLICIES, POLICY_BY, PROMO_BY, PROJECTS, RESOURCES, RULES, TECHS, TECH_BY, TERRAIN, TREES, UNITS, WONDERS, policyCost, xpForLevel } from "./game/data";
 import { automateWorker } from "./game/ai";
 import { nextDecision, type Decision } from "./game/guide";
 import { chooseCharter, chooseName } from "./game/incorporation";
 import { autoExplore, chooseHerd, chooseRuin } from "./game/events";
-import { legalJobs } from "./game/model";
+import { legalJobs, treeLockReason } from "./game/model";
 import { folkLabel, SPHERES, TRIBES, tribeOf } from "./game/peoples";
 import { readPeople } from "./game/people";
 import { craftOp, defend } from "./game/statecraft";
@@ -750,6 +755,7 @@ function paint(root: HTMLElement) {
       <span class="ychip ${citiesOf(g, p.id).length ? markUnlock("meter:faith") : "locked"}" title="${citiesOf(g, p.id).length ? `Faith ${Math.round(p.faith)}. ${Math.round(led.faith)} per turn. State rite: ${esc(faithName)}.` : "Requires a city."}">${icon("faith")}<b>${Math.round(led.faith)}</b></span>
       <span class="ychip" title="${esc(meterTip(p))}">${icon("mood")}<b>${Math.round(mindOf(p).meters.mood)}</b></span>
       <span class="ychip" title="${esc(happyTip(g, p))}">☺ <b>${happiness(g, p).total}</b>${(p.goldenLeft ?? 0) > 0 ? `<small class="pos">GA ${p.goldenLeft}</small>` : ""}</span>
+      <span class="ychip" data-testid="people-chip" title="${esc(peopleTip(p))}">People <b>${readPeople(p)}</b></span>
       <span class="ychip" title="Legitimacy ${Math.round(led.legitimacy)}.">${icon("law")}<b>${Math.round(led.legitimacy)}</b></span>
       <button class="ychip" data-act="record" title="Victory progress. Turn ${g.turn}, ${esc(eraName(g.turn, p))} era.">${esc(eraName(g.turn, p))} · <b>${g.turn}</b></button>
       <button class="ychip" data-act="record" title="Victory progress">Victory</button>
@@ -771,7 +777,7 @@ function paint(root: HTMLElement) {
       <button data-act="log" title="Log. Filter events.">Log</button>
       <button data-act="pause" title="Menu. Save, load, options.">${icon("menu")}</button>
     </div>
-    <div class="rightstack${g.herdPick ? " hide" : ""}">    <div class="notices ${ui.screen === "city" || g.victory ? "hide" : ""}">${notes.map((line) => `<div class="notice ${fresh ? "" : "fade"}" data-act="note" data-id="${esc(line.id ?? `${line.kind}:${line.text}:${line.turn}`)}" title="${esc(line.text)}"><span class="noteicon">${icon(noteKind(line.text))}</span><span class="notetext">${esc(line.text)}</span><button class="notedismiss" data-act="dismiss-note" data-id="${esc(line.id ?? `${line.kind}:${line.text}:${line.turn}`)}" title="Dismiss">×</button></div>`).join("")}</div>
+    <div class="rightstack${g.herdPick || g.ruinPick ? " hide" : ""}">    <div class="notices ${ui.screen === "city" || g.victory ? "hide" : ""}">${notes.map((line) => `<div class="notice ${fresh ? "" : "fade"}" data-act="note" data-id="${esc(line.id ?? `${line.kind}:${line.text}:${line.turn}`)}" title="${esc(line.text)}"><span class="noteicon">${icon(noteKind(line.text))}</span><span class="notetext">${esc(line.text)}</span><button class="notedismiss" data-act="dismiss-note" data-id="${esc(line.id ?? `${line.kind}:${line.text}:${line.turn}`)}" title="Dismiss">×</button></div>`).join("")}</div>
     ${sideNotes(g, p)}
     </div>
     <div class="unitdock ${ui.screen === "city" || g.victory ? "hide" : ""}"><div class="unitpanel">${dockCard(g, p)}</div></div>
@@ -854,7 +860,7 @@ function dockCard(g: Game, p: Player) {
       <div class="ustats">
         <h3>${esc(def.name)}</h3>
         <div class="hp" title="Health ${u.hp}"><i style="width:${Math.max(0, Math.min(100, u.hp))}%"></i></div>
-        <div class="mini ustatline"><span>${u.hp} health</span><span>${u.moves} moves</span><span>Strength ${def.str}</span>${u.fortify ? "<span>fortified</span>" : ""}${u.auto ? "<span>automated</span>" : ""}</div>
+        <div class="mini ustatline"><span>${u.hp} health</span><span>${u.moves} moves</span><span>Strength ${def.str}${def.ranged > 0 ? ` / ${def.ranged}` : ""}</span>${isMil(u) ? `<span>XP ${u.xp ?? 0}/${xpForLevel(u.level ?? 1)}</span>` : ""}${u.fortify ? `<span>fortified (${u.fortify >= 2 ? "+50%" : "+25%"})</span>` : ""}${u.auto ? "<span>automated</span>" : ""}</div>
         ${workerJobLine(g, u)}
         ${strike ? `<div class="mini">${esc(strike)}</div>` : ""}
       </div>
@@ -863,7 +869,7 @@ function dockCard(g: Game, p: Player) {
         const on = o.active || armed;
         return `<button class="ubtn${on ? " on" : ""}" data-act="${o.act}" ${o.id ? `data-id="${esc(o.id)}"` : ""} ${o.disabled ? "disabled" : ""} title="${esc(o.hint)}">${icon(o.act)}<span>${esc(o.label)}</span></button>`;
       }).join("")}</div>
-      <div class="promos" title="Promotions">${u.promoReady ? `<button data-act="promo" data-id="drill">Drill</button> <button data-act="promo" data-id="march">March</button>` : u.promo.length ? u.promo.map((id) => `<span class="promo">${icon("promo")}${esc(id)}</span>`).join("") : `<span class="promo empty">${icon("promo")}No promotion</span>`}</div>
+      <div class="promos" title="Promotions">${u.promoReady ? availablePromotions(u).slice(0, 6).map((pr) => `<button data-act="promo" data-id="${pr.id}" title="${esc(pr.note)}">${esc(pr.name)}</button>`).join(" ") : u.promo.length ? u.promo.map((id) => `<span class="promo" title="${esc(PROMO_BY[id]?.note ?? "")}">${icon("promo")}${esc(PROMO_BY[id]?.name ?? id)}</span>`).join("") : `<span class="promo empty">${icon("promo")}No promotion</span>`}</div>
     </div>`;
   }
   if (city && city.ownerId === p.id) {
@@ -888,17 +894,26 @@ function markUnlock(key: string) {
   return "newpulse";
 }
 
-function policyLock(p: Player, pol: { id: string; opener?: boolean; tree: string; finisher?: boolean }) {
+function peopleTip(p: Player) {
+  const val = readPeople(p);
+  const commons = p.order.factions.find((f) => f.id === "commons")?.mood ?? 0;
+  const church = p.order.institutions.find((i) => i.id === "church")?.loyalty ?? 50;
+  return `People ${val}/100. Commons mood ${Math.round(commons)}, trust ${Math.round(p.order.trust)}, cohesion ${Math.round(p.order.cohesion)}, church loyalty ${Math.round(church)}, crime ${Math.round(p.order.crime)}.`;
+}
+
+function policyLock(g: Game, p: Player, pol: { id: string; opener?: boolean; tree: string; finisher?: boolean }) {
   if (pol.finisher) return "Requires the creed to be finished.";
+  const lock = treeLockReason(g, p, pol.tree);
+  if (lock) return lock;
   if (!pol.opener && !p.policies.includes(pol.tree)) return "Requires the opening policy of this creed.";
   const n = p.policies.filter((id) => !POLICY_BY[id]?.finisher).length;
   if (p.culture < (p.freePolicy ? 0 : policyCost(n))) return "Requires more culture.";
   return "This policy is not available yet.";
 }
 
-function canTakePolicy(p: Player, pol: { id: string; opener?: boolean; tree: string; finisher?: boolean }) {
+function canTakePolicy(g: Game, p: Player, pol: { id: string; opener?: boolean; tree: string; finisher?: boolean }) {
   if (p.policies.includes(pol.id) || pol.finisher) return false;
-  if (p.regime?.locked?.includes(pol.tree)) return false;
+  if (treeLockReason(g, p, pol.tree)) return false;
   if (!pol.opener && !p.policies.includes(pol.tree)) return false;
   const n = p.policies.filter((id) => !POLICY_BY[id]?.finisher).length;
   if (p.culture < (p.freePolicy ? 0 : policyCost(n))) return false;
@@ -1310,7 +1325,8 @@ function creedSheet(g: Game, p: Player) {
     <div class="grid3">
       ${TREES.map((tree) => {
         const items = POLICIES.filter((pol) => pol.tree === tree.id);
-        return `<div class="panel"><h3>${esc(tree.name)}</h3><p class="mini" title="${esc(tree.blurb)}">${esc(tree.blurb)}</p>${items.map((pol) => `<p title="${esc(pol.blurb)}"><b>${esc(pol.name)}</b>${p.policies.includes(pol.id) ? " · kept" : canTakePolicy(p, pol) ? `<br><button data-act="policy" data-id="${pol.id}">Adopt</button>` : `<br><button class="locked" title="${esc(policyLock(p, pol))}">Adopt</button>`}</p>`).join("")}</div>`;
+        const lock = treeLockReason(g, p, tree.id);
+        return `<div class="panel${lock ? " locked" : ""}"><h3>${esc(tree.name)}</h3>${lock ? `<p class="mini"><b>${esc(lock)}</b></p>` : ""}<p class="mini" title="${esc(tree.blurb)}">${esc(tree.blurb)}</p>${items.map((pol) => `<p title="${esc(pol.blurb)}"><b>${esc(pol.name)}</b>${p.policies.includes(pol.id) ? " · kept" : canTakePolicy(g, p, pol) ? `<br><button data-act="policy" data-id="${pol.id}">Adopt</button>` : `<br><button class="locked" title="${esc(policyLock(g, p, pol))}">Adopt</button>`}</p>`).join("")}</div>`;
       }).join("")}
     </div>`;
 }
@@ -2302,9 +2318,11 @@ function act(name: string, t: HTMLElement) {
   else if (name === "found" && selectedUnit()) { foundNow(g, selectedUnit()!); maybeAdvance(); }
   else if (name === "voice-toggle") setVoiceOn(!voiceOn());
   else if (name === "promo" && selectedUnit()) {
-    const u = selectedUnit()!;
-    if (u.promoReady && !u.promo.includes(id)) u.promo.push(id || "drill");
-    u.promoReady = false;
+    toast(g, promoteUnit(g, selectedUnit()!, id));
+  }
+  else if (name === "upgrade" && selectedUnit()) {
+    toast(g, upgradeUnit(g, selectedUnit()!));
+    maybeAdvance();
   }
   else if (name === "move" && selectedUnit()) ui.moveArm = true;
   else if (name === "fortify" && selectedUnit()) { doFortify(selectedUnit()!); maybeAdvance(); }
@@ -2831,6 +2849,77 @@ void RESOURCES;
     const after = { happiness: happiness(g, p).total, unrest: p.order.unrest, commonsMood: commons(), people: p.people ?? null };
     ui.dirty = true;
     return { before, after };
+  },
+  /** Debug: M3 proof helpers. */
+  m3() {
+    const g = ui.g;
+    if (!g) return null;
+    return {
+      techCount: TECHS.length,
+      buildingCount: BUILDINGS.length,
+      unitCount: Object.keys(UNITS).length,
+      treeCount: TREES.length,
+      policyCount: POLICIES.length,
+    };
+  },
+  combatBreakdown(attId: string, defId: string, mode: "melee" | "ranged" = "melee") {
+    const g = ui.g;
+    if (!g) return null;
+    const att = g.units.find((x) => x.id === attId);
+    const def = g.units.find((x) => x.id === defId);
+    if (!att || !def) return null;
+    const tTile = g.tiles.find((t) => t.q === def.q && t.r === def.r);
+    return {
+      att: combatBreakdown(g, att, { mode, defending: false, target: def, targetTile: tTile, otherOwnerId: def.ownerId }),
+      def: combatBreakdown(g, def, { mode: "melee", defending: true, target: att, vsRanged: mode === "ranged", otherOwnerId: att.ownerId }),
+      preview: previewStrike(g, att, def.q, def.r),
+    };
+  },
+  grantXp(unitId: string, amount: number) {
+    const g = ui.g;
+    const u = g?.units.find((x) => x.id === unitId);
+    if (!g || !u) return null;
+    grantXp(g, u, amount);
+    ui.dirty = true;
+    return { xp: u.xp, level: u.level, promoReady: u.promoReady, avail: availablePromotions(u).map((p) => p.id) };
+  },
+  promote(unitId: string, promoId: string) {
+    const g = ui.g;
+    const u = g?.units.find((x) => x.id === unitId);
+    if (!g || !u) return null;
+    const res = promoteUnit(g, u, promoId);
+    ui.dirty = true;
+    return { res, xp: u.xp, level: u.level, promo: [...u.promo], promoReady: u.promoReady };
+  },
+  upgrade(unitId: string) {
+    const g = ui.g;
+    const u = g?.units.find((x) => x.id === unitId);
+    if (!g || !u) return null;
+    const res = upgradeUnit(g, u);
+    ui.dirty = true;
+    return { res, kind: u.kind, xp: u.xp, level: u.level, promo: [...u.promo], gold: human(g).gold };
+  },
+  adoptPolicy(id: string) {
+    const g = ui.g;
+    if (!g) return null;
+    const res = adoptPolicy(g, human(g), id);
+    ui.dirty = true;
+    return { res, policies: [...human(g).policies] };
+  },
+  treeLock(treeId: string) {
+    const g = ui.g;
+    if (!g) return null;
+    return treeLockReason(g, human(g), treeId);
+  },
+  triggerRuin() {
+    const g = ui.g;
+    if (!g) return null;
+    const u = g.units.find((x) => x.ownerId === g.humanId);
+    const tile = u ? g.tiles.find((t) => t.q === u.q && t.r === u.r) : g.tiles[0];
+    if (!tile) return null;
+    g.ruinPick = { q: tile.q, r: tile.r, a: "gold", b: "science" };
+    ui.dirty = true;
+    return g.ruinPick;
   },
   /** Debug: fix happiness at n, or pass null to clear. */
   setHappiness(n: number | null) {

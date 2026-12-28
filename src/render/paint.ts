@@ -774,7 +774,7 @@ export function unitSprite(kind: string, color: string, frame: number, pose: str
       ctx.fillStyle = kind === "worker" ? "#c4a36a" : "#6b4423";
       ctx.fillRect(kind === "worker" ? 30 : 12, 28, 6, 14);
     }
-    if (kind === "galley") {
+    if (kind === "galley" || kind === "trireme" || kind === "galleass" || kind === "frigate") {
       ctx.fillStyle = "#6b4423";
       ctx.beginPath();
       ctx.moveTo(8, 46);
@@ -790,7 +790,7 @@ export function unitSprite(kind: string, color: string, frame: number, pose: str
       ctx.lineTo(24, 40);
       ctx.fill();
     }
-    const horse = kind === "horseman" || kind === "knight";
+    const horse = kind === "horseman" || kind === "knight" || kind === "lancer" || kind === "cavalry";
     if (horse) {
       ctx.fillStyle = "#6b4423";
       ctx.beginPath();
@@ -810,13 +810,13 @@ export function unitSprite(kind: string, color: string, frame: number, pose: str
     ctx.strokeStyle = "#e8d7b0";
     ctx.lineWidth = 1.8;
     ctx.beginPath();
-    if (kind === "archer" || kind === "musketeer" || kind === "rifleman") {
+    if (kind === "archer" || kind === "compositeBowman" || kind === "crossbowman" || kind === "gatlingGun") {
       ctx.moveTo(31 + lean, top + 2);
       ctx.lineTo(42 + lean, top - 6);
-    } else if (kind === "spearman" || kind === "knight") {
+    } else if (kind === "spearman" || kind === "pikeman" || kind === "knight" || kind === "lancer") {
       ctx.moveTo(32 + lean, top + 6);
       ctx.lineTo(38 + lean, 6);
-    } else if (kind === "swordsman" || kind === "warrior" || kind === "infantry" || kind === "brute") {
+    } else if (kind === "swordsman" || kind === "longswordsman" || kind === "warrior" || kind === "musketeer" || kind === "rifleman" || kind === "greatWarInfantry" || kind === "infantry" || kind === "brute" || kind === "cavalry") {
       ctx.moveTo(30 + lean, top + 8);
       ctx.lineTo(42 + lean, top - 8);
       ctx.moveTo(36 + lean, top - 2);
@@ -824,7 +824,7 @@ export function unitSprite(kind: string, color: string, frame: number, pose: str
     } else if (kind === "scout") {
       ctx.moveTo(31 + lean, top + 2);
       ctx.lineTo(40 + lean, top + 8);
-    } else if (kind === "catapult" || kind === "cannon") {
+    } else if (kind === "catapult" || kind === "trebuchet" || kind === "cannon" || kind === "artillery") {
       ctx.fillStyle = "#6b4423";
       ctx.fillRect(12, 38, 24, 7);
     } else {
@@ -845,7 +845,7 @@ export function unitSprite(kind: string, color: string, frame: number, pose: str
       ctx.fillRect(34, 14, 2.4, 24);
       ctx.fillRect(36.4, 14, 10, 7);
     }
-    if (pose === "attack" && (kind === "musketeer" || kind === "rifleman" || kind === "cannon" || kind === "infantry")) {
+    if (pose === "attack" && (kind === "musketeer" || kind === "rifleman" || kind === "greatWarInfantry" || kind === "gatlingGun" || kind === "cannon" || kind === "artillery" || kind === "infantry" || kind === "galleass" || kind === "frigate")) {
       ctx.fillStyle = "#ffe08a";
       ctx.beginPath();
       ctx.arc(42, 20, 4, 0, Math.PI * 2);
@@ -861,7 +861,7 @@ export function unitSprite(kind: string, color: string, frame: number, pose: str
 
 function paintMedieval(ctx: CanvasRenderingContext2D, kind: string, color: string, bob: number, lean: number, pose: string) {
   ctx.lineJoin = "round";
-  if (kind === "galley") {
+  if (kind === "galley" || kind === "trireme" || kind === "galleass" || kind === "frigate") {
     ctx.fillStyle = "#4a301c";
     ctx.beginPath();
     ctx.moveTo(5, 42);
@@ -885,7 +885,7 @@ function paintMedieval(ctx: CanvasRenderingContext2D, kind: string, color: strin
     ctx.fillRect(24, 8, 8, 5);
     return;
   }
-  if (kind === "catapult" || kind === "cannon") {
+  if (kind === "catapult" || kind === "trebuchet" || kind === "cannon" || kind === "artillery") {
     ctx.fillStyle = "#5c4030";
     ctx.fillRect(8, 42, 32, 5);
     ctx.fillRect(12, 36, 3, 12);
