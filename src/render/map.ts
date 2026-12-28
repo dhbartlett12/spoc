@@ -1239,8 +1239,9 @@ function drawNavigableRivers(ctx: CanvasRenderingContext2D, g: Game, you: Player
       const nx = (q.x - cam.x) * z + w / 2;
       const ny = (q.y - cam.y) * z + h / 2;
       // Stop at the shoreline for sea neighbors so the channel meets the coast.
-      const ex = sea ? x + (nx - x) * 0.62 : (x + nx) / 2;
-      const ey = sea ? y + (ny - y) * 0.62 : (y + ny) / 2;
+      // Draw the whole span to the neighbor center so consecutive tiles join without gaps.
+      const ex = sea ? x + (nx - x) * 0.7 : nx;
+      const ey = sea ? y + (ny - y) * 0.7 : ny;
       segs.push({ x0: x, y0: y, x1: ex, y1: ey });
       links += 1;
     }
