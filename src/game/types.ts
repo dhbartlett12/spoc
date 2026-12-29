@@ -1,3 +1,4 @@
+import type { AiState } from "./ai/types";
 export type Era = "tribal" | "ancient" | "classical" | "medieval" | "renaissance" | "industrial" | "modern";
 export type TelosId = "survival" | "glory-god" | "liberation" | "equality" | "excellence" | "empire" | "harmony";
 export type StructureId = "chiefdom" | "monarchy" | "aristocracy" | "republic" | "theocracy" | "imperial" | "feudal" | "absolute" | "confederation" | "constitutional" | "dictatorship" | "nationalist" | "communist";
@@ -319,6 +320,8 @@ export interface Player {
   /** What a revolutionary crowd believes. Decides a fallen liberal regime. */
   revBelief: RevBelief;
   schism: string;
+  /** Layered AI state (save-safe, initialized on demand). */
+  ai?: AiState;
 }
 
 export type CraftTarget = "church" | "university" | "press" | "nobles" | "agents" | "separatists" | "ideology";
