@@ -480,12 +480,10 @@ export function chooseSide(g: Game, p: Player, side: "old" | "rebels"): string {
   return side === "rebels" ? "You sided with the rebels." : "You sided with the old order. You still play as your people.";
 }
 
-/** The starting people survive in Settlers and exile courts, and in the party that sets out before the first city. */
+/** The starting people survive in Settlers and exile courts, including before the first city is founded. */
 export function peopleInUnits(g: Game, p: Player): boolean {
-  const unfounded = !p.originalCapitalId && !p.capitalId &&
-    !g.cities.some((c) => c.founderId === p.id || c.ownerId === p.id);
   return g.units.some((u) => u.ownerId === p.id && u.hp > 0 &&
-    (u.kind === "settler" || u.kind === "exile" || (u.promo ?? []).includes("exile") || unfounded));
+    (u.kind === "settler" || u.kind === "exile" || (u.promo ?? []).includes("exile")));
 }
 
 export function checkEnd(g: Game) {
