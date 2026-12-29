@@ -7,8 +7,8 @@ export const RULES = {
   startGold: 55,
   baseOrder: 8,
   popUnhappy: 1,
-  /** As in Civ 5, every new city, including the capital, starts with one citizen. */
-  foundingPop: 1,
+  /** Every new city, including the capital, starts with four citizens. */
+  foundingPop: 4,
   cityUnhappy: 3,
   capitalUnhappy: 1,
   luxHappy: 4,

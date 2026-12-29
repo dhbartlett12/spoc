@@ -20,7 +20,7 @@ import { tickCraft } from "./statecraft";
 import { tickFaithPath } from "./faithpath";
 import { tickGovernment } from "./government";
 import { tickPeople } from "./people";
-import { checkEnd, mindOf, peopleCount, seedCommunities, tickNation } from "./nation";
+import { checkEnd, mindOf, peopleCount, peopleInUnits, seedCommunities, tickNation } from "./nation";
 import { tickUnify } from "./unify";
 import { levantTick, tickRealmSystems } from "./realm";
 import { fortsOf } from "./zoc";
@@ -449,6 +449,7 @@ function checkElim(g: Game, p: Player) {
   if (p.eliminated) return;
   if (citiesOf(g, p.id).length) return;
   if (unitsOf(g, p.id).some((u) => u.kind === "settler")) return;
+  if (p.isHuman && peopleInUnits(g, p) && mindOf(p).identity > 0) return;
   const mind = mindOf(p);
   if (mind.identity > 0) {
     mind.stateless = true;

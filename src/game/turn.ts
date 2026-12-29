@@ -3,7 +3,7 @@ import { aiAct, automateWorker, barbAct, earlyRaid } from "./ai";
 import { ensureEarlyContact, human, note, recomputeVision, setNoteTurnShift, updateAllContacts } from "./model";
 import { newGame } from "./setup";
 import { eraBand } from "./eras";
-import { checkEnd, mindOf } from "./nation";
+import { peopleInUnits, checkEnd, mindOf } from "./nation";
 import { autoExplore, offerCampQuest, offerHerd, spawnNearCamp, wakeHerdWorkers } from "./events";
 import type { Game } from "./types";
 
@@ -50,7 +50,7 @@ function endHumanTurnInner(g: Game) {
   }
   updateAllContacts(g);
   ensureEarlyContact(g);
-  if (you.eliminated && !g.victory && !mindOf(you).stateless) {
+  if (you.eliminated && !g.victory && !mindOf(you).stateless && !(peopleInUnits(g, you) && mindOf(you).identity > 0)) {
     g.victory = { kind: "defeat", winnerId: "", text: "Your starting people are gone, by destruction or by full assimilation. You are defeated." };
   }
   if (g.turn === 8 && !you.eliminated) note(g, "The treasury and inflation are shown in the top bar.", "info", false);

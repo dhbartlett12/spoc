@@ -212,7 +212,7 @@ function scoreSettlerSite(g: Game, p: Player, u: Unit, t: Tile, tm: ThreatMap, l
   let s = foundSiteScore(g, t.q, t.r, p);
   if (s <= -100) return -999;
 
-  // Happiness brought by the land the new city actually claims: new luxuries minus 3 for the city and 1 starting citizen.
+  // Happiness brought by the land the new city actually claims: new luxuries minus 3 for the city and 4 starting citizens.
   const projection = ctx ?? settleContext(g, p);
   const site = siteHappiness(g, p, t, projection);
   s += 12 * site.gain;

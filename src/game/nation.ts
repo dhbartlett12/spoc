@@ -480,12 +480,21 @@ export function chooseSide(g: Game, p: Player, side: "old" | "rebels"): string {
   return side === "rebels" ? "You sided with the rebels." : "You sided with the old order. You still play as your people.";
 }
 
+/** The starting people survive in Settlers and exile courts, and in the party that sets out before the first city. */
+export function peopleInUnits(g: Game, p: Player): boolean {
+  const unfounded = !p.originalCapitalId && !p.capitalId &&
+    !g.cities.some((c) => c.founderId === p.id || c.ownerId === p.id);
+  return g.units.some((u) => u.ownerId === p.id && u.hp > 0 &&
+    (u.kind === "settler" || u.kind === "exile" || (u.promo ?? []).includes("exile") || unfounded));
+}
+
 export function checkEnd(g: Game) {
   const you = human(g);
   const mind = mindOf(you);
   const count = peopleCount(g, you);
+  const inUnits = peopleInUnits(g, you);
   if (!citiesOf(g, you.id).length && mind.identity > 0 && count > 0) mind.stateless = true;
-  if ((count <= 0 || mind.identity <= 0) && !mind.stateless) {
+  if (((count <= 0 && !inUnits) || mind.identity <= 0) && !mind.stateless) {
     g.victory = { kind: "defeat", winnerId: "", text: "Your starting people are gone, by destruction or by full assimilation. You are defeated." };
     return;
   }

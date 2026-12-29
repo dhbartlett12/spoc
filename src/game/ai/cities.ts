@@ -237,7 +237,7 @@ export function normalizeSettlers(g: Game, p: Player) {
   }
 }
 
-/** Projected happiness after founding a city without new luxuries (-3 for the city, -1 for its 1 starting citizen). */
+/** Projected happiness after founding a city without new luxuries (-3 for the city, -1 for each of its 4 starting citizens). */
 export function settleRoom(g: Game, p: Player): number {
   const ctx = settleContext(g, p);
   return ctx.happy + ctx.pending - RULES.cityUnhappy - RULES.foundingPop * RULES.popUnhappy;
