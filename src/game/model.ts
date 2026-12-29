@@ -502,6 +502,67 @@ function workable(tile: Tile): boolean {
   return true;
 }
 
+export function avoidsGrowth(p: Player, city: City): boolean {
+  return !p.isHuman && p.id !== BARB && !!city.avoidGrowth && city.avoidGrowth === p.id && city.ownerId === p.id;
+}
+
+/** Work production and gold tiles while feeding the city. Does not change the city's locked tiles or focus. */
+function assignAvoidGrowth(g: Game, p: Player, city: City, m: Mods) {
+  const candidates = g.tiles.filter((t) => t.cityId === city.id && !(t.q === city.q && t.r === city.r) && workable(t));
+  const ids = new Set(candidates.map((t) => t.i));
+  city.locks = city.locks.filter((i) => ids.has(i));
+  const needGold = p.debt > 0 || p.gold < 40;
+  const ys = new Map(candidates.map((t) => [t.i, tileYield(g, p, t, m)]));
+  const value = (i: number) => {
+    const y = ys.get(i)!;
+    return y.prod * 2 + y.gold * (needGold ? 2.4 : 1.6) + y.sci * 0.7 + y.cul * 0.4 + y.faith * 0.2;
+  };
+  const food = (i: number) => ys.get(i)!.food;
+  const slots = Math.max(0, city.pop);
+  const chosen = city.locks.slice(0, slots);
+  const fixed = new Set(chosen);
+  const ranked = candidates.filter((t) => !fixed.has(t.i)).map((t) => t.i)
+    .sort((a, b) => value(b) - value(a) || food(a) - food(b));
+  chosen.push(...ranked.slice(0, slots - chosen.length));
+
+  const eat = city.pop * RULES.popEat;
+  const total = () => {
+    city.worked = chosen;
+    return cityNumbers(g, p, city, m).food;
+  };
+  let current = total();
+  let guard = slots * 2 + 4;
+  while (current < eat && guard-- > 0) {
+    let best: { slot: number; add: number; score: number } | null = null;
+    const used = new Set(chosen);
+    for (let slot = 0; slot < chosen.length; slot++) {
+      const drop = chosen[slot];
+      if (fixed.has(drop)) continue;
+      for (const add of ranked) {
+        if (used.has(add) || food(add) <= food(drop)) continue;
+        const gain = food(add) - food(drop);
+        const loss = value(drop) - value(add);
+        // Prefer a single swap that feeds the city; otherwise gain as much food as possible per lost yield.
+        const enough = current + gain >= eat;
+        const score = enough ? 1000 - loss - gain * 0.05 : loss / gain * -1;
+        if (!best || score > best.score) best = { slot, add, score };
+      }
+    }
+    if (!best) break;
+    chosen[best.slot] = best.add;
+    const next = total();
+    current = next;
+  }
+  if (current < eat) {
+    // Still short of food; fall back to the most food-producing tiles available.
+    const most = ranked.slice().sort((a, b) => food(b) - food(a) || value(b) - value(a));
+    city.worked = [...city.locks.slice(0, slots), ...most.slice(0, slots - fixed.size)];
+    if (cityNumbers(g, p, city, m).food < current) city.worked = chosen;
+    return;
+  }
+  city.worked = chosen;
+}
+
 export function assign(g: Game, city: City, mods?: Mods) {
   const p = playerBy(g, city.ownerId);
   if (!p) {
@@ -509,6 +570,14 @@ export function assign(g: Game, city: City, mods?: Mods) {
     return;
   }
   const m = mods ?? gatherMods(g, p);
+  if (city.avoidGrowth) {
+    if (avoidsGrowth(p, city)) {
+      assignAvoidGrowth(g, p, city, m);
+      return;
+    }
+    // The city was captured or transferred. Do not carry AI growth control to its new owner.
+    delete city.avoidGrowth;
+  }
   const candidates = g.tiles.filter((t) => t.cityId === city.id && !(t.q === city.q && t.r === city.r) && workable(t));
   const ids = new Set(candidates.map((t) => t.i));
   city.locks = city.locks.filter((i) => ids.has(i));
@@ -773,6 +842,7 @@ function connected(g: Game, p: Player, city: City): boolean {
 export function surplusOf(food: number, pop: number, p: Player, mods: Mods, _unrest: number, tax: Tax, stance: Stance, riot = false, city?: City, happy: number | null = null): number {
   const eat = pop * RULES.popEat;
   if (food < eat) return food - eat;
+  if (city && avoidsGrowth(p, city)) return 0;
   let s = food - eat;
   if (s > 0) {
     if (happy !== null && happy <= RULES.revoltAt) return 0;

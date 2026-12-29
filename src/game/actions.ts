@@ -30,6 +30,7 @@ import { claimSite, finishCampQuest } from "./events";
 import { makeRng } from "./rng";
 import type { City, Game, Player, QueueItem, Stance, Tax, Tile, Unit } from "./types";
 import {
+  avoidsGrowth,
   BARB,
   assign,
   at,
@@ -910,6 +911,15 @@ export function attackCity(g: Game, att: Unit, city: City): string {
   return "Repulsed.";
 }
 
+export function releaseAiGrowth(prev: Player | undefined, city: City) {
+  delete city.avoidGrowth;
+  const locks = prev?.ai?.growthLocks?.[city.id];
+  if (locks && prev?.ai?.growthLocks) {
+    city.locks = city.locks.filter((i) => !locks.includes(i));
+    delete prev.ai.growthLocks[city.id];
+  }
+}
+
 function captureCity(g: Game, city: City, att: Unit) {
   const prev = playerBy(g, city.ownerId);
   for (const u of [...unitsAt(g, city.q, city.r)]) {
@@ -919,6 +929,7 @@ function captureCity(g: Game, city: City, att: Unit) {
   const held = city as City & { peopleId?: string; mix?: Record<string, number>; realm?: { mix: Record<string, number> } };
   held.peopleId ??= prev?.tribeId;
   if (held.realm && prev) held.realm.mix[prev.tribeId] = held.realm.mix[prev.tribeId] ?? city.pop;
+  releaseAiGrowth(prev, city);
   city.ownerId = att.ownerId;
   const wasCapital = city.capital;
   city.capital = false;
@@ -1907,7 +1918,7 @@ export function resolvePlayer(g: Game, p: Player) {
 
   for (const c of cities) {
     const rep = reports.get(c.id)!;
-    if (c.pop < RULES.popCap) {
+    if (c.pop < RULES.popCap && !avoidsGrowth(p, c)) {
       c.foodBox += rep.surplus;
       if (rep.surplus > 0 && c.riot <= 0 && c.foodBox >= rep.need) {
         c.pop += 1;

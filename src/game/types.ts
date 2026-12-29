@@ -141,6 +141,8 @@ export interface City {
   buildings: string[];
   locks: number[];
   focus: Focus;
+  /** Id of the AI player that paused this city's growth. Ignored for human cities or after the city changes owner. */
+  avoidGrowth?: string;
   hp: number;
   founded: number;
   capital: boolean;

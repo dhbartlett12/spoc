@@ -12,8 +12,11 @@ import { hexDist } from "../hex";
 import { canExpand } from "../order";
 import {
   assign,
+  BARB,
+  cityNumbers,
+  popNeed,
+  surplusOf,
   gatherMods,
-  tileYield,
   at,
   availableTechs,
   citiesOf,
@@ -118,75 +121,73 @@ function happyBuildingFor(g: Game, p: Player, city: City): QueueItem | null {
 }
 
 /**
- * Slow growth by working the city's lowest-food tiles, while keeping enough food not to starve.
- * Locks are stored in the save and released when the civ has happiness room again.
+ * Civ 5-style Avoid Growth for AI civs. Starts when current happiness, or happiness after imminent growth,
+ * is below 2, and ends once happiness recovers above 4.
  */
-function slowCityGrowth(g: Game, p: Player, city: City, on: boolean) {
+export function controlGrowth(g: Game, p: Player) {
+  if (p.isHuman || p.id === BARB) return;
+  const cities = citiesOf(g, p.id);
+  if (!cities.length) return;
   const st = aiStateOf(p);
-  const mine = (st.growthLocks?.[city.id] ?? []).filter((i) => city.locks.includes(i));
-  if (!on) {
-    if (mine.length) {
-      city.locks = city.locks.filter((i) => !mine.includes(i));
-      assign(g, city);
+
+  // Saves from earlier versions may still contain tiles locked by the old growth control.
+  if (st.growthLocks) {
+    for (const c of cities) {
+      const locks = st.growthLocks[c.id];
+      if (locks) c.locks = c.locks.filter((i) => !locks.includes(i));
     }
-    if (st.growthLocks) delete st.growthLocks[city.id];
-    return;
+    delete st.growthLocks;
   }
-  const manual = city.locks.filter((i) => !mine.includes(i));
+
+  const happy = happiness(g, p).total;
+  let imminent = 0;
   const mods = gatherMods(g, p);
-  const candidates = g.tiles
-    .filter((t) => t.cityId === city.id && !(t.q === city.q && t.r === city.r) && t.elev !== "mountain" && t.feature !== "ice" && t.terrain !== "ocean" && !manual.includes(t.i))
-    .map((t) => ({ i: t.i, y: tileYield(g, p, t, mods) }));
-  if (!candidates.length) return;
-
-  const slots = Math.max(0, city.pop - manual.length);
-  const byFood = candidates.slice().sort((a, b) => a.y.food - b.y.food || (b.y.prod * 2 + b.y.gold * 1.5 + b.y.sci) - (a.y.prod * 2 + a.y.gold * 1.5 + a.y.sci));
-  const chosen = byFood.slice(0, slots);
-  const rest = byFood.slice(slots);
-
-  const center = at(g, city.q, city.r);
-  let food = (center ? tileYield(g, p, center, mods, true).food : 0) + (city.capital ? mods.capitalFood : 0);
-  for (const i of manual) food += tileYield(g, p, g.tiles[i], mods).food;
-  for (const c of chosen) food += c.y.food;
-  const eat = city.pop * RULES.popEat;
-  while (food < eat && rest.length && chosen.length) {
-    const low = chosen[0];
-    const high = rest[rest.length - 1];
-    if (high.y.food <= low.y.food) break;
-    rest.pop();
-    chosen.shift();
-    chosen.push(high);
-    chosen.sort((a, b) => a.y.food - b.y.food);
-    food += high.y.food - low.y.food;
+  for (const c of cities) {
+    if (c.pop >= RULES.popCap || c.riot > 0) continue;
+    // Estimate normal growth even if the city is currently paused, so the projection is consistent.
+    const paused = c.avoidGrowth;
+    delete c.avoidGrowth;
+    assign(g, c, mods);
+    const food = cityNumbers(g, p, c, mods).food;
+    const surplus = surplusOf(food, c.pop, p, mods, p.order.unrest, p.tax, p.stance, false, c, happy);
+    if (paused) c.avoidGrowth = paused;
+    if (surplus > 0 && c.foodBox + surplus * 3 >= popNeed(c.pop)) imminent += 1;
   }
-  const add = chosen.map((c) => c.i);
-  city.locks = [...manual, ...add];
-  st.growthLocks ??= {};
-  st.growthLocks[city.id] = add;
-  assign(g, city, mods);
+  const projected = happy - imminent * RULES.popUnhappy;
+
+  // Temporary reform penalties are not a reason to keep growth paused.
+  if (!st.avoidGrowth) {
+    if (happy < 2 || projected < 2) st.avoidGrowth = true;
+  } else if ((happy > 4 || (p.reform > 0 && happy - RULES.reformHappy > 4)) && projected >= 2) {
+    st.avoidGrowth = false;
+  }
+  const avoid = !!st.avoidGrowth;
+
+  const people = peopleLevel(p);
+  const lowPeople = people < 40;
+  const slow = happy <= 0 || happy < cities.length || (lowPeople && happy < 4);
+  for (const city of cities) {
+    const saveForExpansion = cities.length < 4 && happy <= 6;
+    const want = slow || saveForExpansion || avoid ? "prod" : "balance";
+    if (city.focus !== want && (city.focus === "balance" || city.focus === "prod")) city.focus = want;
+    if (avoid) city.avoidGrowth = p.id;
+    else delete city.avoidGrowth;
+    assign(g, city, mods);
+  }
 }
 
 /**
  * Happiness and People management, run before production choices:
- * - slow growth (production focus) while happiness is low or the next population point would push it below 0;
+ * - stop growth while happiness is low or about to become low;
  * - when unhappy, or when People is low, switch a city that is not building a happiness building over to one.
  */
 export function manageHappiness(g: Game, p: Player, tm: ThreatMap) {
   const cities = citiesOf(g, p.id);
   if (!cities.length) return;
+  controlGrowth(g, p);
   const happy = happiness(g, p).total;
   const people = peopleLevel(p);
   const lowPeople = people < 40;
-  const slow = happy <= 0 || happy < cities.length || (lowPeople && happy < 4);
-  for (const city of cities) {
-    const saveForExpansion = cities.length < 4 && happy <= 6 && !p.isHuman;
-    const want = slow || saveForExpansion ? "prod" : "balance";
-    if (city.focus !== want && (city.focus === "balance" || city.focus === "prod")) {
-      city.focus = want;
-      assign(g, city);
-    }
-    slowCityGrowth(g, p, city, city.pop >= 3 && (happy <= 2 || (lowPeople && happy < 3) || saveForExpansion));
-  }
   const urgent = happy < 0 || (lowPeople && happy < 3);
   if (!urgent) {
     // Build ahead of growth when there is little happiness left.

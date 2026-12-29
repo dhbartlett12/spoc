@@ -42,7 +42,7 @@ import type { City, Game, Player, Unit } from "./types";
 import { buildThreatMap } from "./ai/threat";
 import { personalityOf, updateStrategy } from "./ai/strategy";
 import { runDiplomacy, runLuxuryTrades } from "./ai/diplomacy";
-import { planCities, thinkPolicy, thinkResearch, thinkSpend } from "./ai/cities";
+import { controlGrowth, planCities, thinkPolicy, thinkResearch, thinkSpend } from "./ai/cities";
 import { bestNearbyGain, settleContext } from "./ai/settle";
 import { planOperations } from "./ai/operations";
 import { runTactical } from "./ai/tactical";
@@ -94,6 +94,8 @@ export function aiAct(g: Game, p: Player) {
 
   // 8. SPOC incorporation
   settleAi(g, p);
+  // Include cities founded or acquired during this turn, and any happiness change since planning.
+  controlGrowth(g, p);
 }
 
 function runCivilians(g: Game, p: Player, tm: ReturnType<typeof buildThreatMap>) {

@@ -35,6 +35,8 @@ export interface AiState {
   nextOpId: number;
   /** City tiles the AI locked to slow growth. */
   growthLocks?: Record<string, number[]>;
+  /** Hysteresis: stop growth below happiness 2 and resume above 4. */
+  avoidGrowth?: boolean;
   /** Turn each Settler was first seen by the AI. */
   settlerSince?: Record<string, number>;
 }

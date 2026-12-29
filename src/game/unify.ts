@@ -16,6 +16,12 @@ export function unifyDistance(a: Player, b: Player): number {
 
 function absorb(g: Game, winner: Player, loser: Player, how: string) {
   for (const city of citiesOf(g, loser.id)) {
+    delete city.avoidGrowth;
+    const legacy = loser.ai?.growthLocks?.[city.id];
+    if (legacy) {
+      city.locks = city.locks.filter((i) => !legacy.includes(i));
+      delete loser.ai!.growthLocks![city.id];
+    }
     city.ownerId = winner.id;
     city.capital = false;
     for (const t of g.tiles) if (t.cityId === city.id) t.ownerId = winner.id;
