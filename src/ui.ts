@@ -114,7 +114,7 @@ import { autoplay, endHumanTurn } from "./game/turn";
 import type { City, Game, Player, QueueItem, Tile, Unit } from "./game/types";
 import { artCulture, unitArtUrl } from "./render/art";
 import { ROSTER, ROSTER_BY } from "./game/roster";
-import { chooseSide, lever, mindOf, peopleCount, proclaim, proclamationCost, setTax as setNationTax, statelessAct, toggleAuto, trend, type InstId, type Lever } from "./game/nation";
+import { chooseSide, lever, mindOf, peopleBreakdown, peopleCount, proclaim, proclamationCost, setTax as setNationTax, statelessAct, toggleAuto, trend, type InstId, type Lever } from "./game/nation";
 import { offerMarriage, offerVassal, peacefulUnion, unifyDistance } from "./game/unify";
 import { appealOf, crushPolicy, mixLine, resistanceOf, setStance as setDiaspora, setStatus, setTenure, spawnExile, statelessExtra, subjectLine } from "./game/realm";
 import { animLabel, animPace, beginSettle, burst, cancelVoice, cycleAnim, cycleVolume, flash, ghost, loadVoice, loadVolume, lunge, masterNow, play, ripple, setAnim, setMaster, setVolume, setVoiceOn, setVoiceVolume, settleTarget, showToast, skip, slide, speakPrompt, voiceOn, voiceVolume, volumeLabel, volumeNow } from "./ui/juice";
@@ -755,7 +755,7 @@ function paint(root: HTMLElement) {
       <span class="ychip ${citiesOf(g, p.id).length ? markUnlock("meter:faith") : "locked"}" title="${citiesOf(g, p.id).length ? `Faith ${Math.round(p.faith)}. ${Math.round(led.faith)} per turn. State rite: ${esc(faithName)}.` : "Requires a city."}">${icon("faith")}<b>${Math.round(led.faith)}</b></span>
       <span class="ychip" title="${esc(meterTip(p))}">${icon("mood")}<b>${Math.round(mindOf(p).meters.mood)}</b></span>
       <span class="ychip" title="${esc(happyTip(g, p))}">☺ <b>${happiness(g, p).total}</b>${(p.goldenLeft ?? 0) > 0 ? `<small class="pos">GA ${p.goldenLeft}</small>` : ""}</span>
-      <span class="ychip" data-testid="people-chip" title="${esc(peopleTip(g, p))}">People <b>${peopleShown(p)}</b></span>
+      <span class="ychip" data-testid="people-chip" title="${esc(peopleTip(g, p))}">People <b>${peopleBreakdown(g, p).total}</b></span>
       <span class="ychip" title="Legitimacy ${Math.round(led.legitimacy)}.">${icon("law")}<b>${Math.round(led.legitimacy)}</b></span>
       <button class="ychip" data-act="record" title="Victory progress. Turn ${g.turn}, ${esc(eraName(g.turn, p))} era.">${esc(eraName(g.turn, p))} · <b>${g.turn}</b></button>
       <button class="ychip" data-act="record" title="Victory progress">Victory</button>
@@ -894,20 +894,11 @@ function markUnlock(key: string) {
   return "newpulse";
 }
 
-/** The People value written by tickNation (last in the end-of-turn order). */
-function peopleShown(p: Player) {
-  return p.people ?? readPeople(p);
-}
-
 function peopleTip(g: Game, p: Player) {
-  const m = mindOf(p).meters;
-  const avg = Math.round((m.mood + m.loyalty + m.trust + m.virtue + m.vitality) / 5);
-  const h = happiness(g, p).total;
-  const adj = h < 0 ? -Math.min(10, -h) : h >= RULES.goldenAt ? 2 : 0;
-  const val = peopleShown(p);
+  const { m, avg, h, adj, total } = peopleBreakdown(g, p);
   const adjText = adj > 0 ? "+" + adj : String(adj);
-  const clampNote = Math.max(0, Math.min(100, avg + adj)) !== avg + adj ? ", clamped to 0-100" : "";
-  return "People " + val + "/100. Mood " + Math.round(m.mood) + ", loyalty " + Math.round(m.loyalty) + ", trust " + Math.round(m.trust) + ", virtue " + Math.round(m.virtue) + ", vitality " + Math.round(m.vitality) + "; average " + avg + ". Happiness " + h + ": adjustment " + adjText + " (-1 per unhappy point, max -10; +2 at happiness " + RULES.goldenAt + " or more). " + avg + " " + (adj < 0 ? "- " + (-adj) : "+ " + adj) + " = " + val + clampNote + ".";
+  const clampNote = total !== avg + adj ? ", clamped to 0-100" : "";
+  return "People " + total + "/100. Mood " + Math.round(m.mood) + ", loyalty " + Math.round(m.loyalty) + ", trust " + Math.round(m.trust) + ", virtue " + Math.round(m.virtue) + ", vitality " + Math.round(m.vitality) + "; average " + avg + ". Happiness " + h + ": adjustment " + adjText + " (-1 per unhappy point, max -10; +2 at happiness " + RULES.goldenAt + " or more). " + avg + " " + (adj < 0 ? "- " + (-adj) : "+ " + adj) + " = " + total + clampNote + ".";
 }
 
 function policyLock(g: Game, p: Player, pol: { id: string; opener?: boolean; tree: string; finisher?: boolean }) {

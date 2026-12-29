@@ -212,6 +212,16 @@ function addTelos(mind: NationMind, id: string, n: number) {
   mind.telosPoints[id] = (mind.telosPoints[id] ?? 0) + n;
 }
 
+/** Current People meter: rounded average of the five meters plus the happiness adjustment, clamped to 0-100. Shared by tickNation and the UI. */
+export function peopleBreakdown(g: Game, p: Player) {
+  const m = mindOf(p).meters;
+  const avg = Math.round((m.mood + m.loyalty + m.trust + m.virtue + m.vitality) / 5);
+  const h = happiness(g, p).total;
+  const adj = h < 0 ? -Math.min(10, -h) : h >= RULES.goldenAt ? 2 : 0;
+  const total = clamp(avg + adj);
+  return { m, avg, h, adj, total };
+}
+
 export function tickNation(g: Game, p: Player): string[] {
   const notes: string[] = [];
   if (p.eliminated) return notes;
@@ -336,9 +346,7 @@ export function tickNation(g: Game, p: Player): string[] {
   }
 
   // Happiness feeds the final People meter: -1 per unhappy point (max -10); +2 at happiness >= 10.
-  const h = happiness(g, p).total;
-  const happyAdj = h < 0 ? -Math.min(10, -h) : h >= RULES.goldenAt ? 2 : 0;
-  p.people = clamp(Math.round((mind.meters.mood + mind.meters.loyalty + mind.meters.trust + mind.meters.virtue + mind.meters.vitality) / 5) + happyAdj);
+  p.people = peopleBreakdown(g, p).total;
   const rooted = grade === "zealous" || grade === "reverent" || grade === "devout" || p.stateFaith === "judaism" || p.tribeId === "samaritans";
   if (rooted && mind.meters.virtue >= 45) mind.identity = clamp(mind.identity + 0.12);
   else if (mind.meters.virtue < 35 || mind.meters.mood < 30) mind.identity = clamp(mind.identity - 0.08);

@@ -2,17 +2,16 @@
 import sys, os
 sys.path.insert(0, os.path.dirname(__file__))
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageChops
 from unitart_lib import *
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "public", "art", "units")
 SETS = ["african", "east", "indic", "latin", "norse", "slavic", "west"]
-WORK = "/tmp/m3/work"
+BASES = os.path.join(os.path.dirname(__file__), "unitart_bases")
 
 def load(s, n):
-    p = os.path.join(WORK, s, n + ".png")
-    if os.path.exists(p):
-        return Image.open(p).convert("RGBA")
+    if n == "archer":
+        return Image.open(os.path.join(BASES, s + "-archer.png")).convert("RGBA")
     return Image.open(os.path.join(ROOT, s, n + ".png")).convert("RGBA")
 
 def pad(im, left=0, top=0, right=0, bottom=0):
@@ -118,7 +117,8 @@ def galleass(s):
 def frigate(s):
     im = load(s, "galley")
     W0, H0 = im.size
-    im = pad(im, left=8, right=int(W0 * 0.30), top=int(H0 * 0.10), bottom=4)
+    top0 = int(H0 * 0.24)
+    im = pad(im, left=8, right=8, top=top0, bottom=4)
     W, H = im.size
     c = Canvas(W, H)
     sail = (224, 212, 182)
@@ -135,13 +135,26 @@ def frigate(s):
             c.poly(pts, shade)
             c.poly([(mx + w0 * 0.18, y0), (mx + w0 / 2, y0 - 1), (mx + w0 / 2 + 2, y1), (mx + w0 * 0.2, y1 + 2)], tuple(int(v * 0.86) for v in shade), outline=False)
             c.line((mx - w0 * 0.15, y0 + 2), (mx - w0 * 0.15 + 2, y1 + 2), (170, 156, 126, 200), 1.0)
-    mast(W * 0.60, H * 0.02, H * 0.64, W * 0.24, 3)
-    mast(W * 0.85, H * 0.08, H * 0.64, W * 0.19, 2)
+    # Both masts stand on the deck and extend down behind the hull.
+    mast(8 + W0 * 0.20, top0 + H0 * 0.06, top0 + H0 * 0.78, W0 * 0.27, 3)
+    mast(8 + W0 * 0.76, 4, top0 + H0 * 0.78, W0 * 0.34, 3)
     im = underlay(im, c)
     c2 = Canvas(W, H)
-    cannons(c2, W * 0.22, W * 0.64, H * 0.66, 6, length=12)
-    cannons(c2, W * 0.24, W * 0.62, H * 0.725, 6, length=12)
-    im = overlay(im, c2)
+    rows = {
+        "african": (0.85, 0.91), "east": (0.79, 0.89), "indic": (0.83, 0.91),
+        "latin": (0.76, 0.84), "norse": (0.85, 0.91), "slavic": (0.84, 0.91),
+        "west": (0.85, 0.91),
+    }[s]
+    for row in rows:
+        for i in range(5):
+            x = 8 + W0 * (0.27 + i * 0.115)
+            y = top0 + H0 * row
+            c2.poly([(x - 5, y - 3.5), (x + 5, y - 3.5), (x + 5, y + 3.5), (x - 5, y + 3.5)], (24, 18, 12), ow=0.7)
+            c2.rod((x + 1, y), (x - 4, y + 1), 3.2, IRON, outline=False)
+    guns = c2.result()
+    base_alpha = im.getchannel("A")
+    guns.putalpha(ImageChops.multiply(guns.getchannel("A"), base_alpha))
+    im.alpha_composite(guns)
     return trim(im)
 
 def pikeman(s):
@@ -323,20 +336,36 @@ def lancer(s):
 
 def cavalry(s):
     im = load(s, "horseman")
-    im = pad(im, left=10, right=26, top=30)
+    im = pad(im, left=10, right=10, top=8)
     W, H = im.size
     c = Canvas(W, H)
-    butt = (W * 0.34, H * 0.68)
-    muzzle = (W * 0.84, H * 0.12)
+    butt = (W * 0.30, H * 0.46)
+    muzzle = (W * 0.86, H * 0.31)
     dx, dy = muzzle[0] - butt[0], muzzle[1] - butt[1]
     L = (dx * dx + dy * dy) ** 0.5
     ux, uy = dx / L, dy / L
-    nx, ny = -uy, ux
-    # wooden stock, wider at the butt
-    mid = (butt[0] + dx * 0.45, butt[1] + dy * 0.45)
-    c.poly([(butt[0] + nx * 7, butt[1] + ny * 7), (mid[0] + nx * 4, mid[1] + ny * 4), (mid[0] - nx * 4, mid[1] - ny * 4), (butt[0] - nx * 7, butt[1] - ny * 7)], WOOD[1])
-    # steel barrel
-    c.rod(mid, muzzle, 5.0, STEEL)
+    nx, ny = uy, -ux  # upper side for a right-pointing gun
+
+    def at(t, off=0):
+        return (butt[0] + dx * t + nx * off, butt[1] + dy * t + ny * off)
+
+    # dark, short iron barrel with a blunt muzzle
+    c.rod(at(0.38, 3), at(1.0, 3), 7.0, IRON)
+    c.rod(at(0.95, 3), at(1.0, 3), 9.0, IRON)
+    # full wooden stock: dropped, wide butt, narrow wrist, and fore-end under the barrel
+    c.poly([at(0, 7), at(0.30, 4), at(0.43, 5), at(0.78, 1),
+            at(0.78, -4), at(0.43, -4), at(0.30, -9), at(0, -16)], WOOD[1])
+    c.poly([at(0.01, 5), at(0.30, 3), at(0.43, 4), at(0.76, 0.5),
+            at(0.43, 0), at(0.30, -1), at(0.01, -2)], WOOD[0], outline=False)
+    c.rod(at(0, 7), at(0, -16), 3.5, WOOD_DK)
+    # lock, hammer and trigger guard
+    c.poly([at(0.39, 4), at(0.51, 4), at(0.51, -3), at(0.39, -3)], IRON[1])
+    c.rod(at(0.40, 2), at(0.36, 10), 3.0, IRON)
+    c.line(at(0.36, -5), at(0.39, -13), OUTLINE, 2.2)
+    c.line(at(0.39, -13), at(0.48, -12), OUTLINE, 2.2)
+    c.line(at(0.48, -12), at(0.50, -4), OUTLINE, 2.2)
+    for t in (0.62, 0.76):
+        c.rod(at(t, 6.5), at(t, -4.5), 2.6, BRONZE, outline=False)
     im = overlay(im, c)
     return trim(im)
 
