@@ -6,7 +6,9 @@ import {
 } from "../model";
 import type { City, Game, Player, Tile } from "../types";
 
-export const FOUNDING_POP = 4;
+export const FOUNDING_POP = RULES.foundingPop;
+/** Happiness left after founding, giving the new city room to grow from population 1. */
+export const SETTLE_RESERVE = 3;
 const HAPPY_BLDGS = new Set(["colosseum", "circus", "zoo", "stadium"]);
 
 export interface SettleContext {

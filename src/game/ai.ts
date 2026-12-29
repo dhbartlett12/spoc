@@ -127,7 +127,7 @@ function expansionWouldFit(g: Game, p: Player): boolean {
   let gain = 0;
   for (const c of cities) gain = Math.max(gain, bestNearbyGain(g, p, c, ctx));
   const existing = unitsOf(g, p.id).some((u) => u.kind === "settler");
-  return ctx.happy + ctx.pending + diff + gain + (existing ? 0 : 1) - RULES.cityUnhappy - 4 * RULES.popUnhappy >= 0;
+  return ctx.happy + ctx.pending + diff + gain + (existing ? 0 : 1) - RULES.cityUnhappy - RULES.foundingPop * RULES.popUnhappy >= 0;
 }
 
 function thinkMoney(g: Game, p: Player) {

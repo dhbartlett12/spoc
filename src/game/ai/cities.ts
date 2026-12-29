@@ -37,7 +37,7 @@ import type { City, Game, Player, QueueItem } from "../types";
 import type { ThreatMap } from "./types";
 import { aiStateOf, personalityOf, strategyWeights } from "./strategy";
 import { peopleLevel } from "./people";
-import { bestNearbyGain, cityLuxuryNeeds, luxuryImprovement, settleContext } from "./settle";
+import { SETTLE_RESERVE, bestNearbyGain, cityLuxuryNeeds, luxuryImprovement, settleContext } from "./settle";
 import { cityDanger } from "./threat";
 
 type CityRole = "growth" | "production" | "gold" | "science";
@@ -236,10 +236,10 @@ export function normalizeSettlers(g: Game, p: Player) {
   }
 }
 
-/** Projected happiness after founding a city without new luxuries (-3 for the city, -1 for each of its 4 starting citizens). */
+/** Projected happiness after founding a city without new luxuries (-3 for the city, -1 for its 1 starting citizen). */
 export function settleRoom(g: Game, p: Player): number {
   const ctx = settleContext(g, p);
-  return ctx.happy + ctx.pending - RULES.cityUnhappy - 4 * RULES.popUnhappy;
+  return ctx.happy + ctx.pending - RULES.cityUnhappy - RULES.foundingPop * RULES.popUnhappy;
 }
 
 function unimprovedLuxury(g: Game, p: Player): boolean {
@@ -350,11 +350,11 @@ export function planCities(g: Game, p: Player, tm: ThreatMap) {
     ) {
       // Training the Settler frees one point of happiness.
       let projected = room + 1;
-      if (projected < 0) {
+      if (projected < SETTLE_RESERVE) {
         const ctx = settleContext(g, p);
         projected += bestNearbyGain(g, p, city, ctx);
       }
-      if (projected  >= 0) {
+      if (projected >= SETTLE_RESERVE) {
         const turns = itemCost(g, p, { kind: "unit", id: "settler" }) / prodPerTurn;
         consider({ kind: "unit", id: "settler" }, 54 + w.settlerBonus + (cities.length < 2 ? 22 : 0) - turns);
       }

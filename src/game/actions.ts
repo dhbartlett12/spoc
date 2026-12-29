@@ -1093,7 +1093,7 @@ export function foundCity(g: Game, unit: Unit): string {
     founderId: p.id,
     q: tile.q,
     r: tile.r,
-    pop: 4,
+    pop: RULES.foundingPop,
     foodBox: 0,
     prodBox: 0,
     cultureBox: 0,

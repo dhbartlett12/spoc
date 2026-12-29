@@ -26,7 +26,7 @@ import type { Game, Player, Tile, Unit, Yields } from "../types";
 import type { ThreatMap } from "./types";
 import { peopleLevel } from "./people";
 import { aiStateOf } from "./strategy";
-import { cityLuxuryNeeds, luxuryImprovement, settleContext, siteHappiness, workingLuxury, type SettleContext } from "./settle";
+import { SETTLE_RESERVE, cityLuxuryNeeds, luxuryImprovement, settleContext, siteHappiness, workingLuxury, type SettleContext } from "./settle";
 import { tileDanger } from "./threat";
 
 function yieldValue(y: Yields): number {
@@ -212,7 +212,7 @@ function scoreSettlerSite(g: Game, p: Player, u: Unit, t: Tile, tm: ThreatMap, l
   let s = foundSiteScore(g, t.q, t.r, p);
   if (s <= -100) return -999;
 
-  // Happiness brought by the land the new city actually claims: new luxuries minus 3 for the city and 4 starting citizens.
+  // Happiness brought by the land the new city actually claims: new luxuries minus 3 for the city and 1 starting citizen.
   const projection = ctx ?? settleContext(g, p);
   const site = siteHappiness(g, p, t, projection);
   s += 12 * site.gain;
@@ -278,16 +278,16 @@ export function actSettler(g: Game, p: Player, u: Unit, tm: ThreatMap) {
     overdue = g.turn - (since[u.id] ?? g.turn) >= 10;
   }
 
-  // Found only where projected happiness after founding stays at 0 or above, and not while People is low.
+  // Found only where projected happiness after founding leaves the required reserve, and not while People is low.
   const ctx = settleContext(g, p);
-  const fits = (t: Tile) => !hasCities || ctx.happy + ctx.pending + siteHappiness(g, p, t, ctx).net  >= 0;
+  const fits = (t: Tile) => !hasCities || ctx.happy + ctx.pending + siteHappiness(g, p, t, ctx).net >= SETTLE_RESERVE;
   const headHome = () => {
     if (!overdue) return;
     // No join-city action exists. Hold the single Settler near home until there is room again.
     const home = citiesOf(g, p.id).sort((a, b) => hexDist(u.q, u.r, a.q, a.r) - hexDist(u.q, u.r, b.q, b.r))[0];
     if (home && hexDist(u.q, u.r, home.q, home.r) > 3) orderUnit(g, u.id, home.q, home.r);
   };
-  const baseRoom = ctx.happy + ctx.pending - RULES.cityUnhappy - 4 * RULES.popUnhappy;
+  const baseRoom = ctx.happy + ctx.pending - RULES.cityUnhappy - RULES.foundingPop * RULES.popUnhappy;
   if (hasCities && (peopleLevel(p) < 40 || (ctx.happy < 0))) {
     headHome();
     return;
