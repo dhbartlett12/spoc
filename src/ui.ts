@@ -1555,7 +1555,7 @@ function namesOf(p: Player) {
 function visibleNote(g: Game, p: Player, text: string) {
   if (namesOf(p).some((name) => text.includes(name))) return true;
   if (g.cities.some((c) => c.ownerId === p.id && text.includes(c.name))) return true;
-  if (/far-off land|demand|camp|Ruin|Village|Quest|treasury|needs orders|Golden Age|Rebels appear/i.test(text)) return true;
+  if (/far-off land|demand|camp|Ruin|Village|Quest|treasury|needs orders|Golden Age|Rebels appear|preparing for war/i.test(text)) return true;
   if (/declare war|make peace/.test(text)) {
     return g.players.some((o) => o.id !== p.id && p.met.includes(o.id) && namesOf(o).some((name) => text.includes(name)));
   }

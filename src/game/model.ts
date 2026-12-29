@@ -257,7 +257,13 @@ export function dist(q1: number, r1: number, q2: number, r2: number): number {
   return hexDist(q1, r1, q2, r2);
 }
 
-export function note(g: Game, text: string, kind: LogLine["kind"] = "info", toast = false, turn = g.turn) {
+/** Added to the default note turn. endHumanTurn sets 1 while it runs before g.turn += 1, so those notes show on the turn the player sees next. */
+let noteTurnShift = 0;
+export function setNoteTurnShift(n: number) {
+  noteTurnShift = n;
+}
+
+export function note(g: Game, text: string, kind: LogLine["kind"] = "info", toast = false, turn = g.turn + noteTurnShift) {
   const id = `${kind}:${text}:${turn}`;
   if (g.log.some((line) => (line.id ?? `${line.kind}:${line.text}:${line.turn}`) === id)) return;
   g.log.push({ turn, text, kind, toast, id });

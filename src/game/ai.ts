@@ -46,6 +46,7 @@ import { planCities, thinkPolicy, thinkResearch, thinkSpend } from "./ai/cities"
 import { planOperations } from "./ai/operations";
 import { runTactical } from "./ai/tactical";
 import { actSettler, actWorker } from "./ai/workers";
+import { peopleLevel } from "./ai/people";
 
 /**
  * Layered AI orchestrator (Milestone 4: Civ 5 / Vox Populi architecture).
@@ -123,13 +124,16 @@ function thinkMoney(g: Game, p: Player) {
   else if (p.warWith.length && p.gold < 40 && p.inflation < 12 && p.order.legitimacy > 45 && p.stance !== "open" && g.turn >= p.stanceLock) setStance(g, p, "open");
   else if (!p.warWith.length && pers === "mercantile" && p.inflation < 10 && p.gold > 70 && p.stance !== "hard" && g.turn >= p.stanceLock) setStance(g, p, "hard");
 
-  if ((commons < -12 || happy < -3) && p.tax === "levy" && !p.warWith.length && g.turn >= p.taxLock) setTax(g, p, "assessment");
+  const people = peopleLevel(p);
+  if (commons < -12 && p.tax === "levy" && !p.warWith.length && g.turn >= p.taxLock) setTax(g, p, "assessment");
+  else if ((happy < 0 || people < 40) && p.tax !== "tithe" && g.turn >= p.taxLock) setTax(g, p, "tithe");
   else if (p.warWith.length && commons > -5 && happy >= 0 && p.order.legitimacy > 42 && p.tax !== "levy" && g.turn >= p.taxLock) setTax(g, p, "levy");
   else if (!p.warWith.length && p.order.legitimacy > 55 && commons > 0 && p.tax === "assessment" && pers !== "aggressive" && g.turn >= p.taxLock && g.turn > 10 && led.net >= 10) setTax(g, p, "tithe");
   else if (led.net < 6 && p.tax === "tithe" && g.turn >= p.taxLock) setTax(g, p, "assessment");
 
   if (canLegislate(p) && g.turn >= p.order.viceLock) {
-    if (pers === "pious" && p.order.vice === "indulge") setVice(g, p, "tolerate");
+    if (people < 40 && p.order.vice === "indulge") setVice(g, p, "tolerate");
+    else if (pers === "pious" && p.order.vice === "indulge") setVice(g, p, "tolerate");
     else if (clergy < -20 && p.order.vice === "indulge") setVice(g, p, "tolerate");
     else if (pers !== "pious" && (commons < -15 || happy < -4) && p.order.vice === "suppress") setVice(g, p, "tolerate");
     else if (pers === "mercantile" && p.order.vice === "suppress" && p.order.legitimacy > 40) setVice(g, p, "tolerate");
@@ -140,7 +144,7 @@ function thinkMoney(g: Game, p: Player) {
     else if (!p.order.feudal && pers === "pious" && !p.warWith.length && p.order.decadence < 20 && p.order.muster !== "elite") setMuster(g, p, "elite");
   }
   if (merchants < -25 && p.gold > 60) buyFavor(g, p, "merchants");
-  if ((commons < -20 || happy < -5) && p.gold > 75) buyFavor(g, p, "commons");
+  if ((commons < -20 || happy < -5 || people < 40) && p.gold > 75) buyFavor(g, p, "commons");
 
   if (p.warWith.length && p.gold < 35 && p.debt < 60 && hasTech(p, "currency") && p.debt + RULES.bond <= RULES.debtCap) borrow(g, p);
   if (p.gold > 40 && p.debt > 0) repay(g, p);

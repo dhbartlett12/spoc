@@ -24,6 +24,8 @@ import {
 } from "../model";
 import type { Game, Player, Tile, Unit, Yields } from "../types";
 import type { ThreatMap } from "./types";
+import { peopleLevel } from "./people";
+import { settleRoom } from "./cities";
 import { tileDanger } from "./threat";
 
 function yieldValue(y: Yields): number {
@@ -138,10 +140,11 @@ export function actWorker(g: Game, p: Player, u: Unit, tm?: ThreatMap) {
           let bonus = 0;
           if (isResImp && res) {
             bonus += 8;
-            if (res.kind === "luxury" && (luxHave[res.id] ?? 0) === 0) bonus += happy < 2 ? 40 : 25;
+            if (res.kind === "luxury" && (luxHave[res.id] ?? 0) === 0) bonus += happy < 2 || peopleLevel(p) < 40 ? 90 : 25;
             if (res.kind === "strategic") bonus += 20;
           }
           bonus += isWorked ? 6 : inRadius ? 2 : -4;
+          if ((happy < 1 || peopleLevel(p) < 40) && (j.id === "farm" || j.id === "irrigation") && !(isResImp && res)) bonus -= 14;
           score = 4 * delta + bonus;
         } else {
           // Skip forts/castles/canals/random chops for general worker automation
@@ -223,6 +226,9 @@ export function actSettler(g: Game, p: Player, u: Unit, tm: ThreatMap) {
       return;
     }
   }
+
+  // Settle only with happiness room for the new city's -3 and its first citizen, and not while People is low.
+  if (citiesOf(g, p.id).length > 0 && (settleRoom(g, p) < 1 || peopleLevel(p) < 40)) return;
 
   const luxHave = luxuryCopies(g, p);
   const legalHere = canFoundHere(g, u);

@@ -19,6 +19,7 @@ import type { ThreatMap } from "./types";
 import { aiStateOf, personalityOf } from "./strategy";
 import { armyReadiness } from "./cities";
 import { pickStagingTile, pickWarTargetCity } from "./operations";
+import { peopleLevel } from "./people";
 
 function minCityDist(g: Game, a: Player, b: Player): number {
   let best = 99;
@@ -76,7 +77,7 @@ function tryLuxuryTrade(g: Game, p: Player, other: Player, happy: number) {
   }
 
   // Buy a luxury we lack when unhappy and can afford it (§2.6 value by happiness need)
-  if (happy < 2 && theirsNeeded && p.gold >= 120) {
+  if ((happy < 2 || peopleLevel(p) < 40) && theirsNeeded && p.gold >= 120) {
     const price = happy < -4 ? 85 : 65;
     const spec: DealSpec = { goldGive: price, goldAsk: 0, luxGive: null, luxGet: theirsNeeded, peace: false, borders: false };
     if (other.isHuman) {
@@ -87,8 +88,8 @@ function tryLuxuryTrade(g: Game, p: Player, other: Player, happy: number) {
     return;
   }
 
-  // Sell spare luxury for gold
-  if (mineSpare && (theirsLux[mineSpare] ?? 0) <= 0 && other.gold > 80) {
+  // Sell spare luxury for gold (keep spares while unhappy)
+  if (happy >= 2 && mineSpare && (theirsLux[mineSpare] ?? 0) <= 0 && other.gold > 80) {
     const spec: DealSpec = { goldGive: 0, goldAsk: 70, luxGive: mineSpare, luxGet: null, peace: false, borders: false };
     if (other.isHuman) {
       pushOffer(g, p, other, spec, `${civName(p)} will sell ${RESOURCES[mineSpare]?.name} for 70 gold.`);
@@ -135,14 +136,14 @@ export function runDiplomacy(g: Game, p: Player, tm: ThreatMap) {
     }
 
     // 2. Luxury trade when not hostile
-    if (op >= -15) {
+    if (op >= -15 || happy < 0) {
       tryLuxuryTrade(g, p, other, happy);
     }
 
     // 3. War desire & readiness check (§2.6)
     if (g.turn < 18 || p.warWith.length > 0 || alreadyMuster) continue;
     if ((p.truceUntil[other.id] ?? 0) > g.turn) continue;
-    if (p.gold < 40 || happy <= -10) continue;
+    if (p.gold < 40 || happy <= -10 || happy < 0 || peopleLevel(p) < 40) continue;
 
     const borderDist = minCityDist(g, p, other);
     if (borderDist > 18) continue;

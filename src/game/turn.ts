@@ -1,6 +1,6 @@
 import { refreshPlayer, resolvePlayer } from "./actions";
 import { aiAct, automateWorker, barbAct, earlyRaid } from "./ai";
-import { ensureEarlyContact, human, note, recomputeVision, updateAllContacts } from "./model";
+import { ensureEarlyContact, human, note, recomputeVision, setNoteTurnShift, updateAllContacts } from "./model";
 import { newGame } from "./setup";
 import { eraBand } from "./eras";
 import { checkEnd, mindOf } from "./nation";
@@ -11,6 +11,15 @@ export { newGame };
 
 export function endHumanTurn(g: Game) {
   if (g.victory) return;
+  setNoteTurnShift(1);
+  try {
+    endHumanTurnInner(g);
+  } finally {
+    setNoteTurnShift(0);
+  }
+}
+
+function endHumanTurnInner(g: Game) {
   const you = human(g);
   resolvePlayer(g, you);
   for (const p of g.players) {
@@ -23,6 +32,7 @@ export function endHumanTurn(g: Game) {
   barbAct(g);
   earlyRaid(g);
   g.turn += 1;
+  setNoteTurnShift(0);
   g.offers = g.offers.filter((o) => o.expires > g.turn);
   if (!you.eliminated) {
     refreshPlayer(g, you);
