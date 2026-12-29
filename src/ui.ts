@@ -755,7 +755,7 @@ function paint(root: HTMLElement) {
       <span class="ychip ${citiesOf(g, p.id).length ? markUnlock("meter:faith") : "locked"}" title="${citiesOf(g, p.id).length ? `Faith ${Math.round(p.faith)}. ${Math.round(led.faith)} per turn. State rite: ${esc(faithName)}.` : "Requires a city."}">${icon("faith")}<b>${Math.round(led.faith)}</b></span>
       <span class="ychip" title="${esc(meterTip(p))}">${icon("mood")}<b>${Math.round(mindOf(p).meters.mood)}</b></span>
       <span class="ychip" title="${esc(happyTip(g, p))}">☺ <b>${happiness(g, p).total}</b>${(p.goldenLeft ?? 0) > 0 ? `<small class="pos">GA ${p.goldenLeft}</small>` : ""}</span>
-      <span class="ychip" data-testid="people-chip" title="${esc(peopleTip(p))}">People <b>${readPeople(p)}</b></span>
+      <span class="ychip" data-testid="people-chip" title="${esc(peopleTip(g, p))}">People <b>${peopleShown(p)}</b></span>
       <span class="ychip" title="Legitimacy ${Math.round(led.legitimacy)}.">${icon("law")}<b>${Math.round(led.legitimacy)}</b></span>
       <button class="ychip" data-act="record" title="Victory progress. Turn ${g.turn}, ${esc(eraName(g.turn, p))} era.">${esc(eraName(g.turn, p))} · <b>${g.turn}</b></button>
       <button class="ychip" data-act="record" title="Victory progress">Victory</button>
@@ -894,11 +894,20 @@ function markUnlock(key: string) {
   return "newpulse";
 }
 
-function peopleTip(p: Player) {
-  const val = readPeople(p);
-  const commons = p.order.factions.find((f) => f.id === "commons")?.mood ?? 0;
-  const church = p.order.institutions.find((i) => i.id === "church")?.loyalty ?? 50;
-  return `People ${val}/100. Commons mood ${Math.round(commons)}, trust ${Math.round(p.order.trust)}, cohesion ${Math.round(p.order.cohesion)}, church loyalty ${Math.round(church)}, crime ${Math.round(p.order.crime)}.`;
+/** The People value written by tickNation (last in the end-of-turn order). */
+function peopleShown(p: Player) {
+  return p.people ?? readPeople(p);
+}
+
+function peopleTip(g: Game, p: Player) {
+  const m = mindOf(p).meters;
+  const avg = Math.round((m.mood + m.loyalty + m.trust + m.virtue + m.vitality) / 5);
+  const h = happiness(g, p).total;
+  const adj = h < 0 ? -Math.min(10, -h) : h >= RULES.goldenAt ? 2 : 0;
+  const val = peopleShown(p);
+  const adjText = adj > 0 ? "+" + adj : String(adj);
+  const clampNote = Math.max(0, Math.min(100, avg + adj)) !== avg + adj ? ", clamped to 0-100" : "";
+  return "People " + val + "/100. Mood " + Math.round(m.mood) + ", loyalty " + Math.round(m.loyalty) + ", trust " + Math.round(m.trust) + ", virtue " + Math.round(m.virtue) + ", vitality " + Math.round(m.vitality) + "; average " + avg + ". Happiness " + h + ": adjustment " + adjText + " (-1 per unhappy point, max -10; +2 at happiness " + RULES.goldenAt + " or more). " + avg + " " + (adj < 0 ? "- " + (-adj) : "+ " + adj) + " = " + val + clampNote + ".";
 }
 
 function policyLock(g: Game, p: Player, pol: { id: string; opener?: boolean; tree: string; finisher?: boolean }) {

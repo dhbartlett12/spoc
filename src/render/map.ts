@@ -5,7 +5,7 @@ import { at, human, isWater } from "../game/model";
 import { tribeOf } from "../game/peoples";
 import type { City, Game, Player, Tile, Unit } from "../game/types";
 import { eraBand } from "../game/eras";
-import { artCulture, sprite, unitArtUrl } from "./art";
+import { artCulture, sprite, unitArtUrl, OWN_ART } from "./art";
 import { citySprite, fortSprite, lookOf, portraitFrame, treeSprite, unitSprite, type CityLook } from "./paint";
 import { drawGround, groundPerf, resetGroundPerf } from "./ground";
 
@@ -716,7 +716,7 @@ function drawUnit(ctx: CanvasRenderingContext2D, g: Game, u: Unit, x: number, y:
   ctx.shadowBlur = 0;
   ctx.shadowOffsetX = 1.2 * z;
   ctx.shadowOffsetY = 1.2 * z;
-  if (img && !medieval) {
+  if (img && (!medieval || OWN_ART.has(u.kind))) {
     const sheet = portraitFrame(img, col, pose, frame, hgt);
     const scaleH = hgt / Math.max(1, sheet.height - 12);
     const dw = sheet.width * scaleH;

@@ -21,20 +21,23 @@ const FILE: Record<string, string> = {
   cannon: "catapult",
   rifleman: "swordsman",
   infantry: "swordsman",
-  trireme: "galley",
-  galleass: "galley",
-  frigate: "galley",
-  compositeBowman: "archer",
-  pikeman: "spearman",
-  crossbowman: "archer",
-  trebuchet: "catapult",
-  longswordsman: "swordsman",
-  lancer: "horseman",
-  cavalry: "horseman",
-  gatlingGun: "archer",
-  artillery: "catapult",
-  greatWarInfantry: "swordsman",
+  trireme: "trireme",
+  galleass: "galleass",
+  frigate: "frigate",
+  compositeBowman: "compositeBowman",
+  pikeman: "pikeman",
+  crossbowman: "crossbowman",
+  trebuchet: "trebuchet",
+  longswordsman: "longswordsman",
+  lancer: "lancer",
+  cavalry: "cavalry",
+  gatlingGun: "gatlingGun",
+  artillery: "artillery",
+  greatWarInfantry: "greatWarInfantry",
 };
+
+/** M3 units with their own painted sprites; drawn as portraits in every era. */
+export const OWN_ART = new Set(["trireme", "galleass", "frigate", "compositeBowman", "pikeman", "crossbowman", "trebuchet", "longswordsman", "lancer", "cavalry", "gatlingGun", "artillery", "greatWarInfantry"]);
 
 export function artCulture(p: Player | null | undefined): ArtCulture {
   const sphere = p ? tribeOf(p)?.sphere : "";
