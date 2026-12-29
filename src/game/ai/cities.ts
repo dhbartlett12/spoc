@@ -7,7 +7,7 @@ import {
   queueReason,
   setResearch,
 } from "../actions";
-import { BLDG_BY, BUILDINGS, RULES, POLICIES, RESOURCES, TREES, UNITS, WONDERS } from "../data";
+import { BLDG_BY, BUILDINGS, IMPROVEMENTS, RULES, POLICIES, RESOURCES, TREES, UNITS, WONDERS } from "../data";
 import { hexDist } from "../hex";
 import { canExpand } from "../order";
 import {
@@ -37,6 +37,7 @@ import type { City, Game, Player, QueueItem } from "../types";
 import type { ThreatMap } from "./types";
 import { aiStateOf, personalityOf, strategyWeights } from "./strategy";
 import { peopleLevel } from "./people";
+import { bestNearbyGain, cityLuxuryNeeds, luxuryImprovement, settleContext } from "./settle";
 import { cityDanger } from "./threat";
 
 type CityRole = "growth" | "production" | "gold" | "science";
@@ -178,19 +179,22 @@ export function manageHappiness(g: Game, p: Player, tm: ThreatMap) {
   const lowPeople = people < 40;
   const slow = happy <= 0 || happy < cities.length || (lowPeople && happy < 4);
   for (const city of cities) {
-    const want = slow ? "prod" : "balance";
+    const saveForExpansion = cities.length < 4 && happy <= 6 && !p.isHuman;
+    const want = slow || saveForExpansion ? "prod" : "balance";
     if (city.focus !== want && (city.focus === "balance" || city.focus === "prod")) {
       city.focus = want;
       assign(g, city);
     }
-    slowCityGrowth(g, p, city, city.pop >= 3 && (happy <= 2 || (lowPeople && happy < 3)));
+    slowCityGrowth(g, p, city, city.pop >= 3 && (happy <= 2 || (lowPeople && happy < 3) || saveForExpansion));
   }
   const urgent = happy < 0 || (lowPeople && happy < 3);
   if (!urgent) {
     // Build ahead of growth when there is little happiness left.
-    if (happy <= 2) {
+    if (happy <= 5) {
       for (const city of cities) {
         if (city.queue.length) continue;
+        // A new city with no worker improves its luxury first; a city able to expand chooses in planCities.
+        if (g.turn - city.founded <= 10 && !city.capital && unitsOf(g, p.id).every((u) => u.kind !== "worker") && cityLuxuryNeeds(g, p, city).length) continue;
         const item = happyBuildingFor(g, p, city);
         if (item) city.queue.push(item);
       }
@@ -232,9 +236,10 @@ export function normalizeSettlers(g: Game, p: Player) {
   }
 }
 
-/** Happiness left after founding one more city (-3 for the city, -1 for each of its 4 starting citizens). */
+/** Projected happiness after founding a city without new luxuries (-3 for the city, -1 for each of its 4 starting citizens). */
 export function settleRoom(g: Game, p: Player): number {
-  return happiness(g, p).total - RULES.cityUnhappy - 4 * RULES.popUnhappy;
+  const ctx = settleContext(g, p);
+  return ctx.happy + ctx.pending - RULES.cityUnhappy - 4 * RULES.popUnhappy;
 }
 
 function unimprovedLuxury(g: Game, p: Player): boolean {
@@ -331,22 +336,34 @@ export function planCities(g: Game, p: Player, tm: ThreatMap) {
       consider({ kind: "unit", id: "scout" }, 34);
     }
 
-    // 4. Settler if expand/room and happiness >= 0 and pop >= 3
-    const maxCities = st.strategy === "expand" ? 5 : personalityOf(p) === "aggressive" ? 5 : 4;
+    // 4. Settler for expansion: project happiness after founding, including luxuries at the destination.
+    const maxCities = st.strategy === "expand" ? 6 : 5;
     if (
       canExpand(p) &&
       !atWar &&
       !threatened &&
       happy >= 0 &&
-      // Training the Settler frees one point of happiness; the new city must still leave happiness at 0 or more.
-      room + 1 >= 0 &&
       !lowPeople &&
       (city.pop >= 3 || (cities.length < 2 && city.pop >= 2)) &&
       cities.length < maxCities &&
       countOwnedAndQueued(g, p, "settler") < 1
     ) {
-      const turns = itemCost(g, p, { kind: "unit", id: "settler" }) / prodPerTurn;
-      consider({ kind: "unit", id: "settler" }, 48 + w.settlerBonus + (cities.length < 2 ? 22 : 0) - turns);
+      // Training the Settler frees one point of happiness.
+      let projected = room + 1;
+      if (projected < 0) {
+        const ctx = settleContext(g, p);
+        projected += bestNearbyGain(g, p, city, ctx);
+      }
+      if (projected  >= 0) {
+        const turns = itemCost(g, p, { kind: "unit", id: "settler" }) / prodPerTurn;
+        consider({ kind: "unit", id: "settler" }, 54 + w.settlerBonus + (cities.length < 2 ? 22 : 0) - turns);
+      }
+    }
+
+    // A newly founded city trains a worker to improve its luxuries if none is available.
+    if (!threatened && g.turn - city.founded <= 10 && countOwnedAndQueued(g, p, "worker") < cities.length) {
+      const needs = cityLuxuryNeeds(g, p, city);
+      if (needs.length) consider({ kind: "unit", id: "worker" }, 75);
     }
 
     // 5. Buildings
@@ -531,6 +548,15 @@ export function thinkResearch(g: Game, p: Player, tm: ThreatMap) {
     }
   }
 
+  const newCityLuxuryTechs = new Set<string>();
+  for (const c of cities) {
+    if (g.turn - c.founded > 10) continue;
+    for (const t of cityLuxuryNeeds(g, p, c)) {
+      const imp = luxuryImprovement(p, t);
+      if (imp && IMPROVEMENTS[imp] && !hasTech(p, IMPROVEMENTS[imp].tech)) newCityLuxuryTechs.add(IMPROVEMENTS[imp].tech);
+    }
+  }
+
   const underThreat = cities.some((c) => cityDanger(g, tm, c) > 8) || p.warWith.length > 0;
   let bestId = opts[0].id;
   let bestScore = -1e9;
@@ -557,6 +583,7 @@ export function thinkResearch(g: Game, p: Player, tm: ThreatMap) {
     }
     // Bonus for unlocking improvements on resources we already own
     if (neededImpTechs.has(tech.id)) score += happy < 2 ? 40 : 16;
+    if (newCityLuxuryTechs.has(tech.id)) score += 60;
     if (happy < 5 || peopleLevel(p) < 40) {
       if (!hasTech(p, "construction") && CONSTRUCTION_PATH.has(tech.id)) score += happy < 2 ? 55 : 35;
       if (p.policies.includes("comMercantilism") && tech.id === "currency") score += 25;
@@ -597,7 +624,7 @@ export function thinkPolicy(g: Game, p: Player) {
   const opened = openable.filter((t) => p.policies.includes(t));
 
   // When unhappy, take happiness policies first: Piety (Mandate, then the rest of the tree for the finisher) and Commerce.
-  if (happy < 2 || peopleLevel(p) < 40) {
+  if (happy < 6 || peopleLevel(p) < 40) {
     const order = ["pietyMandate", "piety", "pietyClergy", "pietyTolerance", "commerce", "comProtectionism", "comMercantilism", "comCaravans", "exploration", "expTreasure"];
     for (const id of order) {
       const pol = POLICIES.find((x) => x.id === id);

@@ -21,7 +21,7 @@ import { aiCraft } from "./statecraft";
 import { aiFaithStep, aiFolk } from "./faithpath";
 import { aiChurchPush } from "./worldchurch";
 import { hexDist } from "./hex";
-import { canLegislate } from "./order";
+import { canExpand, canLegislate } from "./order";
 import {
   BARB,
   at,
@@ -43,6 +43,7 @@ import { buildThreatMap } from "./ai/threat";
 import { personalityOf, updateStrategy } from "./ai/strategy";
 import { runDiplomacy, runLuxuryTrades } from "./ai/diplomacy";
 import { planCities, thinkPolicy, thinkResearch, thinkSpend } from "./ai/cities";
+import { bestNearbyGain, settleContext } from "./ai/settle";
 import { planOperations } from "./ai/operations";
 import { runTactical } from "./ai/tactical";
 import { actSettler, actWorker } from "./ai/workers";
@@ -118,6 +119,17 @@ export function automateWorker(g: Game, p: Player, u: Unit) {
   actWorker(g, p, u, tm);
 }
 
+/** Would lowering taxes give this civ enough projected happiness to found another city nearby? */
+function expansionWouldFit(g: Game, p: Player): boolean {
+  const ctx = settleContext(g, p);
+  const cities = citiesOf(g, p.id);
+  const diff = happiness(g, p, "tithe").total - happiness(g, p).total - (p.reform > 0 ? 0 : 2);
+  let gain = 0;
+  for (const c of cities) gain = Math.max(gain, bestNearbyGain(g, p, c, ctx));
+  const existing = unitsOf(g, p.id).some((u) => u.kind === "settler");
+  return ctx.happy + ctx.pending + diff + gain + (existing ? 0 : 1) - RULES.cityUnhappy - 4 * RULES.popUnhappy >= 0;
+}
+
 function thinkMoney(g: Game, p: Player) {
   const led = forecast(g, p);
   const pers = personalityOf(p);
@@ -132,9 +144,17 @@ function thinkMoney(g: Game, p: Player) {
   const people = peopleLevel(p);
   if (commons < -12 && p.tax === "levy" && !p.warWith.length && g.turn >= p.taxLock) setTax(g, p, "assessment");
   else if ((happy < 0 || people < 40) && p.tax !== "tithe" && g.turn >= p.taxLock) setTax(g, p, "tithe");
+  // Lower taxes ahead of founding when that creates the happiness a waiting or planned Settler needs.
+  else if (
+    p.tax === "assessment" && g.turn >= p.taxLock && !p.warWith.length && p.debt <= 0 && led.net >= 4 &&
+    citiesOf(g, p.id).length > 0 && citiesOf(g, p.id).length < 4 && happy >= 0 && happy < 6 &&
+    peopleLevel(p) >= 40 && canExpand(p) &&
+    (unitsOf(g, p.id).some((u) => u.kind === "settler") || (g.turn <= 40 && citiesOf(g, p.id).length < 2 && happy >= 2)) &&
+    expansionWouldFit(g, p)
+  ) setTax(g, p, "tithe");
   else if (p.warWith.length && commons > -5 && happy >= 0 && p.order.legitimacy > 42 && p.tax !== "levy" && g.turn >= p.taxLock) setTax(g, p, "levy");
   else if (!p.warWith.length && p.order.legitimacy > 55 && commons > 0 && p.tax === "assessment" && pers !== "aggressive" && g.turn >= p.taxLock && g.turn > 10 && led.net >= 10) setTax(g, p, "tithe");
-  else if (led.net < 6 && p.tax === "tithe" && g.turn >= p.taxLock) setTax(g, p, "assessment");
+  else if (led.net < 6 && p.tax === "tithe" && g.turn >= p.taxLock && (happiness(g, p, "assessment").total >= 2 + (p.reform > 0 ? 0 : 2) || led.net < 0 || p.debt > 0 || p.gold < 30)) setTax(g, p, "assessment");
 
   if (canLegislate(p) && g.turn >= p.order.viceLock) {
     if (people < 40 && p.order.vice === "indulge") setVice(g, p, "tolerate");

@@ -26,7 +26,7 @@ import type { Game, Player, Tile, Unit, Yields } from "../types";
 import type { ThreatMap } from "./types";
 import { peopleLevel } from "./people";
 import { aiStateOf } from "./strategy";
-import { settleRoom } from "./cities";
+import { cityLuxuryNeeds, luxuryImprovement, settleContext, siteHappiness, workingLuxury, type SettleContext } from "./settle";
 import { tileDanger } from "./threat";
 
 function yieldValue(y: Yields): number {
@@ -60,6 +60,41 @@ export function actWorker(g: Game, p: Player, u: Unit, tm?: ThreatMap) {
     const cap = citiesOf(g, p.id).sort((a, b) => hexDist(u.q, u.r, a.q, a.r) - hexDist(u.q, u.r, b.q, b.r))[0];
     if (cap && (cap.q !== u.q || cap.r !== u.r)) {
       orderUnit(g, u.id, cap.q, cap.r);
+      return;
+    }
+  }
+
+  if (!p.isHuman && tm) {
+    const lux = luxuryCopies(g, p);
+    const workers = unitsOf(g, p.id).filter((w) => w.kind === "worker");
+    const claimed = new Set<string>();
+    for (const t of g.tiles) {
+      if (t.ownerId === p.id && t.job && t.resource && luxuryImprovement(p, t) === t.job.kind) claimed.add(t.resource);
+    }
+    const recent = citiesOf(g, p.id)
+      .filter((c) => g.turn - c.founded <= 15)
+      .sort((a, b) => b.founded - a.founded);
+    const assignments = new Map<string, Tile>();
+    for (const c of recent) {
+      for (const t of cityLuxuryNeeds(g, p, c, lux)) {
+        if (!t.resource || claimed.has(t.resource)) continue;
+        if (tileDanger(tm, t) > 6) continue;
+        const job = legalJobs(g, p, t).find((j) => j.id === luxuryImprovement(p, t) && !j.locked);
+        if (!job) continue;
+        const free = workers
+          .filter((w) => !assignments.has(w.id) && !g.tiles.some((x) => x.job?.unitId === w.id))
+          .sort((a, b) => hexDist(a.q, a.r, t.q, t.r) - hexDist(b.q, b.r, t.q, t.r));
+        const w = free.find((x) => hexDist(x.q, x.r, t.q, t.r) <= 16);
+        if (!w) continue;
+        assignments.set(w.id, t);
+        claimed.add(t.resource);
+      }
+    }
+    const target = assignments.get(u.id);
+    if (target) {
+      const imp = luxuryImprovement(p, target)!;
+      if (target.q === u.q && target.r === u.r) startJob(g, u, imp);
+      else orderUnit(g, u.id, target.q, target.r);
       return;
     }
   }
@@ -173,13 +208,16 @@ function canFoundHere(g: Game, u: Unit): boolean {
   return cityDistanceOk(g, t.q, t.r) && canFoundTerrain(t) && foundSiteScore(g, t.q, t.r, playerBy(g, u.ownerId) ?? null) > -100;
 }
 
-function scoreSettlerSite(g: Game, p: Player, u: Unit, t: Tile, tm: ThreatMap, luxHave: Record<string, number>): number {
+function scoreSettlerSite(g: Game, p: Player, u: Unit, t: Tile, tm: ThreatMap, luxHave: Record<string, number>, ctx?: SettleContext): number {
   let s = foundSiteScore(g, t.q, t.r, p);
   if (s <= -100) return -999;
 
-  // Distinct new luxuries within 3, plus food resource check for tundra/desert
-  const newLux = new Set<string>();
+  // Happiness brought by the land the new city actually claims: new luxuries minus 3 for the city and 4 starting citizens.
+  const projection = ctx ?? settleContext(g, p);
+  const site = siteHappiness(g, p, t, projection);
+  s += 12 * site.gain;
   let hasFoodRes = false;
+  const futureLux = new Set<string>();
   for (let dr = -3; dr <= 3; dr++) {
     for (let dq = -3; dq <= 3; dq++) {
       if (hexDist(0, 0, dq, dr) > 3) continue;
@@ -187,11 +225,11 @@ function scoreSettlerSite(g: Game, p: Player, u: Unit, t: Tile, tm: ThreatMap, l
       if (!n || !n.resource || !revealed(p, n.resource)) continue;
       const r = RESOURCES[n.resource];
       if (!r) continue;
-      if (r.kind === "luxury" && (luxHave[r.id] ?? 0) === 0) newLux.add(r.id);
+      if (r.kind === "luxury" && (luxHave[r.id] ?? 0) === 0 && !site.luxuries.includes(r.id) && (!n.ownerId || n.ownerId === p.id) && !workingLuxury(p, n)) futureLux.add(r.id);
       if ((r.food ?? 0) > 0) hasFoodRes = true;
     }
   }
-  s += 6 * newLux.size;
+  s += 4 * futureLux.size;
   if (hasFreshWater(g, t)) s += 4;
   if (neighborsOf(g, t.q, t.r).some((n) => n.terrain === "coast")) s += 3;
   if ((t.terrain === "tundra" || t.terrain === "desert") && !hasFoodRes) s -= 8;
@@ -240,23 +278,27 @@ export function actSettler(g: Game, p: Player, u: Unit, tm: ThreatMap) {
     overdue = g.turn - (since[u.id] ?? g.turn) >= 10;
   }
 
-  // Settle only with happiness room for the new city's -3 and its 4 starting citizens, and not while People is low.
-  const room = hasCities ? settleRoom(g, p) : 0;
-  if (hasCities && (room < 0 || (room === 0 && !overdue) || peopleLevel(p) < 40)) {
+  // Found only where projected happiness after founding stays at 0 or above, and not while People is low.
+  const ctx = settleContext(g, p);
+  const fits = (t: Tile) => !hasCities || ctx.happy + ctx.pending + siteHappiness(g, p, t, ctx).net  >= 0;
+  const headHome = () => {
+    if (!overdue) return;
     // No join-city action exists. Hold the single Settler near home until there is room again.
-    if (overdue) {
-      const home = citiesOf(g, p.id).sort((a, b) => hexDist(u.q, u.r, a.q, a.r) - hexDist(u.q, u.r, b.q, b.r))[0];
-      if (home && hexDist(u.q, u.r, home.q, home.r) > 3) orderUnit(g, u.id, home.q, home.r);
-    }
+    const home = citiesOf(g, p.id).sort((a, b) => hexDist(u.q, u.r, a.q, a.r) - hexDist(u.q, u.r, b.q, b.r))[0];
+    if (home && hexDist(u.q, u.r, home.q, home.r) > 3) orderUnit(g, u.id, home.q, home.r);
+  };
+  const baseRoom = ctx.happy + ctx.pending - RULES.cityUnhappy - 4 * RULES.popUnhappy;
+  if (hasCities && (peopleLevel(p) < 40 || (ctx.happy < 0))) {
+    headHome();
     return;
   }
 
-  const luxHave = luxuryCopies(g, p);
+  const luxHave = ctx.lux;
   const legalHere = canFoundHere(g, u);
-  const hereScore = legalHere ? scoreSettlerSite(g, p, u, here, tm, luxHave) : -999;
+  const hereScore = legalHere ? scoreSettlerSite(g, p, u, here, tm, luxHave, ctx) : -999;
 
   // Capital founding: found immediately on any legal starting tile so realms never stall without a capital
-  if (citiesOf(g, p.id).length === 0 && legalHere && (hereScore >= 6 || g.turn >= 2)) {
+  if (!hasCities && legalHere && (hereScore >= 6 || g.turn >= 2)) {
     foundCity(g, u);
     return;
   }
@@ -271,7 +313,10 @@ export function actSettler(g: Game, p: Player, u: Unit, tm: ThreatMap) {
       if (!t) continue;
       if ((p.vis[t.i] ?? 0) === 0 && d > 2) continue;
       if (!cityDistanceOk(g, t.q, t.r) || !canFoundTerrain(t)) continue;
-      const s = scoreSettlerSite(g, p, u, t, tm, luxHave);
+      if (!fits(t)) continue;
+      let s = scoreSettlerSite(g, p, u, t, tm, luxHave, ctx);
+      // With little happiness to spare, favor sites that bring happiness.
+      if (s > -100 && baseRoom < 0 && siteHappiness(g, p, t, ctx).gain > 0) s += 10;
       if (s > bestS) {
         bestS = s;
         best = t;
@@ -279,10 +324,14 @@ export function actSettler(g: Game, p: Player, u: Unit, tm: ThreatMap) {
     }
   }
 
-  // After 10 turns without founding, take the current legal site instead of looking for the best one.
-  if (overdue && legalHere && hereScore > -100 && tileDanger(tm, here) <= 6) {
-    foundCity(g, u);
-    return;
+  // Take a nearby luxury site promptly; after 10 turns accept a less ideal legal site.
+  const hereGain = legalHere ? siteHappiness(g, p, here, ctx).gain : 0;
+  if (hasCities && legalHere && fits(here) && hereScore > -100 && tileDanger(tm, here) <= 6) {
+    const bestGain = best ? siteHappiness(g, p, best, ctx).gain : 0;
+    if (overdue || (hereGain > 0 && hereGain >= bestGain)) {
+      foundCity(g, u);
+      return;
+    }
   }
 
   if (best && (bestS > 8 || (overdue && bestS > -100))) {
@@ -290,19 +339,22 @@ export function actSettler(g: Game, p: Player, u: Unit, tm: ThreatMap) {
       foundCity(g, u);
       return;
     }
-    const before = `${u.q},${u.r}`;
+    const before = String(u.q) + "," + String(u.r);
     orderUnit(g, u.id, best.q, best.r);
     const live = g.units.find((x) => x.id === u.id);
-    if (live && `${live.q},${live.r}` === before) {
-      if (canFoundHere(g, live) && hereScore >= 10) foundCity(g, live);
+    if (live && String(live.q) + "," + String(live.r) === before) {
+      if (canFoundHere(g, live) && fits(here) && hereScore >= 10) foundCity(g, live);
       else {
+        const target = best;
         const alt = neighborsOf(g, live.q, live.r)
           .filter((t) => !isWater(t) && t.elev !== "mountain" && tileDanger(tm, t) <= 6)
-          .sort((a, b) => hexDist(a.q, a.r, best!.q, best!.r) - hexDist(b.q, b.r, best!.q, best!.r))[0];
+          .sort((a, b) => hexDist(a.q, a.r, target.q, target.r) - hexDist(b.q, b.r, target.q, target.r))[0];
         if (alt) orderUnit(g, live.id, alt.q, alt.r);
       }
     }
-  } else if (legalHere && hereScore >= 9) {
+  } else if (legalHere && fits(here) && hereScore >= 9) {
     foundCity(g, u);
+  } else if (!best) {
+    headHome();
   }
 }
