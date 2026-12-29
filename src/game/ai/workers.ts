@@ -25,6 +25,7 @@ import {
 import type { Game, Player, Tile, Unit, Yields } from "../types";
 import type { ThreatMap } from "./types";
 import { peopleLevel } from "./people";
+import { aiStateOf } from "./strategy";
 import { settleRoom } from "./cities";
 import { tileDanger } from "./threat";
 
@@ -227,8 +228,28 @@ export function actSettler(g: Game, p: Player, u: Unit, tm: ThreatMap) {
     }
   }
 
-  // Settle only with happiness room for the new city's -3 and its first citizen, and not while People is low.
-  if (citiesOf(g, p.id).length > 0 && (settleRoom(g, p) < 1 || peopleLevel(p) < 40)) return;
+  const hasCities = citiesOf(g, p.id).length > 0;
+  let overdue = false;
+  if (hasCities) {
+    const st = aiStateOf(p);
+    const since: Record<string, number> = {};
+    for (const x of unitsOf(g, p.id)) {
+      if (x.kind === "settler") since[x.id] = st.settlerSince?.[x.id] ?? g.turn;
+    }
+    st.settlerSince = since;
+    overdue = g.turn - (since[u.id] ?? g.turn) >= 10;
+  }
+
+  // Settle only with happiness room for the new city's -3 and its 4 starting citizens, and not while People is low.
+  const room = hasCities ? settleRoom(g, p) : 0;
+  if (hasCities && (room < 0 || (room === 0 && !overdue) || peopleLevel(p) < 40)) {
+    // No join-city action exists. Hold the single Settler near home until there is room again.
+    if (overdue) {
+      const home = citiesOf(g, p.id).sort((a, b) => hexDist(u.q, u.r, a.q, a.r) - hexDist(u.q, u.r, b.q, b.r))[0];
+      if (home && hexDist(u.q, u.r, home.q, home.r) > 3) orderUnit(g, u.id, home.q, home.r);
+    }
+    return;
+  }
 
   const luxHave = luxuryCopies(g, p);
   const legalHere = canFoundHere(g, u);
@@ -258,7 +279,13 @@ export function actSettler(g: Game, p: Player, u: Unit, tm: ThreatMap) {
     }
   }
 
-  if (best && bestS > 8) {
+  // After 10 turns without founding, take the current legal site instead of looking for the best one.
+  if (overdue && legalHere && hereScore > -100 && tileDanger(tm, here) <= 6) {
+    foundCity(g, u);
+    return;
+  }
+
+  if (best && (bestS > 8 || (overdue && bestS > -100))) {
     if (best.q === u.q && best.r === u.r) {
       foundCity(g, u);
       return;

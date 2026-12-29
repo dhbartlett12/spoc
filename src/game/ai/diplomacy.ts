@@ -76,8 +76,17 @@ function tryLuxuryTrade(g: Game, p: Player, other: Player, happy: number) {
     return;
   }
 
+  // Swap any spare luxury with an AI civ that would also gain from the exchange.
+  if (!other.isHuman && (happy < 2 || peopleLevel(p) < 40) && theirsNeeded) {
+    const spare = Object.entries(mineLux).find(([id, n]) => n >= 2 && (theirsLux[id] ?? 0) <= 0)?.[0];
+    if (spare) {
+      const result = proposeDeal(g, p, other, { goldGive: 0, goldAsk: 0, luxGive: spare, luxGet: theirsNeeded, peace: false, borders: false });
+      if (result === "They accept.") return;
+    }
+  }
+
   // Buy a luxury we lack when unhappy and can afford it (§2.6 value by happiness need)
-  if ((happy < 2 || peopleLevel(p) < 40) && theirsNeeded && p.gold >= 120) {
+  if ((happy < 2 || peopleLevel(p) < 40) && theirsNeeded && p.gold >= (other.isHuman ? 120 : 90)) {
     const price = happy < -4 ? 85 : 65;
     const spec: DealSpec = { goldGive: price, goldAsk: 0, luxGive: null, luxGet: theirsNeeded, peace: false, borders: false };
     if (other.isHuman) {
@@ -96,6 +105,16 @@ function tryLuxuryTrade(g: Game, p: Player, other: Player, happy: number) {
     } else {
       proposeDeal(g, p, other, spec);
     }
+  }
+}
+
+/** Extra luxury-trade pass between AI civs while unhappy. */
+export function runLuxuryTrades(g: Game, p: Player) {
+  const happy = happiness(g, p).total;
+  for (const id of p.met) {
+    const other = playerBy(g, id);
+    if (!other || other.isHuman || other.eliminated || p.warWith.includes(other.id)) continue;
+    tryLuxuryTrade(g, p, other, happy);
   }
 }
 

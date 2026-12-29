@@ -33,6 +33,10 @@ export interface AiState {
   wars: Record<string, WarPlan>;
   ops: Operation[];
   nextOpId: number;
+  /** City tiles the AI locked to slow growth. */
+  growthLocks?: Record<string, number[]>;
+  /** Turn each Settler was first seen by the AI. */
+  settlerSince?: Record<string, number>;
 }
 
 export interface ThreatMap {

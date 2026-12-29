@@ -41,7 +41,7 @@ import {
 import type { City, Game, Player, Unit } from "./types";
 import { buildThreatMap } from "./ai/threat";
 import { personalityOf, updateStrategy } from "./ai/strategy";
-import { runDiplomacy } from "./ai/diplomacy";
+import { runDiplomacy, runLuxuryTrades } from "./ai/diplomacy";
 import { planCities, thinkPolicy, thinkResearch, thinkSpend } from "./ai/cities";
 import { planOperations } from "./ai/operations";
 import { runTactical } from "./ai/tactical";
@@ -66,6 +66,11 @@ export function aiAct(g: Game, p: Player) {
   }
   if ((g.turn + p.civId.length) % 8 === 0) {
     aiCraft(g, p);
+  }
+
+  // Seek luxury trades more often while unhappy.
+  if ((g.turn + p.civId.length) % 4 === 2 && p.warWith.length === 0 && (happiness(g, p).total < 2 || peopleLevel(p) < 40)) {
+    runLuxuryTrades(g, p);
   }
 
   // 4. Economy: research, money/laws, spending, faith, policies
@@ -205,7 +210,8 @@ function thinkTrade(g: Game, p: Player) {
   if (!from) return;
   const internal = citiesOf(g, p.id).find((c) => c.id !== from.id);
   if (internal && p.order.unrest < 55) {
-    establishRoute(g, p, from.id, internal.id, "food");
+    const low = happiness(g, p).total <= 2 || peopleLevel(p) < 40;
+    establishRoute(g, p, from.id, internal.id, low ? "prod" : "food");
     return;
   }
   let best: City | null = null;

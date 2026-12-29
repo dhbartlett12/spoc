@@ -1,6 +1,7 @@
 import {
   adoptPolicy,
   buyItem,
+  disband,
   civName,
   enqueue,
   queueReason,
@@ -103,6 +104,7 @@ function countOwnedAndQueued(g: Game, p: Player, unitKind: string): number {
 const HAPPY_PATH_INDUSTRY = new Set(["steam", "industry", "metalCasting", "machinery", "physics", "education", "scientificTheory", "architecture", "economics", "acoustics", "banking", "printingPress", "gunpowder", "chemistry"]);
 const HAPPY_PATH_REFRIG = new Set(["electricity", "biology", "refrigeration", "scientificTheory", "replaceableParts"]);
 
+const CONSTRUCTION_PATH = new Set(["mining", "animalHusbandry", "wheel", "masonry", "mathematics", "construction"]);
 const HAPPY_BLDGS = ["colosseum", "circus", "zoo", "stadium"];
 
 /** Happiness a buildable happiness building would add in this city (0 if none can be built). */
@@ -112,6 +114,55 @@ function happyBuildingFor(g: Game, p: Player, city: City): QueueItem | null {
     if (!queueReason(g, p, city, item)) return item;
   }
   return null;
+}
+
+/**
+ * Slow growth by working the city's lowest-food tiles, while keeping enough food not to starve.
+ * Locks are stored in the save and released when the civ has happiness room again.
+ */
+function slowCityGrowth(g: Game, p: Player, city: City, on: boolean) {
+  const st = aiStateOf(p);
+  const mine = (st.growthLocks?.[city.id] ?? []).filter((i) => city.locks.includes(i));
+  if (!on) {
+    if (mine.length) {
+      city.locks = city.locks.filter((i) => !mine.includes(i));
+      assign(g, city);
+    }
+    if (st.growthLocks) delete st.growthLocks[city.id];
+    return;
+  }
+  const manual = city.locks.filter((i) => !mine.includes(i));
+  const mods = gatherMods(g, p);
+  const candidates = g.tiles
+    .filter((t) => t.cityId === city.id && !(t.q === city.q && t.r === city.r) && t.elev !== "mountain" && t.feature !== "ice" && t.terrain !== "ocean" && !manual.includes(t.i))
+    .map((t) => ({ i: t.i, y: tileYield(g, p, t, mods) }));
+  if (!candidates.length) return;
+
+  const slots = Math.max(0, city.pop - manual.length);
+  const byFood = candidates.slice().sort((a, b) => a.y.food - b.y.food || (b.y.prod * 2 + b.y.gold * 1.5 + b.y.sci) - (a.y.prod * 2 + a.y.gold * 1.5 + a.y.sci));
+  const chosen = byFood.slice(0, slots);
+  const rest = byFood.slice(slots);
+
+  const center = at(g, city.q, city.r);
+  let food = (center ? tileYield(g, p, center, mods, true).food : 0) + (city.capital ? mods.capitalFood : 0);
+  for (const i of manual) food += tileYield(g, p, g.tiles[i], mods).food;
+  for (const c of chosen) food += c.y.food;
+  const eat = city.pop * RULES.popEat;
+  while (food < eat && rest.length && chosen.length) {
+    const low = chosen[0];
+    const high = rest[rest.length - 1];
+    if (high.y.food <= low.y.food) break;
+    rest.pop();
+    chosen.shift();
+    chosen.push(high);
+    chosen.sort((a, b) => a.y.food - b.y.food);
+    food += high.y.food - low.y.food;
+  }
+  const add = chosen.map((c) => c.i);
+  city.locks = [...manual, ...add];
+  st.growthLocks ??= {};
+  st.growthLocks[city.id] = add;
+  assign(g, city, mods);
 }
 
 /**
@@ -132,9 +183,20 @@ export function manageHappiness(g: Game, p: Player, tm: ThreatMap) {
       city.focus = want;
       assign(g, city);
     }
+    slowCityGrowth(g, p, city, city.pop >= 3 && (happy <= 2 || (lowPeople && happy < 3)));
   }
   const urgent = happy < 0 || (lowPeople && happy < 3);
-  if (!urgent) return;
+  if (!urgent) {
+    // Build ahead of growth when there is little happiness left.
+    if (happy <= 2) {
+      for (const city of cities) {
+        if (city.queue.length) continue;
+        const item = happyBuildingFor(g, p, city);
+        if (item) city.queue.push(item);
+      }
+    }
+    return;
+  }
   for (const city of cities) {
     const head = city.queue[0];
     if (head && head.kind === "bldg" && HAPPY_BLDGS.includes(head.id)) continue;
@@ -150,37 +212,39 @@ export function manageHappiness(g: Game, p: Player, tm: ThreatMap) {
 }
 
 /**
- * Growth control: a Settler costs the city one citizen. When happiness is below 0 (or the next
- * growth would put it below 0) and no happiness building can be built here, train a Settler to
- * shed a citizen. The Settler only founds a city later if there is happiness room (actSettler).
+ * Keep at most one existing or queued Settler per civ, including in saves from earlier versions.
  */
-export function manageGrowth(g: Game, p: Player, tm: ThreatMap) {
+export function normalizeSettlers(g: Game, p: Player) {
   const cities = citiesOf(g, p.id);
   if (!cities.length) return;
+  const settlers = unitsOf(g, p.id).filter((u) => u.kind === "settler");
+  // Earlier versions left many idle Settlers. Keep one and disband the rest.
+  for (const extra of settlers.slice(1)) disband(g, extra);
+  let count = Math.min(1, settlers.length);
   const happy = happiness(g, p).total;
-  const lowPeople = peopleLevel(p) < 40;
-  if (!(happy < 0 || happy < cities.length || (lowPeople && happy < 2))) return;
-  const idle = unitsOf(g, p.id).filter((u) => u.kind === "settler").length;
-  if (idle >= 40) return;
   for (const city of cities) {
-    if (city.pop < 3) continue;
-    const head = city.queue[0];
-    if (head && head.kind === "bldg" && HAPPY_BLDGS.includes(head.id)) continue;
-    if (head && head.kind === "project") continue;
-    if (head && head.kind === "unit" && head.id === "settler") continue;
-    if (happyBuildingFor(g, p, city)) continue;
-    const cd = cityDanger(g, tm, city);
-    if (city.hp < 70) continue;
-    const item: QueueItem = { kind: "unit", id: "settler" };
-    if (queueReason(g, p, city, item)) continue;
-    if (head) city.queue[0] = item;
-    else city.queue.unshift(item);
+    city.queue = city.queue.filter((q) => {
+      if (q.kind !== "unit" || q.id !== "settler") return true;
+      if (count >= 1 || happy < 0) return false;
+      count += 1;
+      return true;
+    });
   }
 }
 
-/** Happiness left after founding one more city (-3 for the city, -1 for its first citizen). */
+/** Happiness left after founding one more city (-3 for the city, -1 for each of its 4 starting citizens). */
 export function settleRoom(g: Game, p: Player): number {
   return happiness(g, p).total - RULES.cityUnhappy - 4 * RULES.popUnhappy;
+}
+
+function unimprovedLuxury(g: Game, p: Player): boolean {
+  const have = luxuryCopies(g, p);
+  for (const t of g.tiles) {
+    if (t.ownerId !== p.id || !t.resource || t.job) continue;
+    const res = RESOURCES[t.resource];
+    if (res?.kind === "luxury" && revealed(p, res.id) && !(have[res.id] > 0)) return true;
+  }
+  return false;
 }
 
 /**
@@ -192,13 +256,13 @@ export function planCities(g: Game, p: Player, tm: ThreatMap) {
   const st = aiStateOf(p);
   const w = strategyWeights(st.strategy);
   manageHappiness(g, p, tm);
-  manageGrowth(g, p, tm);
+  normalizeSettlers(g, p);
   const happy = happiness(g, p).total;
   const people = peopleLevel(p);
   const lowPeople = people < 40;
   let led: ReturnType<typeof forecast> | null = null;
   const atWar = p.warWith.length > 0;
-  const happyWeight = happy < 0 ? 40 : happy < 3 ? 12 : lowPeople ? 10 : 2;
+  const happyWeight = happy < 0 ? 40 : happy < 6 ? 14 : lowPeople ? 10 : 3;
   const room = settleRoom(g, p);
   const milCount = unitsOf(g, p.id).filter(isMil).length;
   const milTarget = Math.max(3, Math.ceil(cities.length * w.armyPerCity) + (atWar ? 2 : 0));
@@ -274,14 +338,15 @@ export function planCities(g: Game, p: Player, tm: ThreatMap) {
       !atWar &&
       !threatened &&
       happy >= 0 &&
-      room >= 1 &&
+      // Training the Settler frees one point of happiness; the new city must still leave happiness at 0 or more.
+      room + 1 >= 0 &&
       !lowPeople &&
       (city.pop >= 3 || (cities.length < 2 && city.pop >= 2)) &&
       cities.length < maxCities &&
       countOwnedAndQueued(g, p, "settler") < 1
     ) {
       const turns = itemCost(g, p, { kind: "unit", id: "settler" }) / prodPerTurn;
-      consider({ kind: "unit", id: "settler" }, 26 + w.settlerBonus + (cities.length < 2 ? 18 : 0) - turns);
+      consider({ kind: "unit", id: "settler" }, 48 + w.settlerBonus + (cities.length < 2 ? 22 : 0) - turns);
     }
 
     // 5. Buildings
@@ -293,7 +358,7 @@ export function planCities(g: Game, p: Player, tm: ThreatMap) {
       if (b.maint >= 2 && (led ?? (led = forecast(g, p))).net < b.maint + 2 && !b.happy && !b.gold && !b.goldPct) continue;
 
       const foodGain = (b.food ?? 0) + (b.growthKeep ? 1.5 : 0) + (b.seaFood ? 1.5 : 0);
-      const growthPenalty = happy <= 1 || lowPeople ? 3.0 * foodGain : 0;
+      const growthPenalty = happy <= 2 || lowPeople ? 8.0 * foodGain : 0;
       const prodGain = (b.prod ?? 0) + (b.prodPct ? rep.yields.prod * b.prodPct : 0);
       const goldGain = (b.gold ?? 0) + (b.goldPct ? rep.yields.gold * b.goldPct : 0) + (b.tradeSlot ? 4 : 0);
       const sciGain = (b.sci ?? 0) + (b.sciPer2 ? city.pop * 0.5 : 0) + (b.sciPct ? rep.yields.sci * b.sciPct : 0);
@@ -356,6 +421,17 @@ export function planCities(g: Game, p: Player, tm: ThreatMap) {
       }
     }
 
+    // Happiness wonders can also be started while unhappy if no regular happiness building is available here.
+    if (city.capital && city.pop >= 3 && happy < 0 && !threatened && !atWar && !alreadyWondering && !happyBuildingFor(g, p, city)) {
+      for (const b of WONDERS) {
+        const gain = (b.happy ?? 0) + (b.id === "concord" ? 2 : 0);
+        if (gain <= 0) continue;
+        const item: QueueItem = { kind: "bldg", id: b.id };
+        const turns = itemCost(g, p, item) / prodPerTurn;
+        if (turns <= 16) consider(item, 22 + 6 * gain - turns);
+      }
+    }
+
     // 7. Military unit
     const unit = bestCombatUnit(g, p, city);
     if (unit) {
@@ -365,6 +441,37 @@ export function planCities(g: Game, p: Player, tm: ThreatMap) {
       const score = 10 + milNeed * unitVal - 1.0 * turns - 0.5 * def.maint;
       consider(unit, score);
     }
+
+    // 8. Unhappy with no happiness building available: build gold income, improve luxuries, defend, or train workers.
+    if ((happy < 0 || lowPeople) && !happyBuildingFor(g, p, city) && !(bestItem && (bestItem as QueueItem).kind === "project")) {
+      if (!threatened) {
+        for (const id of ["courthouse", "market", "mint", "bank", "amphitheater", "monument", "printing", "library", "university", "walls", "castle", "workshop", "forge", "temple", "shrine"]) {
+          const b = BLDG_BY[id];
+          if (!b) continue;
+          const item: QueueItem = { kind: "bldg", id };
+          if (queueReason(g, p, city, item)) continue;
+          if (id === "courthouse" && !(city.occupied > 0 && city.founderId !== p.id)) continue;
+          const income = (led ?? (led = forecast(g, p))).net;
+          if (b.maint > 0 && income < b.maint && !b.gold && !b.goldPct) continue;
+          let score = 30;
+          if (id === "courthouse") score = 150;
+          else if (b.gold || b.goldPct) score = 48;
+          else if (b.cul) score = 40;
+          else if (b.cityStr) score = atWar || cd > 3 ? 46 : 30;
+          else if (b.sci) score = 32;
+          if ((b.food ?? 0) > 0) score -= 20;
+          consider(item, score - itemCost(g, p, item) / prodPerTurn);
+        }
+        if (unimprovedLuxury(g, p) && countOwnedAndQueued(g, p, "worker") < cities.length + 1) {
+          consider({ kind: "unit", id: "worker" }, 60);
+        }
+      }
+      if (unit && milCount < milTarget + 1) {
+        consider(unit, 34 - itemCost(g, p, unit) / prodPerTurn);
+      }
+    }
+
+    if (!bestItem && unit) consider(unit, 1);
 
     if (bestItem) {
       const chosen = bestItem as QueueItem;
@@ -450,7 +557,10 @@ export function thinkResearch(g: Game, p: Player, tm: ThreatMap) {
     }
     // Bonus for unlocking improvements on resources we already own
     if (neededImpTechs.has(tech.id)) score += happy < 2 ? 40 : 16;
-    if (tech.id === "construction" && happy < 3) score += 30;
+    if (happy < 5 || peopleLevel(p) < 40) {
+      if (!hasTech(p, "construction") && CONSTRUCTION_PATH.has(tech.id)) score += happy < 2 ? 55 : 35;
+      if (p.policies.includes("comMercantilism") && tech.id === "currency") score += 25;
+    }
     if (happy < 1 || peopleLevel(p) < 40) {
       const hasColosseum = cities.some((c) => c.buildings.includes("colosseum"));
       if (hasColosseum && !hasTech(p, "industry") && HAPPY_PATH_INDUSTRY.has(tech.id)) score += 45;
@@ -528,6 +638,30 @@ export function thinkPolicy(g: Game, p: Player) {
 
 /** Gold spending: happiness buildings first when unhappy, units when threatened, else high-value buildings. */
 export function thinkSpend(g: Game, p: Player, tm: ThreatMap) {
+  // When unhappy, buy an available happiness building as soon as it is affordable.
+  if (p.debt <= 40 && p.gold >= 80) {
+    const h = happiness(g, p).total;
+    if (h < 0 || (peopleLevel(p) < 40 && h < 3)) {
+      const ordered = citiesOf(g, p.id);
+      for (const city of ordered) {
+        for (const id of HAPPY_BLDGS) {
+          const item: QueueItem = { kind: "bldg", id };
+          if (!queueReason(g, p, city, item) && p.gold - goldCost(g, p, item) >= 30) {
+            buyItem(g, p, city, item);
+            return;
+          }
+          // The same building may be queued here; buy it to finish it now.
+          if (city.queue[0]?.kind === "bldg" && city.queue[0].id === id && p.gold - goldCost(g, p, item) >= 30) {
+            const saved = city.queue.slice();
+            city.queue = saved.slice(1);
+            const res = queueReason(g, p, city, item) ? null : buyItem(g, p, city, item);
+            if (res !== "Bought.") city.queue = saved;
+            else return;
+          }
+        }
+      }
+    }
+  }
   if (p.gold < 220 || p.debt > 40) return;
   let led: ReturnType<typeof forecast> | null = forecast(g, p);
   if (led.net < 3) return;
